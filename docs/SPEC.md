@@ -2,7 +2,7 @@
 
 7 Dec 2026
 
-RelatePack compiles a question into a small, cited, deterministic prompt from a local Relate graph, so the same 3B–8B local model can answer multi-hop questions from about 450 tokens instead of about 5,000. It then checks every claim in the answer against the graph, with no second LLM call. All performance figures in this document are targets until the benchmark measures them.
+RelatePack compiles a question into a small, cited, deterministic prompt from a local Relate graph, so the same 3B–8B local model can answer multi-hop questions from about 500 tokens instead of about 5,000. It then checks every claim in the answer against the graph, with no second LLM call. All performance figures in this document are targets until the benchmark measures them.
 
 > RelatePack is an independent project built on Relate by Neo4j; it is not affiliated with or endorsed by Neo4j.
 
@@ -129,12 +129,12 @@ flowchart TD
 
 | Stage | Module | What it does |
 | --- | --- | --- |
-| 1. Load | `src/adapters/` | Opens a `.rl` store, a Relate markdown-vault store or a generic Obsidian vault |
-| 2. Resolve anchors | `src/compiler.py` | Exact ID or name match first; Relate hybrid search (full-text plus vector) as fallback; 1 to 3 anchors, sorted |
-| 3. Expand | `src/compiler.py` | Parameterised Cypher: shortest bridge paths between anchors, then a bounded neighbourhood, always sorted |
-| 4. Pack | `src/packer.py` | Proof core first, then connected budget fill; emits the prompt IR and its hash |
-| 5. Check gaps | `src/packer.py` | Returns `NO_GROUNDED_PATH` and a context-gaps report when anchors do not connect |
-| 6. Answer and verify | `src/verifier.py` | The model answers from the IR; the typed verifier checks every sentence with no LLM |
+| 1. Load | `src/relatepack/adapters/` | Opens a `.rl` store, a Relate markdown-vault store or a generic Obsidian vault |
+| 2. Resolve anchors | `src/relatepack/compiler.py` | Exact ID or name match first; Relate hybrid search (full-text plus vector) as fallback; 1 to 3 anchors, sorted |
+| 3. Expand | `src/relatepack/compiler.py` | Parameterised Cypher: shortest bridge paths between anchors, then a bounded neighbourhood, always sorted |
+| 4. Pack | `src/relatepack/packer.py` | Proof core first, then connected budget fill; emits the prompt IR and its hash |
+| 5. Check gaps | `src/relatepack/packer.py` | Returns `NO_GROUNDED_PATH` and a context-gaps report when anchors do not connect |
+| 6. Answer and verify | `src/relatepack/verifier.py` | The model answers from the IR; the typed verifier checks every sentence with no LLM |
 
 ### Packing algorithm
 
@@ -268,7 +268,11 @@ At least 15 traps, each with at least one question aimed at it. The trap list is
 
 ### Storage forms
 
-D1 is written as a Relate markdown-vault store: one folder per label, one note per node, relationships as wikilink lists in frontmatter, and the map form for relationship properties. Relate opens the folder as a graph directly, and `relate clone data/vault data/eng_vault.rl` produces the committed single-file store. People keep editing readable Markdown in Git or Obsidian; judges and the compiler get one portable file. The two steps that are not yet confirmed on the pinned version (map-form relationship properties and cloning a vault to `.rl`) are listed under Verified facts and remaining checks.
+D1 is written as a Relate markdown-vault store: one folder per label, one note per node, relationships as wikilink lists in frontmatter, and the map form for relationship properties. Relate opens the folder as a graph directly, and `relate clone --to-snapshot-format parquet data/vault data/eng_vault.rl` produces the committed single-file store. People keep editing readable Markdown in Git or Obsidian; judges and the compiler get one portable file. Both steps (map-form relationship properties and cloning a vault to `.rl`) are verified on the pinned version; the exact commands and rules are in `docs/relate-dialect-findings.md`:
+
+- The first open of the vault must be writable and pass `--snapshot-format markdown`; it creates `.relate/` and normalises every note's frontmatter (adds `type` and `name`, sorts keys) and adds `index.md` and `log.md`. Commit the vault after that first open.
+- A map-form relationship type must also appear at least once as a bare wikilink somewhere in the vault, or the open fails.
+- A plain `relate clone data/vault data/eng_vault.rl` fails; the `.rl` destination must name its codec with `--to-snapshot-format parquet`.
 
 ## Feature modules
 
@@ -276,14 +280,14 @@ Nine P0 modules make up the hackathon submission; P1 goes in if time allows; P2 
 
 | # | Module | Priority | Summary |
 | --- | --- | --- | --- |
-| 1 | Adapters (`src/adapters/`) | P0 | `RelateStoreAdapter` (any `.rl`, schema found with Relate's schema procedures), `RelateVaultAdapter` (native markdown-vault store), `ObsidianAdapter` (any vault: untyped `[[links]]`, tags and headings become `LINKS_TO`, `TAGGED`, `IN_SECTION`) |
-| 2 | Anchor resolver and expander (`src/compiler.py`) | P0 | Exact match on `:Entity(id)` or name, then Relate hybrid search; parameterised, tested Cypher with stable ordering |
-| 3 | Packer (`src/packer.py`) | P0 | Proof core, connected budget fill, time-order and budget-floor rules, IR plus TOON, SHA-256 hash, gaps report |
-| 4 | Typed verifier (`src/verifier.py`) | P0 | The seven checks, four verdicts, gate mode |
-| 5 | Baselines (`src/baselines/`) | P0 | Arms A–E: vector top-8, Relate hybrid search, naive two-hop dump, vector plus one hop, full context |
+| 1 | Adapters (`src/relatepack/adapters/`) | P0 | `RelateStoreAdapter` (any `.rl`, schema found with Relate's schema procedures), `RelateVaultAdapter` (native markdown-vault store), `ObsidianAdapter` (any vault: untyped `[[links]]`, tags and headings become `LINKS_TO`, `TAGGED`, `IN_SECTION`) |
+| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Exact match on `:Entity(id)` or name, then Relate hybrid search; parameterised, tested Cypher with stable ordering |
+| 3 | Packer (`src/relatepack/packer.py`) | P0 | Proof core, connected budget fill, time-order and budget-floor rules, IR plus TOON, SHA-256 hash, gaps report |
+| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | The seven checks, four verdicts, gate mode |
+| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Arms A–E: vector top-8, Relate hybrid search, naive two-hop dump, vector plus one hop, full context |
 | 6 | Benchmark (`eval/`) | P0 | The protocol below; JSON results; a script writes the README tables and the budget curve |
-| 7 | MCP server (`src/mcp_server.py`) | P0 | `compile_context` and `verify_citations` over stdio with MCP Python SDK 2.x; resources `relatepack://schema` and `relatepack://node/{id}` |
-| 8 | CLI (`src/cli.py`) | P0 | `index`, `compile`, `verify`, `bench`, `report`, `doctor`, `demo` |
+| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | `compile_context` and `verify_citations` over stdio with MCP Python SDK 2.x; resources `relatepack://schema` and `relatepack://node/{id}` |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | `index`, `compile`, `verify`, `bench`, `report`, `doctor`, `demo` |
 | 9 | Static explorer (`site/`) | P0 | GitHub Pages page with precomputed compilations for 10 questions: flat chunks against the IR, token counts, a graph view, and the verifier on answers with planted errors. Plain JavaScript, no model. |
 | 10 | Text-to-Cypher baseline (arm F) | P1 | Same model writes Cypher; answers from the result |
 | 11 | Relate extension (`extension/`) | P1 | `relate run pack -d ./store.rl --question "..."`, read-only, built on Relate's Python extension support |
@@ -298,19 +302,20 @@ Nine P0 modules make up the hackathon submission; P1 goes in if time allows; P2 
 
 ### Cypher templates
 
-All templates run in `pytest` against the pinned `relate-db` on every commit. Syntax marked "to verify" is not yet confirmed on that version.
+All templates run in `pytest` against the pinned `relate-db` on every commit. Every form below is verified on `relate-db` 1.5.0 (`tests/test_relate_dialect.py`, recorded in `docs/relate-dialect-findings.md`).
 
 ```cypher
-// Unique ids across labels (exact constraint syntax: to verify)
+// Unique ids across labels (verified: idempotent with IF NOT EXISTS;
+// a duplicate id on any :Entity node fails with ConstraintValidationFailed)
 CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE;
 
-// Bridge path between two anchors (old-style -[*1..4]- inside SHORTEST 1: to verify;
-// the documented form is SHORTEST 1 (a)-[*]-(b))
+// Bridge path between two anchors (verified: -[*1..4]-, -[]-{1,4} and -[*]- all work
+// inside SHORTEST 1; a pair with no path returns zero rows)
 MATCH p = SHORTEST 1 (a:Entity {id: $anchorA})-[*1..4]-(b:Entity {id: $anchorB})
 RETURN p;
 
 // Candidate neighbourhood, sorted before the limit
-// (quantified relationship form and size(r): to verify)
+// (verified: quantified relationship form, r is a list, size(r) is the hop count)
 MATCH (s:Entity {id: $anchor})-[r:DEPENDS_ON|READS|MODIFIED|GOVERNS|AFFECTED|CAUSED_BY|OWNS|SUPERSEDES]-{1,2}(n:Entity)
 RETURN n.id AS id, min(size(r)) AS hops
 ORDER BY hops, id
@@ -321,6 +326,16 @@ MATCH (u:Entity)-[r]->(v:Entity)
 WHERE u.id IN $ids AND v.id IN $ids
 RETURN u.id AS src, type(r) AS rel, v.id AS dst, properties(r) AS props
 ORDER BY src, rel, dst;
+
+// Hybrid search for the anchor fallback and arm B (verified; needs the
+// hybrid-search preview: relate.connect(path, preview="hybrid-search"))
+MATCH (n:Entity)
+SEARCH n IN (COMBINE (
+    VECTOR INDEX entity_embedding FOR $vector LIMIT $k WEIGHT 1.0,
+    FULLTEXT INDEX entity_text FOR $text LIMIT $k WEIGHT 1.0
+) USING WRRF WITH CONSTANT 60 LIMIT $k) SCORE AS score
+RETURN n.id AS id, score
+ORDER BY score DESC, id;
 ```
 
 - With keyword selectors (`SHORTEST 1`, `ALL SHORTEST`), a clause-level `WHERE` filters after the shortest path is chosen. Filters that must shape the search, such as relationship types or time bounds, go inside the pattern or into Python.
@@ -408,14 +423,14 @@ Relate is the engine of every stage, not just storage: the compiler, baselines a
 | --- | --- | --- |
 | Embedded Python library (`relate-db` 1.5.0) | Compiler, baselines and verifier, in process | Verified |
 | Markdown-vault store | D1 and D3 opened natively as graphs | Verified |
-| `relate clone` | Vault directory to the committed single `.rl` file | Verified; vault-to-`.rl` path to check |
+| `relate clone` | Vault directory to the committed single `.rl` file | Verified, including vault to `.rl` with `--to-snapshot-format parquet` |
 | Single-file `.rl` | `data/eng_vault.rl`, the committed store | Verified |
 | In-memory engine (`:memory:`) | Unit tests and ablations | Verified |
-| Constraints | Unique `:Entity(id)` for indexed anchor lookups | Verified; exact syntax to check |
-| Cypher 25 path selectors and quantified paths | `SHORTEST 1`, bounded multi-hop expansion | Verified; two forms to check |
-| Hybrid search (full-text plus vector) | Anchor fallback and baseline arm B | Verified; syntax to check |
+| Constraints | Unique `:Entity(id)` for indexed anchor lookups | Verified, exact syntax tested |
+| Cypher 25 path selectors and quantified paths | `SHORTEST 1`, bounded multi-hop expansion | Verified, both forms tested |
+| Hybrid search (full-text plus vector) | Anchor fallback and baseline arm B | Verified, syntax tested; needs the `hybrid-search` preview |
 | Exact vector search | Deterministic anchor fallback (Relate's vector index is an exact scan) | Verified |
-| Schema procedures | Schema discovery for any `.rl` store | To check |
+| Schema procedures | Schema discovery for any `.rl` store | Verified |
 | `relate info` | Store manifest and `doctor` | Verified |
 | Read-only MCP (`relate serve --mcp stdio --read-only`) | Direct Cypher next to the RelatePack MCP server | Verified |
 | Extensions (`relate run`) | `relate run pack` (P1) | Verified |
@@ -434,7 +449,7 @@ This section is the README's "How it uses Relate" part, word for word, and match
 
 ### Setup and run
 
-Requires Python 3.11 (pinned; `relate-db` supports 3.9+, MCP SDK 2.x needs 3.10+, Relate extensions need 3.11+) and `uv`.
+Requires Python 3.11 (pinned; `relate-db` supports 3.9+, MCP SDK 2.x needs 3.10+, Relate extensions need 3.11+) and `uv`. `uv sync` also installs the dev dependencies `pytest` and `ruff` (the `dev` dependency group), used by `uv run pytest` and `uv run ruff check .`.
 
 ```bash
 git clone <repo-url> && cd relatepack
@@ -465,7 +480,7 @@ relatepack/
 ├── README.md                 # 60-second tour, generated results, how it uses Relate, setup
 ├── JUDGES.md                 # copy-paste commands and expected output per OS
 ├── LICENSE                   # MIT or Apache-2.0
-├── pyproject.toml            # Python 3.11, relate-db==1.5.0, mcp>=2, tiktoken, polars
+├── pyproject.toml            # Python 3.11, relate-db==1.5.0, mcp>=2, tiktoken, polars; dev: pytest, ruff
 ├── mcp_config.example.json
 ├── SKILL.md                  # P1: when coding agents should call compile_context
 ├── .env.example
@@ -476,13 +491,14 @@ relatepack/
 │   └── external/             # fetch scripts for D2, D3, D4
 ├── queries/                  # tested Cypher templates
 ├── src/
-│   ├── adapters/             # store, vault, obsidian
-│   ├── compiler.py
-│   ├── packer.py
-│   ├── verifier.py
-│   ├── baselines/
-│   ├── mcp_server.py
-│   └── cli.py
+│   └── relatepack/           # the Python package
+│       ├── adapters/         # store, vault, obsidian
+│       ├── compiler.py
+│       ├── packer.py
+│       ├── verifier.py
+│       ├── baselines/
+│       ├── mcp_server.py
+│       └── cli.py
 ├── extension/                # P1: relate run pack
 ├── eval/
 │   ├── questions/            # frozen, per dataset, dev and test
@@ -593,13 +609,18 @@ The facts below were checked on 7 Dec 2026 against Relate's source and docs and 
 - MCP Python SDK 2.3.0 is current and exposes `MCPServer`, an in-memory `Client` and Streamable HTTP; it needs Python 3.10+.
 - `relate data/eng_vault.rl` is wrong (the positional argument is a Cypher statement); use `relate query -d data/eng_vault.rl`.
 
+### Verified on the pinned version (7 Dec 2026)
+
+Tested against `relate-db` 1.5.0 and the Relate CLI v1.5.0 in `tests/test_relate_dialect.py`; exact statements and error texts are in `docs/relate-dialect-findings.md`.
+
+- [x] Exact constraint syntax: `CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE` works and is idempotent; a second node with the same id fails with `ConstraintValidationFailed`.
+- [x] Old-style `-[*1..4]-` inside `SHORTEST 1` works, and so do `-[]-{1,4}` and `-[*]-`; the quantified form `-[r:...]-{1,2}` with `size(r)` works.
+- [x] Hybrid search syntax: `SEARCH n IN (COMBINE (<vector source> WEIGHT w, <full-text source> WEIGHT w) USING WRRF [WITH CONSTANT c] LIMIT k)`. It needs the `hybrid-search` preview (`relate.connect(path, preview="hybrid-search")` or `RELATE_PREVIEW=hybrid-search`).
+- [x] Map-form relationship properties in markdown-vault notes survive `relate clone` to `.rl`. The vault opens with `--snapshot-format markdown` on first open; the clone needs `--to-snapshot-format parquet`; a map-form type must also appear once as a bare wikilink.
+- [x] Schema procedures for discovery: `db.labels()`, `db.relationshipTypes()`, `db.propertyKeys()`, `db.schema.nodeTypeProperties()`, `db.schema.relTypeProperties()`, `db.schema.visualization()`.
+
 ### To verify on the pinned version
 
-- [ ] Exact constraint syntax (`CREATE CONSTRAINT ... IF NOT EXISTS ... REQUIRE ... IS UNIQUE`).
-- [ ] Old-style `-[*1..4]-` inside `SHORTEST 1`, and the quantified form `-[r:...]-{1,2}` with `size(r)`.
-- [ ] Hybrid search syntax (`SEARCH ... COMBINE ...`).
-- [ ] Map-form relationship properties in markdown-vault notes, and `relate clone` from a markdown vault to `.rl`.
-- [ ] The schema procedures used for discovery on any `.rl` store.
 - [ ] Relate `pull` and `push` (roadmap only).
 
 ## Compliance and Devpost submission

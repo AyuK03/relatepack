@@ -152,14 +152,14 @@ flowchart LR
 
 | # | Module | Priority | Status | Owner |
 | --- | --- | --- | --- | --- |
-| 1 | Adapters (`src/adapters/`) | P0 | Planned | |
-| 2 | Anchor resolver and expander (`src/compiler.py`) | P0 | Planned | |
-| 3 | Packer (`src/packer.py`) | P0 | Planned | |
-| 4 | Typed verifier (`src/verifier.py`) | P0 | Planned | |
-| 5 | Baselines (`src/baselines/`) | P0 | Planned | |
+| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | |
+| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Planned | |
+| 3 | Packer (`src/relatepack/packer.py`) | P0 | Planned | |
+| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Planned | |
+| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | |
 | 6 | Benchmark (`eval/`) | P0 | Planned | |
-| 7 | MCP server (`src/mcp_server.py`) | P0 | Planned | |
-| 8 | CLI (`src/cli.py`) | P0 | Planned | |
+| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | Planned | |
 | 9 | Static explorer (`site/`) | P0 | Planned | |
 | 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | |
 | 11 | Relate extension (`extension/`) | P1 | Planned | |
@@ -174,7 +174,7 @@ flowchart LR
 
 ## Use case
 
-TODO
+Local models are cheap, private and fast, but they fail on multi-hop questions: the facts that connect a symptom to its cause rarely share its words, and the text that does share them bloats the prompt. RelatePack is prompt compression with a knowledge graph. An embedded, local-first context compiler built on Relate turns a question into a small, cited, deterministic prompt, and a claim verifier checks the model's answer against the same graph with no second LLM call. The compiler, its token budget and its measured effect on small local models are the product; the engineering incident data is one demo profile, not the subject.
 
 ## How it uses Relate
 

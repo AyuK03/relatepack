@@ -48,7 +48,7 @@ relate query -d data/eng_vault.rl  # inspect the committed store in the Relate C
 | `README.md` | Pitch, 60-second tour, diagrams, project status, how it uses Relate, setup, generated results | Yes |
 | `docs/SPEC.md` | Full technical specification; the source of truth | Yes |
 | `docs/DECISIONS.md` | Decision log: decided and open questions, with reasons | Yes |
-| `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results | Created when needed |
+| `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results (backed by `tests/test_relate_dialect.py`) | Yes |
 | `JUDGES.md` | Copy-paste commands and expected output per OS | Created when needed |
 | `data/MANIFEST.json` | Store counts, schema, SHA-256, `relate-db` version, embedding model | Created when needed |
 | `.env.example` | Model host, model name and optional API key slots | Yes |
