@@ -1,0 +1,26 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Environment / secrets
+.env
+.env.*
+
+# Relate WAL, lock, and temp sidecar files.
+# The .rl bundle itself (data/eng_vault.rl) is committed, never ignored.
+*.rl.wal
+*.rl-wal
+*.rl.lock
+*.rl-lock
+*.rl.tmp
+*.rl-tmp
+*.rl.tmp.*
+*.wal
+!data/eng_vault.rl

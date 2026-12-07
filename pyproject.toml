@@ -1,0 +1,22 @@
+[project]
+name = "relatepack"
+version = "0.1.0"
+description = "Compile small, cited, verifiable prompts from a local Relate graph, so 3B-8B local models answer multi-hop questions from about 500 tokens instead of about 5,000."
+readme = "README.md"
+authors = [
+    { name = "Ayushi Kandpal", email = "99130870+AyuK03@users.noreply.github.com" }
+]
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.3.0",
+    "polars>=2.2.0",
+    "relate-db>=1.5.0",
+    "tiktoken>=0.14.0",
+]
+
+[project.scripts]
+relatepack = "relatepack:main"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
