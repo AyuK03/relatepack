@@ -1,0 +1,63 @@
+# Relate dialect findings
+
+What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07. Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (AGENTS.md, golden rule 3); for anything new, add a probe test first and record the result here.
+
+Sources: the installed `relate` agent skill, `relate agent-context`, `relate <command> --help`, and the Relate docs pages `reference/cypher/search.md`, `guides/cypher/full-text-and-hybrid-search.md` and `guides/storage/obsidian-vault.md` on relatedb.ai.
+
+## Summary
+
+| # | Probe | Result | Form that works | Failure text (for forms that fail) |
+| --- | --- | --- | --- | --- |
+| 1 | Parameters from Python | Works | `db.execute("RETURN $x AS x", {"x": 5})`: a dict as the second positional argument | Keyword arguments: `TypeError: Connection.execute() got an unexpected keyword argument 'x'`. Missing parameter: `ProgrammingError: semantic error: ParameterMissing: Expected parameter(s): missing` (never binds null) |
+| 2 | Uniqueness constraint, two labels | Works | `CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE` (idempotent); `CREATE (:Entity:Service {id: $id})` found by `:Service` and by `:Entity` | Same id on a second `:Entity` node: `IntegrityError: semantic error: ConstraintValidationFailed: `entity_id` uniqueness`. Re-creating without `IF NOT EXISTS`: `OperationalError: semantic error: ConstraintAlreadyExists` |
+| 3 | Shortest path | Works | `MATCH p = SHORTEST 1 (a:Entity {id: $a})-[*1..4]-(b:Entity {id: $b}) RETURN length(p)`; also `-[]-{1,4}` and `-[*]-` | A pair with no path, or a path longer than the bound, returns zero rows, not an error |
+| 4 | Quantified relationship with group variable | Works | `MATCH (s:Entity {id: $id})-[r:DEPENDS_ON\|READS]-{1,2}(n:Entity) RETURN n.id AS id, min(size(r)) AS hops ORDER BY hops, id`; the old-style `-[r:DEPENDS_ON\|READS*1..2]-` gives the same rows | none |
+| 5a | Full-text search | Works | `MATCH (d:Doc) SEARCH d IN (FULLTEXT INDEX doc_text FOR $t LIMIT 3) SCORE AS score RETURN d.id AS id, score ORDER BY score DESC, id` | none |
+| 5b | Vector top-k search | Works | `MATCH (d:Doc) SEARCH d IN (VECTOR INDEX doc_vec FOR $v LIMIT 2) SCORE AS score RETURN d.id AS id, score ORDER BY score DESC, id`; also `CALL db.index.vector.queryNodes('doc_vec', 2, $v) YIELD node, score` | none |
+| 5c | Hybrid search | Works with alternative: needs the `hybrid-search` preview | `SEARCH d IN (COMBINE (VECTOR INDEX doc_vec FOR $v LIMIT 3 WEIGHT 0.5, FULLTEXT INDEX doc_text FOR $t LIMIT 3 WEIGHT 0.5) USING WRRF WITH CONSTANT 60 LIMIT 3) SCORE AS score`, on a connection opened with `relate.connect(path, preview="hybrid-search")` | Without the preview: `OperationalError: semantic error: SemanticError: preview feature 'hybrid-search' is not enabled: set RELATE_PREVIEW=hybrid-search`. `COMBINE` after `IN (...)`: `parse error: unexpected token "COMBINE"`. Sources in separate parentheses: `InvalidSyntax: missing source: The COMBINE clause requires two or more sources provided` |
+| 6 | Schema discovery | Works | `CALL db.labels()`, `CALL db.relationshipTypes()`, `CALL db.propertyKeys()`, `CALL db.schema.nodeTypeProperties()`, `CALL db.schema.relTypeProperties()`, `CALL db.schema.visualization()`, `SHOW CONSTRAINTS`, `SHOW INDEXES` | none |
+| 7 | Markdown vault to `.rl` | Works with alternative | Open: `relate query -d <vault> --snapshot-format markdown "..."`. Clone: `relate clone --to-snapshot-format parquet <vault> <store>.rl`. Inspect: `relate info --database <store>.rl --json` | Open without `--snapshot-format markdown`: `storage error: ambiguous legacy storage role at <path>; explicit offline migration required`. Plain `relate clone <vault> <store>.rl`: `semantic error: markdown body properties are set but the store's snapshot codec is parquet, not markdown; the configuration would be ignored`. Map-form type with no bare link: `markdown vault: <note>: 'DEPENDS_ON' holds map-form link entries but no file declares the relationship type with a bare wikilink; declare it or use a bare link` |
+| 8 | Determinism | Works | Same query with `ORDER BY src, rel, dst` twice gives identical rows; the hybrid query also repeats identically | none |
+
+## Details and gotchas
+
+### Parameters (probe 1)
+
+- Pass parameters as a dict: `db.execute(query, params)`. Keys are parameter names without `$`.
+- Rows come back as dict-like `Record`s, so `fetchall()` compares equal to a list of dicts.
+
+### Constraints (probe 2)
+
+- `SHOW CONSTRAINTS` reports the constraint as `type: NODE_PROPERTY_UNIQUENESS`, `labelsOrTypes: ['Entity']`, `properties: ['id']`.
+- `labels(n)` returns labels sorted: `['Entity', 'Service']`.
+
+### Paths (probes 3 and 4)
+
+- `SHORTEST 1` works with all three forms: the old-style bound `-[*1..4]-`, the quantified `-[]-{1,4}`, and the documented unbounded `-[*]-`.
+- `nodes(p)` returns the path's nodes in order, so `[n IN nodes(p) | n.id]` gives the bridge as a list of ids.
+- In the neighbourhood query, `r` is a list of relationships, so `size(r)` is the hop count. The start node is not returned at distance 2 (the relationship-unique match does not walk back over the same edge).
+
+### Search (probe 5)
+
+- Index DDL that works:
+  - `CREATE FULLTEXT INDEX doc_text FOR (n:Doc) ON EACH [n.title, n.body]`
+  - ``CREATE VECTOR INDEX doc_vec FOR (n:Doc) ON (n.embedding) OPTIONS {indexConfig: {`vector.dimensions`: 4, `vector.similarity_function`: 'cosine'}}``
+- `LIMIT` is required inside every `SEARCH (...)`.
+- Vector scores are rebounded cosine in `[0, 1]`: an identical vector scores `1.0`.
+- Hybrid grammar (search reference): `SEARCH <var> IN (COMBINE (<source> WEIGHT <w>, <source> WEIGHT <w>, ...) USING WRRF [WITH CONSTANT <c>] LIMIT <k>)`. `WEIGHT` defaults to 1 and the constant to 60; the fused score is the sum of `weight / (constant + rank + 1)`, ties ordered by entity id.
+- Enable the preview per connection with `relate.connect(path, preview="hybrid-search")`, or with `RELATE_PREVIEW=hybrid-search` / `--preview hybrid-search` for the CLI. `SHOW SETTINGS` lists `relate.preview.hybrid-search = true` when it is on.
+- Documented fallback that needs no preview: two `SEARCH` branches joined with `UNION ALL` inside `CALL () { ... }`, fused in Cypher with `sum(1.0 / (60 + rank))` (see the hybrid search guide). Not yet probed here.
+
+### Markdown vault (probe 7)
+
+- Layout: one top-level folder per label, one note per node, the filename is the node key. Frontmatter scalars become properties, and extra labels go under `labels:`. A frontmatter key holding `[[Folder/note]]` links becomes relationships of that type.
+- Map form for relationship properties: a list entry `{protocol: http, target: "[[Service/session-cache]]"}`. The property survives `relate clone` into `.rl`.
+- A map-form relationship type must appear at least once somewhere in the vault as a bare `"[[Folder/note]]"` link, or the open fails.
+- The first open must be writable and needs `--snapshot-format markdown`. It creates `.relate/` (manifest, WAL, lock files) and, per the vault guide, adds `type` and `name` to every note's frontmatter, sorts its keys, and adds `index.md` and `log.md` files. Later opens find the codec in `.relate/manifest.json` and need no flag.
+- `relate clone` from a vault to `.rl` must name the destination codec: `--to-snapshot-format parquet` (or `json`).
+- `relate info --database <store>.rl --json` returns: `layout` (`bundle`), `superblock_version`, `codec`, `format_version`, `checkpoint_lsn`, `commit_ts`, `total_bytes`, `wal_segments`, `node_count`, `rel_count`, `indexes`, `constraints`.
+- Gotcha: `relate query -d <path>.rl` on a path that does not exist silently creates an empty store. Open committed stores with `--read-only` (which refuses to create one).
+
+### Determinism (probe 8)
+
+- Results of a sorted query are identical across runs. Vector search is an exact scan, so it is deterministic too.
