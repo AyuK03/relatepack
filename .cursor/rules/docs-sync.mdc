@@ -1,0 +1,19 @@
+---
+description: "Keep code, docs, diagrams and config in sync on every change"
+alwaysApply: true
+---
+
+# Keep related files in sync
+Every change ships with its documentation in the same commit. Before finishing a task:
+1. List what changed: behaviour, CLI commands or flags, schema, Cypher, data, benchmark,
+   setup or dependencies.
+2. Update every file it affects:
+   - README.md: project status table, diagrams, setup commands, "How it uses Relate"
+   - docs/SPEC.md: the matching section; move items from "to verify" to "verified"
+   - docs/DECISIONS.md: any new decision or changed assumption
+   - JUDGES.md, .env.example, mcp_config.example.json, data/MANIFEST.json: when commands,
+     config or data change (once those files exist)
+   - docs/relate-dialect-findings.md: any newly tested Cypher form
+   - tests/: new or changed behaviour
+3. End your reply with "Docs impact": each file updated and why, or "none, because ...".
+Never leave a diagram, command or status that no longer matches the code.

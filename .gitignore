@@ -6,12 +6,18 @@ dist/
 wheels/
 *.egg-info
 
+# Tool caches
+.ruff_cache/
+.pytest_cache/
+.DS_Store
+
 # Virtual environments
 .venv
 
 # Environment / secrets
 .env
 .env.*
+!.env.example
 
 # Relate WAL, lock, and temp sidecar files.
 # The .rl bundle itself (data/eng_vault.rl) is committed, never ignored.

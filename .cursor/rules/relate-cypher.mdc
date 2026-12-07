@@ -1,0 +1,35 @@
+---
+description: "Relate Cypher: only tested syntax, deterministic ordering"
+globs: **/*.py, queries/**
+alwaysApply: false
+---
+
+# Relate Cypher rules
+
+## Use only tested syntax (golden rule 3)
+Use only Cypher and CLI forms recorded as working in docs/relate-dialect-findings.md.
+For any new form, first add a probe test under tests/ that runs it against the pinned
+relate-db, then record the result (works or fails, and the exact error) in that file.
+
+## Deterministic results (golden rule 4)
+- ORDER BY before every LIMIT.
+- Break ties on (src_id, rel_type, dst_id).
+- Resolve anchors through :Entity(id), never by scanning labels.
+- No unseeded randomness.
+
+Bad: LIMIT without ORDER BY returns an arbitrary subset, so the prompt hash changes.
+
+```cypher
+MATCH (s:Entity {id: $anchor})-[r]-(n:Entity)
+RETURN n.id AS id
+LIMIT 50;
+```
+
+Good: sort on a stable key first, then limit.
+
+```cypher
+MATCH (s:Entity {id: $anchor})-[r]-(n:Entity)
+RETURN n.id AS id, type(r) AS rel
+ORDER BY id, rel
+LIMIT 50;
+```
