@@ -1,0 +1,13 @@
+#!/bin/sh
+# Reject attribution lines in commit messages (CONTRIBUTING.md, session protocol rule 5).
+# Turn it on once per clone: git config core.hooksPath .githooks
+
+# Leave out comments, and the diff that `git commit -v` puts below the scissors line.
+found=$(sed -e '/^# -* >8 -*$/,$d' -e '/^#/d' "$1" |
+  grep -iE '^[[:space:]]*co-authored-by:|^[[:space:]]*[a-z-]*session:[[:space:]]*https?://|^[^a-z0-9]*generated with')
+
+if [ -n "$found" ]; then
+  echo "commit-msg: remove these attribution lines (CONTRIBUTING.md, session protocol rule 5):" >&2
+  echo "$found" >&2
+  exit 1
+fi

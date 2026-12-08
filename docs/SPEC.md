@@ -14,7 +14,7 @@ Version 1.2, revised 9 Dec 2026.
 
 | Area | v1.1 | v1.2 | Decision |
 | --- | --- | --- | --- |
-| Lead message | Prompt compression | Checked explanations and prevention points; compression is the evidence; incidents are the demo domain | D-023 |
+| Lead message | Prompt compression | Checked explanations and prevention points; compression is the evidence; incidents are the demo domain | D-032 |
 | Anchors | Exact match, then hybrid search | Exact match, then full-text search; embeddings only in baselines | D-024 |
 | Model calls | One, with an optional re-compile loop | One model, with at most one retry when the verifier fails | D-025 |
 | Reasoning | Shortest valid paths, walked in either direction | Directed causal paths, time-valid facts, prevention points, a graph-drafted answer and constrained output | D-026 to D-028 |
@@ -670,6 +670,7 @@ relatepack/
 ├── mcp_config.example.json
 ├── SKILL.md                  # P1: when coding agents should call compile_context
 ├── .env.example
+├── .githooks/commit-msg      # rejects them; needs git config core.hooksPath .githooks
 ├── data/
 │   ├── vault/                # D1 as a Relate markdown-vault store
 │   ├── eng_vault.rl          # committed single-file store
@@ -774,7 +775,7 @@ The two highest risks are looking like existing entries and a benchmark that loo
 
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
-| Looks like existing path-citing, context-pack and incident tools | High | High | Accepted in D-023. Lead with checked explanations and prevention points, backed by measured token and accuracy numbers on small models; name the closest entries and the differences |
+| Looks like existing path-citing, context-pack and incident tools | High | High | Accepted in D-032. Lead with checked explanations and prevention points, backed by measured token and accuracy numbers on small models; name the closest entries and the differences |
 | Benchmark seen as rigged | High | High | Real Neo4j-published datasets, questions by a non-author frozen before tuning, a dev/test split, five to six baselines, misses reported |
 | Gap over the best baseline is small on real data | Medium | High | Report it honestly; fallback claim: equal accuracy at a fraction of the tokens and latency |
 | Judge has no Ollama | High | Medium | Precomputed answers; explorer, `verify` and `report` run with no model; 3B default for those who do |
