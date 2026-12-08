@@ -1,0 +1,102 @@
+# Answers that test the verifier on the seed graph (tests/fixtures/seed.cypher).
+#
+# {node-id} becomes that node's citation, such as [N570]. Every prompt has the same budget.
+# check: the check that a wrong answer should fail, or that a correct answer has to get through.
+# verdict: what a wrong answer should get.
+#
+# The cases were written before the P6.1 checks, by the author of the verifier. They show which
+# kinds of error are caught, not how often a model makes them.
+#
+# Corrected after the first run, without changing any answer: three cases cited PR 412 in a prompt
+# that does not contain it, so they now use the "owner" prompt, which does; and the two cases about a
+# merge date moved from time_order to values, the check that compares dates.
+
+max_tokens: 1200
+
+questions:
+  cause: Which PR caused INC-88?
+  fix: Did PR 415 fix INC-88?
+  rule: Which ADR governs jwt_ttl?
+  search: Which config caused INC-91?
+  owner: Who owns session-cache?
+  no-path: Did PR 420 cause INC-88?
+
+correct:
+  # id_exists
+  - {check: id_exists, question: cause, answer: "PR 412 {pr-412} modified jwt_ttl {cfg-jwt-ttl}."}
+  - {check: id_exists, question: owner, answer: "The Platform Team {team-platform} owns session-cache {svc-cache}."}
+  - {check: id_exists, question: fix, answer: "PR #415 {pr-415} resolved INC-88 {INC-88}."}
+  # relation
+  - {check: relation, question: cause, answer: "INC-88 {INC-88} was caused by PR 412 {pr-412}."}
+  - {check: relation, question: cause, answer: "The root cause of INC-88 {INC-88} is PR 412 {pr-412}."}
+  - {check: relation, question: cause, answer: "PR 412 {pr-412} is the root cause of INC-88 {INC-88}."}
+  - {check: relation, question: cause, answer: "INC-88 {INC-88} affected checkout-api {svc-checkout}, which depends on session-cache {svc-cache}."}
+  - {check: relation, question: cause, answer: "jwt_ttl is read by session-cache {cfg-jwt-ttl}{svc-cache}."}
+  - {check: relation, question: owner, answer: "session-cache {svc-cache} is owned by the Platform Team {team-platform}."}
+  - {check: relation, question: owner, answer: "The owner of session-cache {svc-cache} is the Platform Team {team-platform}."}
+  - {check: relation, question: cause, answer: "PR 412 {pr-412} is to blame for INC-88 {INC-88}."}
+  # time_order
+  - {check: time_order, question: cause, answer: "PR 412 caused INC-88 {pr-412}{INC-88}."}
+  - {check: time_order, question: owner, answer: "PR 412 {pr-412} changed jwt_ttl {cfg-jwt-ttl}, which caused INC-88 {INC-88}."}
+  - {check: time_order, question: search, answer: "INC-91 {INC-91} was triggered by PR 420 {pr-420}."}
+  - {check: time_order, question: fix, answer: "INC-88 {INC-88} was fixed by PR 415 {pr-415}."}
+  - {check: values, question: cause, answer: "PR 412 {pr-412} was merged on 2026-11-28."}
+  # values
+  - {check: values, question: cause, answer: "PR 412 {pr-412} set jwt_ttl {cfg-jwt-ttl} to 60s."}
+  - {check: values, question: cause, answer: "PR 412 {pr-412} reduced jwt_ttl {cfg-jwt-ttl} from 1 hour to 1 minute."}
+  - {check: values, question: fix, answer: "PR 415 {pr-415} raised jwt_ttl {cfg-jwt-ttl} from 60 seconds to 15 minutes."}
+  - {check: values, question: fix, answer: "jwt_ttl {cfg-jwt-ttl} is 900s."}
+  - {check: values, question: search, answer: "PR 420 {pr-420} cut search_timeout {cfg-search-timeout} from 2 seconds to 0.2 seconds."}
+  - {check: values, question: cause, answer: "jwt_ttl {cfg-jwt-ttl} was lowered to 60 seconds by PR 412 {pr-412}."}
+  - {check: values, question: cause, answer: "checkout-api {svc-checkout} returned 504s because PR 412 {pr-412} broke session-cache {svc-cache}."}
+  # supersession
+  - {check: supersession, question: rule, answer: "ADR-009 {ADR-009} governs jwt_ttl {cfg-jwt-ttl}."}
+  - {check: supersession, question: rule, answer: "ADR-009 {ADR-009} supersedes ADR-004 {ADR-004}."}
+  - {check: supersession, question: rule, answer: "ADR-004 {ADR-004}, now superseded, previously governed jwt_ttl {cfg-jwt-ttl}."}
+  - {check: supersession, question: rule, answer: "The current rule for jwt_ttl {cfg-jwt-ttl} is ADR-009 {ADR-009}."}
+  # coverage
+  - {check: coverage, question: cause, answer: "session-cache reads jwt_ttl. {svc-cache}{cfg-jwt-ttl}"}
+  - {check: coverage, question: fix, answer: "- INC-88 {INC-88} was mitigated by PR 415 {pr-415}."}
+  # abstention
+  - {check: abstention, question: no-path, answer: "Not enough information."}
+  - {check: abstention, question: no-path, answer: "There is not enough information to say whether PR 420 caused INC-88."}
+
+wrong:
+  # id_exists
+  - {check: id_exists, verdict: CONTRADICTED, question: cause, answer: "PR 412 {pr-412} modified jwt_ttl [N000]."}
+  - {check: id_exists, verdict: CONTRADICTED, question: cause, answer: "PR 415 {pr-415} caused INC-88 {INC-88}."}
+  - {check: id_exists, verdict: CONTRADICTED, question: cause, answer: "PR 999 {pr-412} caused INC-88 {INC-88}."}
+  - {check: id_exists, verdict: CONTRADICTED, question: owner, answer: "PR 415 {pr-412} caused INC-88 {INC-88}."}
+  # relation
+  - {check: relation, verdict: UNSUPPORTED, question: cause, answer: "INC-88 {INC-88} caused PR 412 {pr-412}."}
+  - {check: relation, verdict: UNSUPPORTED, question: cause, answer: "The root cause of PR 412 {pr-412} is INC-88 {INC-88}."}
+  - {check: relation, verdict: UNSUPPORTED, question: cause, answer: "session-cache {svc-cache} depends on checkout-api {svc-checkout}."}
+  - {check: relation, verdict: UNSUPPORTED, question: cause, answer: "checkout-api {svc-checkout} caused INC-88 {INC-88}."}
+  - {check: relation, verdict: UNSUPPORTED, question: owner, answer: "The Payments Team {team-payments} owns session-cache {svc-cache}."}
+  - {check: relation, verdict: UNSUPPORTED, question: cause, answer: "PR 412 {pr-412} fixed INC-88 {INC-88}."}
+  - {check: relation, verdict: UNSUPPORTED, question: search, answer: "INC-91 {INC-91} affected auth-service {svc-auth}."}
+  # time_order
+  - {check: time_order, verdict: CONTRADICTED, question: fix, answer: "PR 415 {pr-415} caused INC-88 {INC-88}."}
+  - {check: time_order, verdict: CONTRADICTED, question: fix, answer: "The root cause of INC-88 {INC-88} is PR 415 {pr-415}."}
+  - {check: time_order, verdict: CONTRADICTED, question: fix, answer: "PR 415 {pr-415} changed jwt_ttl {cfg-jwt-ttl}, which caused INC-88 {INC-88}."}
+  - {check: values, verdict: CONTRADICTED, question: cause, answer: "PR 412 {pr-412} was merged on 2026-11-30."}
+  # values
+  - {check: values, verdict: CONTRADICTED, question: cause, answer: "PR 412 {pr-412} set jwt_ttl {cfg-jwt-ttl} to 5s."}
+  - {check: values, verdict: CONTRADICTED, question: owner, answer: "PR 412 {pr-412} set jwt_ttl {cfg-jwt-ttl} to 900s."}
+  - {check: values, verdict: CONTRADICTED, question: cause, answer: "PR 412 {pr-412} changed jwt_ttl {cfg-jwt-ttl} from 60s to 3600s."}
+  - {check: values, verdict: CONTRADICTED, question: cause, answer: "PR 412 {pr-412} raised jwt_ttl {cfg-jwt-ttl}."}
+  - {check: values, verdict: CONTRADICTED, question: fix, answer: "jwt_ttl {cfg-jwt-ttl} is 60s."}
+  - {check: values, verdict: CONTRADICTED, question: search, answer: "PR 420 {pr-420} set search_timeout {cfg-search-timeout} to 200 seconds."}
+  - {check: values, verdict: CONTRADICTED, question: cause, answer: "checkout-api {svc-checkout} is a tier 2 service."}
+  # supersession
+  - {check: supersession, verdict: CONTRADICTED, question: rule, answer: "ADR-004 {ADR-004} governs jwt_ttl {cfg-jwt-ttl}."}
+  - {check: supersession, verdict: CONTRADICTED, question: rule, answer: "The current rule for jwt_ttl {cfg-jwt-ttl} is ADR-004 {ADR-004}."}
+  - {check: supersession, verdict: CONTRADICTED, question: rule, answer: "jwt_ttl {cfg-jwt-ttl} is still governed by ADR-004 {ADR-004}."}
+  - {check: supersession, verdict: CONTRADICTED, question: rule, answer: "Under ADR-004 {ADR-004}, the auth TTL must stay at or below 300s."}
+  # coverage
+  - {check: coverage, verdict: UNDETERMINED, question: cause, answer: "PR 412 caused INC-88."}
+  - {check: coverage, verdict: UNDETERMINED, question: fix, answer: "The outage lasted about four hours."}
+  # abstention
+  - {check: abstention, verdict: UNSUPPORTED, question: no-path, answer: "PR 420 {pr-420} caused INC-88 {INC-88}."}
+  - {check: abstention, verdict: UNSUPPORTED, question: no-path, answer: "PR 420 caused INC-88."}
+  - {check: abstention, verdict: UNSUPPORTED, question: no-path, answer: "INC-88 {INC-88} was due to PR 420 {pr-420}."}

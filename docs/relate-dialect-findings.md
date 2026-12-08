@@ -1,6 +1,6 @@
 # Relate dialect findings
 
-What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07 (probe 9 on 2026-12-08). Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (AGENTS.md, golden rule 3); for anything new, add a probe test first and record the result here.
+What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07 (probes 9 and 10 on 2026-12-08, probe 11 on 2026-12-09). Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (AGENTS.md, golden rule 3); for anything new, add a probe test first and record the result here.
 
 Sources: the installed `relate` agent skill, `relate agent-context`, `relate <command> --help`, and the Relate docs pages `reference/cypher/search.md`, `guides/cypher/full-text-and-hybrid-search.md` and `guides/storage/obsidian-vault.md` on relatedb.ai.
 
@@ -20,6 +20,7 @@ Sources: the installed `relate` agent skill, `relate agent-context`, `relate <co
 | 8 | Determinism | Works | Same query with `ORDER BY src, rel, dst` twice gives identical rows; the hybrid query also repeats identically | none |
 | 9 | Predicates inside a quantified path pattern, with `SHORTEST` | Works: they restrict the search | `MATCH p = SHORTEST 1 (a:Entity {id: $a})((x)-[r:MODIFIED\|READS\|DEPENDS_ON\|AFFECTED\|CAUSED_BY]-(y WHERE NOT y:PR OR y.merged_at <= $t)){1,4}(b:Entity {id: $b}) RETURN p`; also `(y:Entity WHERE NOT y.id IN $blocked)`, a `WHERE` after the inner pattern that reads `startNode(r)`, `type(r)` and `endNode(r)`, and `SHORTEST k` | The same filter in a clause-level `WHERE` runs after the search and returns zero rows when the shortest path fails it |
 | 10 | Loading a graph from Python | Works with alternative: one statement per `execute()` | ``UNWIND $rows AS row CREATE (n:`Entity`:`Odd Label`) SET n = row.props``; quoted relationship types; `LIMIT $k` | Two statements in one `execute()`: `ProgrammingError: syntax error: parse error: unexpected token "CREATE"` |
+| 11 | `EXISTS` subquery in `WHERE` | Works | `MATCH (n:Entity) WHERE toLower(n.status) = 'superseded' OR EXISTS { MATCH (:Entity)-[:SUPERSEDES]->(n) } RETURN n.id AS id ORDER BY id`; a missing `status` does not hide a node that the subquery finds | none |
 
 ## Details and gotchas
 
