@@ -177,7 +177,7 @@ score(e) = 3.0 * on_bridge_path(e) + 1.5 / hop_distance(e) + 1.0 * recency_norm(
 
 - **Time-order rule:** an edge that would make a cause later than its effect, such as a PR merged after the incident, is never packed as part of a causal chain.
 - **Budget-floor rule:** if the proof core alone exceeds the budget, RelatePack returns the whole proof core with a warning instead of truncating it silently.
-- **Determinism:** every query sorts before it limits, anchors resolve through a unique `:Entity(id)`, the embedding model for the anchor fallback is pinned by name and file hash in `data/MANIFEST.json`, and ties break on `(src_id, rel_type, dst_id)`. A test compiles each benchmark question twice and compares hashes.
+- **Determinism:** every query sorts before it limits, anchors resolve through a unique `:Entity(id)`, the embedding model for the anchor fallback is pinned by name and file hash in `data/MANIFEST.json`, and ties break on `(src_id, rel_type, dst_id)`. Parallel edges that share all three are ordered by their properties, serialised with sorted keys. A test compiles each benchmark question twice and compares hashes.
 
 ### Prompt IR
 
@@ -497,6 +497,7 @@ relatepack/
 ├── src/
 │   └── relatepack/           # the Python package
 │       ├── adapters/         # store, vault, obsidian
+│       ├── graph.py          # Node, Edge, Subgraph: immutable, fixed order
 │       ├── compiler.py
 │       ├── packer.py
 │       ├── verifier.py
