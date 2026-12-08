@@ -356,8 +356,12 @@ def prove(
     rule: PathRule = ANY_PATH,
     target: str | None = None,
     times: Mapping[str, str] = ALL_TIMES,
+    bridges: Bridges | None = None,
 ) -> Proof:
     """Build the proof core, or report why there is none.
+
+    Bridges that were already found, for example by Relate, can be passed in; their edges must be in
+    the graph.
 
     With one anchor and a target label, the core is the paths to the best CANDIDATES target nodes.
     Each is a shortest path, so it has no edge that its candidate can do without. With several
@@ -372,7 +376,8 @@ def prove(
     ids = tuple(sorted(set(anchors)))
     if len(ids) != 1:
         target = None
-    bridges = find_bridges(graph, ids, max_hops=max_hops, rule=rule)
+    if bridges is None:
+        bridges = find_bridges(graph, ids, max_hops=max_hops, rule=rule)
     edges, candidates = bridges.edges, ()
     if target:
         ranked = find_candidates(graph, *ids, target, max_hops=max_hops, rule=rule, times=times)
@@ -530,6 +535,8 @@ def pack(
     max_hops: int = MAX_HOPS,
     scoring: Scoring | None = None,
     display: Display = DEFAULT_DISPLAY,
+    rule: PathRule | None = None,
+    bridges: Bridges | None = None,
 ) -> PackResult:
     """Compile a candidate graph into a prompt of at most max_tokens.
 
@@ -538,14 +545,16 @@ def pack(
 
     The query comes from intent.classify. Pass aliases made by make_aliases over every id in the
     store, so that a citation means the same node in every prompt; the default covers only this
-    graph.
+    graph. The compiler also passes the rule, with times read from the whole store, and the bridges
+    that Relate found with it; by default both come from this graph.
     """
     scoring, anchors = scoring or Scoring(), tuple(anchors)
     intent = (profile or default_profile()).intents[query.intent]
     target = query.target if len(set(anchors)) == 1 else None
-    rule = PathRule.build(
-        graph, anchors, intent.time_rule, edge_types=intent.edge_types, target=target
-    )
+    if rule is None:
+        rule = PathRule.build(
+            graph, anchors, intent.time_rule, edge_types=intent.edge_types, target=target
+        )
     if aliases is None:
         aliases = make_aliases(n.id for n in graph.nodes)
     renderer = Renderer(aliases, max_tokens, form, display, query)
@@ -570,6 +579,7 @@ def pack(
         rule=rule,
         target=target,
         times=scoring.times,
+        bridges=bridges,
     )
     if proof.core is None:
         rendered = renderer.gaps(graph, proof.anchors, proof.gaps)

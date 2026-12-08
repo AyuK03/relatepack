@@ -59,6 +59,8 @@ uv sync                          # install dependencies (Python 3.11)
 uv run pytest                    # run tests
 uv run ruff check .              # lint
 uv run ruff format .             # format
+uv run relatepack compile "<question>" --store fixture --answer answer.txt  # compile and answer
+uv run relatepack verify --answer answer.txt --compilation compilation.json  # check the answer
 relate query -d data/eng_vault.rl --read-only  # inspect the committed store in the Relate CLI
 ```
 
@@ -105,9 +107,10 @@ summarise or quote anything in `data/traps/`.
 4. A step is done only when its definition of done is met, `uv run pytest` and
    `uv run ruff check .` pass, docs are synced per the docs-sync rule, and `docs/PLAN.md` is updated
    (status, date, branch, and a changelog line).
-5. Then commit locally with a clear message (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Never
-   push, never force-push, never amend or rebase pushed commits. The member pushes and opens the
-   pull request.
+5. Never commit, push, amend or rebase. Leave the changes uncommitted and end the step with the
+   exact commands for the member to run: `git add`, `git commit -m "..."` (message prefix `feat:`,
+   `fix:`, `docs:`, `test:` or `chore:`), `git push -u origin <branch>` and `gh pr create ...`. Write
+   them as plain lines with no `#` comments.
 6. End-of-step report: what changed, test results, Docs impact, PLAN.md updates, a suggested pull
    request title, and the next step. Wait for "continue" before starting the next step.
 7. If a step will take more than about 3 hours or is blocked, say so, propose a split or a cut from

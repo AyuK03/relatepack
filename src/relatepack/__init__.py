@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from relatepack!")
+"""RelatePack: compile small, cited, verifiable prompts from a local Relate graph."""

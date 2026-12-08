@@ -116,14 +116,14 @@ Fallback claim if the accuracy gap on real data is small: equal accuracy at a fr
 
 ## Architecture
 
-Six stages turn a question into a cited, budgeted prompt; stages 1–5 are pure Python over the embedded Relate store and give byte-identical output for the same graph and budget.
+Six stages turn a question into a cited, budgeted prompt; stages 1–5 run in one process on the embedded Relate store, with no model, and give byte-identical output for the same graph and budget.
 
 ```mermaid
 flowchart TD
   V["Relate markdown vault<br/>data/vault/, one note per node"] -->|relate clone| S["Relate store<br/>data/eng_vault.rl"]
   S --> L["1. Load<br/>.rl, markdown vault or Obsidian vault"]
   L --> A["2. Resolve anchors<br/>:Entity(id) match, then hybrid search"]
-  A --> E["3. Expand with Cypher<br/>sorted neighbourhood of every anchor"]
+  A --> E["3. Find bridges and expand<br/>SHORTEST k between anchors, sorted neighbourhood of each"]
   E --> P["4. Pack to a token budget<br/>intent-scoped bridges or candidates, proof core, connected fill, SHA-256 hash"]
   P --> G{"5. Check gaps<br/>valid paths within 4 hops?"}
   G -->|no| N["NO_GROUNDED_PATH<br/>context-gaps report"]
@@ -135,10 +135,10 @@ flowchart TD
 | --- | --- | --- |
 | 1. Load | `src/relatepack/adapters/` | Opens a `.rl` store, a Relate markdown-vault store or a generic Obsidian vault |
 | 2. Resolve anchors | `src/relatepack/compiler.py` | Exact ID or name match first; Relate hybrid search (full-text plus vector) as fallback; 1 to 3 anchors, sorted |
-| 3. Expand | `src/relatepack/compiler.py` | Parameterised Cypher: a bounded neighbourhood of every anchor and the edges among those nodes, always sorted |
-| 4. Pack | `src/relatepack/intent.py`, `src/relatepack/packer.py` | Classifies the question; finds the shortest valid bridges between anchors, or the best candidates for a single anchor; then proof core and connected budget fill; emits the prompt IR and its hash |
+| 3. Find bridges and expand | `src/relatepack/compiler.py` | Parameterised Cypher: the shortest valid bridge between every anchor pair, a bounded neighbourhood of every anchor and the edges among those nodes, always sorted |
+| 4. Pack | `src/relatepack/intent.py`, `src/relatepack/packer.py` | Classifies the question; takes the bridges between anchors, or finds the best candidates for a single anchor; then proof core and connected budget fill; emits the prompt IR and its hash |
 | 5. Check gaps | `src/relatepack/packer.py` | Returns `NO_GROUNDED_PATH` and a context-gaps report when anchors do not connect, or no node with the target label has a valid path |
-| 6. Answer and verify | `src/relatepack/verifier.py` | The model answers from the IR; the typed verifier checks every sentence with no LLM |
+| 6. Answer and verify | `src/relatepack/answer.py`, `src/relatepack/verifier.py` | The model, or a stub without one, answers from the IR; the typed verifier checks every sentence with no LLM |
 
 ### Packing algorithm
 
@@ -178,7 +178,7 @@ return ir, sha256(ir), stats
 
 #### Intent and target
 
-`src/relatepack/intent.py` classifies the question with the phrases in `src/relatepack/profiles/intent.yaml`. The earliest matching phrase wins, then the longest; weak words such as "why" count only when nothing clearer matches. The target is the label of the node that would answer the question, from phrases such as "which PR" or "who owns": `PR`, `Config`, `ADR`, `Team`, `Service` or `Incident`. A question that matches nothing is a lookup with no target. The bundled profile fits the D1 schema, and a path can use only the edge types its profile lists. Another schema passes its own file. Planned in P5.2: a store without a profile gets a default one (lookup, all edge types, no time filter), with target labels inferred from `db.labels()`.
+`src/relatepack/intent.py` classifies the question with the phrases in `src/relatepack/profiles/intent.yaml`. The earliest matching phrase wins, then the longest; weak words such as "why" count only when nothing clearer matches. The target is the label of the node that would answer the question, from phrases such as "which PR" or "who owns": `PR`, `Config`, `ADR`, `Team`, `Service` or `Incident`. A question that matches nothing is a lookup with no target. The bundled profile fits the D1 schema, and a path can use only the edge types its profile lists. Another schema passes its own file. The compiler drops a target label that the store does not have, with a warning. Planned in P5.2: a store without a profile gets a default one (lookup, all edge types, no time filter), with target labels inferred from `db.labels()`.
 
 | Intent | Example | Time rule | Edge types that bridges and candidate paths may use |
 | --- | --- | --- | --- |
@@ -209,15 +209,26 @@ The search visits `(node, path state)`, not just nodes. The state holds the late
 
 #### Where the search runs
 
-Relate finds the candidate subgraph; Python finds the bridges inside it, because the time rule compares nodes that may be several hops apart (D-010):
+Relate finds the bridges, with the intent's edge types and time rule inside the path pattern (D-018). Python settles the cases that one pattern cannot express:
 
 | Option | Finds a longer valid path when the shortest is invalid | Deterministic tie-break | Verdict |
 | --- | --- | --- | --- |
-| `SHORTEST 1`, then filter in Python | No: the only path returned is discarded | Not controlled by us | Rejected |
-| `SHORTEST k`, then filter in Python | Only if a valid path is among the first k; no fixed k guarantees it | Only among the k paths returned | Rejected |
-| Breadth-first search in Python over the candidate edges | Yes, within 4 hops and the candidate edges | Yes, on `(src_id, rel_type, dst_id)` | Chosen |
+| `SHORTEST 1`, then filter | No: the only path returned is discarded | Not controlled by us | Rejected |
+| `SHORTEST k` with inline predicates | Yes, when an incident is an anchor or the intent has no time rule | Yes, in Python, when every path of the best length was returned | Chosen |
+| Breadth-first search in Python over the candidate edges | Yes, within 4 hops | Yes, on `(src_id, rel_type, dst_id)` | Fallback, and the reference in tests |
 
-Tests compare the search with an exhaustive search on random graphs, and its path lengths with Relate's `SHORTEST 1` when the time rule is inactive. Step P5.0 in [PLAN.md](PLAN.md) adds a constrained search in Relate itself.
+1. Python reads every incident, PR and config of the store and works out which nodes and edges the time rule forbids. A PR outside the candidate graph can therefore still date a config.
+2. Relate runs `SHORTEST 32` between each anchor pair, at most 4 hops, around those nodes and edges.
+3. If neither end is an incident and the question names none, the time limit depends on the incidents each path meets, so the returned paths are checked afterwards.
+4. If 32 paths do not settle the answer (none is valid, or there may be more of the best length), the Python search runs on the 2-hop neighbourhoods of both ends, which contain every path of at most 4 hops. `stats.python_fallbacks` counts these pairs.
+
+Candidates for a single anchor are ranked in Python over the expanded graph. The expansion is 2 hops over all types, for the fill. For a target question, or when a bridge is missing, it adds 4 hops over the intent's types. Each expansion keeps the nearest 200 nodes and warns when it reaches that limit.
+
+Tests compare the Python search with an exhaustive one, and Relate's bridges with the Python search, on random graphs.
+
+#### Anchors
+
+`resolve_anchors` looks up every run of up to five words from the question: as an id, in the case written or in lower or upper case, with "PR 412" also read as `pr-412`; then as a `name` or `key`, in any case. The longest match wins, so `session-cache-v2` is never taken for `session-cache`. At most three anchors are used, in question order. An ambiguous name or a dropped anchor gives a warning. The hybrid-search fallback is planned in P5.1.
 
 #### Fill score
 
@@ -257,6 +268,10 @@ The example data is illustrative.
 - **`NO_GROUNDED_PATH`:** the prompt says so and gives the reason for each unconnected pair. Nearby nodes are listed only while they fit. A path rejected for time order is not shown to the model.
 - **TOON form:** one table per label and one for edges, for agents. It is smaller than the text form for larger packs, but can be larger for very small ones.
 
+### Compilation file
+
+`relatepack compile` writes one JSON file, and `relatepack verify` needs only that file and the answer. It holds the question, `status`, `intent`, `target`, `anchors`, the prompt (`ir`), the full `sha256`, `budget` and `used`, the citation `aliases`, the packed `nodes` and `edges` (each marked `proof` or `fill`), `candidates`, `gaps`, `time_unknown`, `warnings` and `stats`. It has no timings or paths, so the same question on the same store gives the same bytes.
+
 ### Typed verifier
 
 A check that a path exists between cited nodes is too weak: in a connected graph almost any two nodes join within a few hops through a shared service or team, so "INC-88 caused PR 412" (wrong direction) or a PR merged after the incident would pass. The v1.1 verifier checks what the sentence claims.
@@ -283,6 +298,13 @@ Verb classes live in an editable YAML file per profile:
 | Change | changed, modified, set to, rolled back | `MODIFIED` |
 | Policy | violates, must, requires, breaks the rule | `GOVERNS` |
 | Ownership | owns, on call, responsible | `OWNS` |
+
+**Built so far (v0, D-019).** The packed facts are loaded into their own `:memory:` database for each compilation, after checking that they render to the same prompt and hash. The id, relation, coverage and abstention checks run; time order, values and supersession are P6.1. The phrases are in `src/relatepack/profiles/verbs.yaml`, which also covers resolution, impact, dependency, read and supersession claims.
+
+- **Who did what:** the nodes before a verb are its subjects and those after it its objects, found by id, name or key, or else by the citation. "caused" and "was caused by" read the same path in opposite directions.
+- **Causal walks** run from the effect to the cause, along `CAUSED_BY`, `AFFECTED`, `DEPENDS_ON` and `READS` and against `MODIFIED`, and must end with `CAUSED_BY`, `READS` or `MODIFIED`.
+- **UNDETERMINED** is also the verdict for a negated sentence, a sentence with no known verb, and a relationship with only one cited side.
+- **Known limit:** until the time check exists, a fix merged after an incident can pass as its cause if the prompt contains both.
 
 `grounding_score` is the share of checked sentences that are SUPPORTED. The verifier returns per-sentence verdicts, counts per check, and a gate mode that drops or flags failing sentences before the user sees them.
 
@@ -381,8 +403,15 @@ All templates run in `pytest` against the pinned `relate-db` on every commit. Ev
 // a duplicate id on any :Entity node fails with ConstraintValidationFailed)
 CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE;
 
-// Bridge path between two anchors, used in tests to cross-check the packer's
-// time-aware search (verified: -[*1..4]-, -[]-{1,4} and -[*]- all work
+// Bridges between two anchors, as the compiler runs it: the predicates restrict
+// the search itself (verified, probe 9)
+MATCH p = SHORTEST 32 (a:Entity {id: $start})
+  ((x)-[r:MODIFIED|READS|DEPENDS_ON|AFFECTED|CAUSED_BY]-(y:Entity WHERE NOT y.id IN $blocked)
+   WHERE NOT [startNode(r).id, type(r), endNode(r).id] IN $blocked_edges){1,4}
+  (b:Entity {id: $end})
+RETURN p ORDER BY length(p);
+
+// Plain shortest path, used in tests to cross-check the Python search (verified: -[*1..4]-, -[]-{1,4} and -[*]- all work
 // inside SHORTEST 1; a pair with no path returns zero rows)
 MATCH p = SHORTEST 1 (a:Entity {id: $anchorA})-[*1..4]-(b:Entity {id: $anchorB})
 RETURN p;
@@ -412,7 +441,7 @@ RETURN n.id AS id, score
 ORDER BY score DESC, id;
 ```
 
-- With keyword selectors (`SHORTEST 1`, `ALL SHORTEST`), a clause-level `WHERE` filters after the shortest path is chosen. Filters that must shape the search, such as relationship types or time bounds, go inside the pattern or into Python.
+- With keyword selectors (`SHORTEST 1`, `ALL SHORTEST`), a clause-level `WHERE` filters after the shortest path is chosen. Filters that must shape the search, such as relationship types or time bounds, go inside the pattern (probe 9) or into Python.
 - v1.0's neighbourhood query used `LIMIT 50` without `ORDER BY`, which returns an arbitrary subset. Every query that limits rows now sorts first, and the neighbourhood query takes each node's shortest hop count with `min()` so a node is listed once.
 
 ## Benchmark protocol
@@ -499,9 +528,9 @@ Relate is the engine of every stage, not just storage: the compiler, baselines a
 | Markdown-vault store | D1 and D3 opened natively as graphs | Verified |
 | `relate clone` | Vault directory to the committed single `.rl` file | Verified, including vault to `.rl` with `--to-snapshot-format parquet` |
 | Single-file `.rl` | `data/eng_vault.rl`, the committed store | Verified |
-| In-memory engine (`:memory:`) | Unit tests and ablations | Verified |
+| In-memory engine (`:memory:`) | One database per compilation in the verifier; the seed graph, unit tests and ablations | Verified |
 | Constraints | Unique `:Entity(id)` for indexed anchor lookups | Verified, exact syntax tested |
-| Cypher 25 path selectors and quantified paths | Bounded multi-hop expansion; `SHORTEST 1` cross-checks the bridge search in tests | Verified, both forms tested |
+| Cypher 25 path selectors and quantified paths | Bridge search with `SHORTEST k` and inline predicates; bounded multi-hop expansion; directed claim checks in the verifier | Verified, all forms tested |
 | Hybrid search (full-text plus vector) | Anchor fallback and baseline arm B | Verified, syntax tested; needs the `hybrid-search` preview |
 | Exact vector search | Deterministic anchor fallback (Relate's vector index is an exact scan) | Verified |
 | Schema procedures | Schema discovery for any `.rl` store | Verified |
@@ -518,7 +547,7 @@ This section is the README's "How it uses Relate" part, word for word, and match
 ### How it uses Relate
 
 - **Mode:** single file, `data/eng_vault.rl`, cloned from a Relate markdown-vault store in `data/vault/`.
-- **Why this mode:** people edit readable Markdown in Git or Obsidian, and Relate opens that folder as a graph directly. `relate clone` turns it into one portable, durable file that judges can open and query in milliseconds. An in-memory clone is used only for tests and ablations, never as the store.
+- **Why this mode:** people edit readable Markdown in Git or Obsidian, and Relate opens that folder as a graph directly. `relate clone` turns it into one portable, durable file that judges can open and query in milliseconds. In-memory databases hold only the test graph, ablations and the verifier's copy of each prompt's facts, never the store.
 - **What the graph models:** services, configs, PRs, incidents, ADRs and teams, and the dependencies, reads, changes, causes, policies and supersessions that connect them.
 
 ### Setup and run
@@ -528,8 +557,9 @@ Requires Python 3.11 (pinned; `relate-db` supports 3.9+, MCP SDK 2.x needs 3.10+
 ```bash
 git clone <repo-url> && cd relatepack
 uv sync
-uv run relatepack compile "Why did checkout-api return 504s after PR 412?" --max-tokens 450
-uv run relatepack demo
+uv run relatepack compile "Why did checkout-api return 504s after PR 412?" --store fixture --max-tokens 450 --answer answer.txt
+uv run relatepack verify --answer answer.txt --compilation compilation.json
+uv run relatepack demo   # planned
 ```
 
 To inspect the store directly in the Relate CLI:
@@ -572,9 +602,11 @@ relatepack/
 │       ├── tokens.py         # offline token counts
 │       ├── vocab/            # bundled cl100k_base vocabulary (MIT, from tiktoken)
 │       ├── intent.py         # question intent and target, from editable rules
-│       ├── profiles/         # intent.yaml: phrases, edge types and time rule per intent
+│       ├── profiles/         # intent.yaml (phrases, edge types, time rule per intent), verbs.yaml (verifier)
 │       ├── time_order.py     # which paths may answer a question: edge types and time order
-│       ├── compiler.py
+│       ├── compiler.py       # question to prompt: anchors, bridges in Relate, expansion
+│       ├── cypher.py         # graphs to and from Relate; loads the seed graph
+│       ├── answer.py         # stub answerer, and Ollama when OLLAMA_HOST is reachable
 │       ├── packer.py
 │       ├── verifier.py
 │       ├── baselines/
@@ -732,7 +764,7 @@ Everything here must be true before Sat 12 Dec 2026, 7:30 AM IST (Fri 11 Dec, 6:
 | Public GitHub repo URL | The repo root, for example `https://github.com/<your-username>/relatepack` (replace with the real URL) |
 | Relate mode | Single file |
 | Path to the persistent store | `data/eng_vault.rl` |
-| Why this mode | Notes are kept as a Relate markdown-vault folder in `data/vault/`, which people edit in Git or Obsidian; `relate clone` turns it into one portable `.rl` file that judges can open, query and inspect immediately, with no server or import step. An in-memory clone is used only for tests and ablations, never as the store. |
+| Why this mode | Notes are kept as a Relate markdown-vault folder in `data/vault/`, which people edit in Git or Obsidian; `relate clone` turns it into one portable `.rl` file that judges can open, query and inspect immediately, with no server or import step. In-memory databases hold only the test graph, ablations and the verifier's copy of each prompt's facts, never the store. |
 
 Confirm before ticking the Devpost box:
 
@@ -751,7 +783,7 @@ Several entries in this hackathon build context packs or cite graph paths, among
 ## Open questions for the team
 
 - [ ] **Baseline count in the pitch.** P0 has five baselines (A–E); text-to-Cypher (F) is P1. Say "five baselines" unless F ships, and fill \[n\] in "How we differ" from what actually ran.
-- [x] **Time-order rule inside shortest paths.** Breadth-first search in Python over the candidate edges; see the comparison under "Packing algorithm" (D-010, closes Q-002). The rule itself now depends on the intent (D-013).
+- [x] **Time-order rule inside shortest paths.** Inline predicates in Relate's `SHORTEST k`, with a Python search as the fallback; see "Where the search runs" (D-018, which updates D-010; closes Q-002). The rule itself now depends on the intent (D-013).
 - [ ] **Embedding model for the anchor fallback and arm A.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`.
 - [ ] **D2 licence.** Confirm the terms of `relatedb.ai/docs/graph.cypher` before committing a copy; otherwise commit only the fetch script.
 - [ ] **D4 (MetaQA).** Check the licence; drop it if unclear, since it is optional.

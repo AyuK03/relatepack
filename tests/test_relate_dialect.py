@@ -6,6 +6,7 @@ and the findings file must be updated (see CONTRIBUTING.md, golden rule 3).
 """
 
 import json
+import random
 import shutil
 import subprocess
 import textwrap
@@ -456,3 +457,144 @@ def test_ordered_query_is_identical_across_runs(chain_db):
     second = chain_db.execute(q, params).fetchall()
     assert first == second
     assert [(r["src"], r["dst"]) for r in first] == [("a", "b"), ("b", "c"), ("c", "d"), ("d", "e")]
+
+
+# 9. Predicates inside a quantified path pattern, with SHORTEST (P5.0)
+
+CAUSAL_TYPES = "MODIFIED|READS|DEPENDS_ON|AFFECTED|CAUSED_BY"
+INLINE = "y WHERE NOT y:PR OR y.merged_at <= $t"
+
+
+def inline_query(node, select="SHORTEST 1", inner=""):
+    return (
+        f"MATCH p = {select} (a:Entity {{id: $a}})((x)-[r:{CAUSAL_TYPES}]-({node}){inner}){{1,4}}"
+        "(b:Entity {id: $b}) RETURN [n IN nodes(p) | n.id] AS ids ORDER BY length(p), ids"
+    )
+
+
+@pytest.fixture
+def detour_db(db):
+    """a and b are 1 hop apart by OWNS, 2 through a late PR, and 3 through c and d."""
+    db.execute(
+        """
+        CREATE (a:Entity:Incident {id: 'a'}), (b:Entity:Service {id: 'b'}),
+          (late:Entity:PR {id: 'late', merged_at: '2026-12-09'}),
+          (c:Entity:Service {id: 'c'}), (d:Entity:Config {id: 'd'}),
+          (a)-[:OWNS]->(b), (late)-[:MODIFIED]->(a), (late)-[:MODIFIED]->(b),
+          (a)-[:AFFECTED]->(c), (c)-[:READS]->(d), (b)-[:READS]->(d)
+        """
+    )
+    return db
+
+
+ENDS = {"a": "a", "b": "b", "t": "2026-12-05"}
+SHORT, DETOUR = {"ids": ["a", "late", "b"]}, {"ids": ["a", "c", "d", "b"]}
+
+
+def test_inline_node_predicate_restricts_the_shortest_search(detour_db):
+    params = {k: v for k, v in ENDS.items() if k != "t"}
+    assert detour_db.execute(inline_query("y"), params).fetchall() == [SHORT]
+    assert detour_db.execute(inline_query(INLINE), ENDS).fetchall() == [DETOUR]
+
+
+def test_clause_level_where_filters_after_the_shortest_search(detour_db):
+    query = inline_query("y").replace(
+        " RETURN", " WHERE all(n IN nodes(p) WHERE NOT n:PR OR n.merged_at <= $t) RETURN"
+    )
+    assert detour_db.execute(query, ENDS).fetchall() == []  # the valid detour is lost
+
+
+def test_inline_predicate_drops_nodes_with_a_missing_time(detour_db):
+    detour_db.execute("MATCH (n:Entity {id: 'late'}) REMOVE n.merged_at")
+    assert detour_db.execute(inline_query(INLINE), ENDS).fetchall() == [DETOUR]
+    kept = "y WHERE NOT y:PR OR y.merged_at IS NULL OR y.merged_at <= $t"
+    assert detour_db.execute(inline_query(kept), ENDS).fetchall() == [SHORT]
+
+
+def test_inline_predicates_with_id_and_edge_lists(detour_db):
+    params = {"a": "a", "b": "b", "blocked": ["late"]}
+    query = inline_query("y:Entity WHERE NOT y.id IN $blocked")
+    assert detour_db.execute(query, params).fetchall() == [DETOUR]
+    inner = " WHERE NOT [startNode(r).id, type(r), endNode(r).id] IN $edges"
+    params = {"a": "a", "b": "b", "edges": [["late", "MODIFIED", "b"]]}
+    assert detour_db.execute(inline_query("y", inner=inner), params).fetchall() == [DETOUR]
+
+
+def test_shortest_k_returns_every_path_when_there_are_fewer_than_k(detour_db):
+    rows = detour_db.execute(inline_query("y", "SHORTEST 5"), {"a": "a", "b": "b"}).fetchall()
+    assert rows == [SHORT, DETOUR]
+
+
+def test_shortest_k_matches_an_exhaustive_search():
+    rng = random.Random(3)
+    for _ in range(40):
+        pairs = [[rng.randrange(7), rng.randrange(7)] for _ in range(rng.randint(5, 12))]
+        lengths = []
+
+        def walk(node, used, pairs=pairs, lengths=lengths):
+            if node == 6 and used:
+                lengths.append(len(used))
+            if len(used) == 4:
+                return
+            for i, (src, dst) in enumerate(pairs):
+                if i not in used and node in (src, dst):
+                    walk(dst if node == src else src, (*used, i))
+
+        walk(0, ())
+        db = relate.connect(":memory:")
+        try:
+            db.execute("UNWIND range(0, 6) AS i CREATE (:Entity {id: i})")
+            db.execute(
+                "UNWIND $pairs AS p MATCH (a:Entity {id: p[0]}), (b:Entity {id: p[1]}) "
+                "CREATE (a)-[:READS]->(b)",
+                {"pairs": pairs},
+            )
+            for k in (1, 3, 32):
+                rows = db.execute(
+                    f"MATCH p = SHORTEST {k} (a:Entity {{id: 0}})((x)-[r:READS]-(y)){{1,4}}"
+                    "(b:Entity {id: 6}) RETURN length(p) AS hops ORDER BY hops"
+                ).fetchall()
+                assert [r["hops"] for r in rows] == sorted(lengths)[:k]
+        finally:
+            db.close()
+
+
+def test_quantified_pattern_with_a_direction_per_type(detour_db):
+    query = (
+        "MATCH p = (a:Entity {id: $a})((x)-[r]-(y) "
+        "WHERE (type(r) IN $follow AND startNode(r).id = x.id) "
+        "OR (type(r) IN $against AND endNode(r).id = x.id)){1,3}(b:Entity {id: $b}) "
+        "WHERE type(last(relationships(p))) IN $last "
+        "RETURN [n IN nodes(p) | n.id] AS ids ORDER BY length(p), ids LIMIT 1"
+    )
+    params = {"a": "a", "b": "b", "follow": ["AFFECTED", "READS"], "last": ["READS"]}
+    assert detour_db.execute(query, {**params, "against": ["READS"]}).fetchall() == [DETOUR]
+    assert detour_db.execute(query, {**params, "against": []}).fetchall() == []
+
+
+def test_execute_takes_one_statement(db):
+    with pytest.raises(relate.ProgrammingError, match="parse error"):
+        db.execute("CREATE (:A); CREATE (:B)")
+
+
+def test_maps_as_properties_and_quoted_names(db):
+    rows = [{"props": {"id": "x", "tags": ["a", "b"]}}, {"props": {"id": "y"}}]
+    db.execute(
+        "UNWIND $rows AS row CREATE (n:`Entity`:`Odd Label`) SET n = row.props", {"rows": rows}
+    )
+    db.execute(
+        "MATCH (a:Entity {id: 'x'}), (b:Entity {id: 'y'}) CREATE (a)-[r:`ODD TYPE`]->(b) SET r = $p",
+        {"p": {"w": 1}},
+    )
+    found = db.execute(
+        "MATCH (s:Entity {id: 'x'})-[r:`ODD TYPE`|`ABSENT`]-{1,2}(n:`Odd Label`) "
+        "RETURN n.id AS id, min(size(r)) AS hops, properties(s) AS props ORDER BY hops, id LIMIT $k",
+        {"k": 5},
+    ).fetchall()
+    assert found == [{"id": "y", "hops": 1, "props": {"id": "x", "tags": ["a", "b"]}}]
+
+
+def test_read_only_open_refuses_a_missing_store(tmp_path):
+    with pytest.raises(relate.OperationalError, match="database not found"):
+        relate.connect(str(tmp_path / "missing.rl"), read_only=True)
+    assert not (tmp_path / "missing.rl").exists()

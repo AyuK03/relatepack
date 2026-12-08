@@ -1,0 +1,83 @@
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pytest
+
+from relatepack.answer import AnswererUnavailable, ollama_answer, ollama_host, stub_answer
+from relatepack.compiler import compile_question
+from relatepack.cypher import write_graph
+from relatepack.graph import Edge, Node, Subgraph
+from relatepack.verifier import Verdict, verify
+
+
+@pytest.fixture
+def compilation(seed_db):
+    return compile_question(seed_db, "Did PR 415 fix INC-88?", max_tokens=450).to_json()
+
+
+def test_stub_states_only_the_best_candidate(seed_db):
+    data = compile_question(seed_db, "Who owns session-cache?", max_tokens=450).to_json()
+    assert len(data["candidates"]) > 1
+    answer = stub_answer(data)
+    assert "team-platform" in answer
+    assert "team-payments" not in answer
+
+
+def test_stub_handles_unknown_types_and_single_anchors():
+    import relate
+
+    db = relate.connect(":memory:")
+    write_graph(db, Subgraph([Node("a-1"), Node("b-1")], [Edge("a-1", "LINKS_TO", "b-1")]))
+    data = compile_question(db, "How are a-1 and b-1 linked?", max_tokens=450).to_json()
+    assert "LINKS_TO" in stub_answer(data)
+    assert [f.verdict for f in verify(stub_answer(data), data).findings] == [Verdict.SUPPORTED]
+    alone = compile_question(db, "What is a-1?", max_tokens=450).to_json()
+    assert stub_answer(alone).startswith("The question is about Node a-1 [N")
+
+
+def test_ollama_needs_a_reachable_host(compilation, monkeypatch):
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    with pytest.raises(AnswererUnavailable, match="not set"):
+        ollama_answer(compilation)
+    monkeypatch.setenv("OLLAMA_HOST", "127.0.0.1:1")
+    assert ollama_host() == "http://127.0.0.1:1"
+    with pytest.raises(AnswererUnavailable, match="did not answer"):
+        ollama_answer(compilation)
+
+
+def test_ollama_request(compilation, monkeypatch):
+    """A local stand-in for the server: the request is deterministic and holds the prompt."""
+    seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, body):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(body).encode())
+
+        def do_GET(self):
+            self.reply({"version": "0"})
+
+        def do_POST(self):
+            seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            self.reply({"response": " INC-88 [N695] was resolved by pr-415 [N395]. "})
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv("OLLAMA_HOST", f"http://127.0.0.1:{server.server_port}/")
+        monkeypatch.setenv("RELATEPACK_MODEL", "test-model")
+        answer = ollama_answer(compilation)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert answer == "INC-88 [N695] was resolved by pr-415 [N395].\n"
+    assert verify(answer, compilation).ok
+    assert seen[0]["model"] == "test-model"
+    assert seen[0]["options"] == {"temperature": 0, "seed": 0}
+    assert compilation["ir"] in seen[0]["prompt"]
+    assert compilation["question"] in seen[0]["prompt"]
