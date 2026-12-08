@@ -4,6 +4,8 @@ Rules for any coding agent (Claude Code, Cursor, Codex) working in this repo.
 
 ## What RelatePack is
 
+**Tagline:** A tenth of the prompt. Every claim checked.
+
 RelatePack is prompt compression for small local models. It compiles a question into a small,
 cited, deterministic prompt from a local Relate graph, so a 3B-8B model can answer multi-hop
 questions from about 500 tokens instead of about 5,000, then checks every claim against the graph.

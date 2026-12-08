@@ -1,5 +1,7 @@
 # RelatePack
 
+**A tenth of the prompt. Every claim checked.**
+
 Compile small, cited, verifiable prompts from a local Relate graph, so 3B-8B local models answer multi-hop questions from about 500 tokens instead of about 5,000.
 
 [![CI](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml/badge.svg)](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml)
