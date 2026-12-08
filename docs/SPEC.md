@@ -512,6 +512,7 @@ relatepack/
 ├── site/                     # static explorer for GitHub Pages
 ├── docs/
 │   ├── SPEC.md               # this document
+│   ├── PLAN.md               # build plan: steps, owners, status
 │   ├── LESSONS.md            # lessons learned and how each is prevented
 │   └── budget-curve.png      # generated
 ├── tests/                    # :memory: tests, query lint, determinism hash test, MCP client tests
@@ -519,6 +520,8 @@ relatepack/
 ```
 
 ## Hackathon cut and day plan
+
+**The current schedule, owners and cut order are in [PLAN.md](PLAN.md), written for a team of two.** Where the original four-person plan below differs, PLAN.md applies.
 
 The submission includes the benchmark and a two-tool MCP server, because the pitch depends on both; everything not marked P0 waits.
 
@@ -675,6 +678,6 @@ Several entries in this hackathon build context packs or cite graph paths, among
 - [ ] **Embedding model for the anchor fallback and arm A.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`.
 - [ ] **D2 licence.** Confirm the terms of `relatedb.ai/docs/graph.cypher` before committing a copy; otherwise commit only the fetch script.
 - [ ] **D4 (MetaQA).** Check the licence; drop it if unclear, since it is optional.
-- [ ] **Team size.** The plan assumes four people. With fewer, cut D3 and the extension first and move question writing to whoever did least on D1.
+- [x] **Team size.** Two people; owners and cut order are in [PLAN.md](PLAN.md) (Q-006).
 - [ ] **Reference hardware.** Choose the laptop used for every TTFT number and state it in the results.
-- [ ] **Question author.** Confirm who writes the questions and that they have not seen the trap list.
+- [x] **Question author.** Member 1, who does not build D1 and never opens `data/traps/` (Q-008).
