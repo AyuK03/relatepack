@@ -123,8 +123,8 @@ flowchart TD
   V["Relate markdown vault<br/>data/vault/, one note per node"] -->|relate clone| S["Relate store<br/>data/eng_vault.rl"]
   S --> L["1. Load<br/>.rl, markdown vault or Obsidian vault"]
   L --> A["2. Resolve anchors<br/>:Entity(id) match, then hybrid search"]
-  A --> E["3. Expand with Cypher<br/>shortest bridge paths, sorted neighbourhood"]
-  E --> P["4. Pack to a token budget<br/>proof core, connected fill, SHA-256 hash"]
+  A --> E["3. Expand with Cypher<br/>sorted neighbourhood of every anchor"]
+  E --> P["4. Pack to a token budget<br/>time-ordered bridges, proof core, connected fill, SHA-256 hash"]
   P --> G{"5. Check gaps<br/>anchors connect within 4 hops?"}
   G -->|no| N["NO_GROUNDED_PATH<br/>context-gaps report"]
   G -->|yes| Q["6. Answer and verify<br/>typed verifier, four verdicts"]
@@ -135,8 +135,8 @@ flowchart TD
 | --- | --- | --- |
 | 1. Load | `src/relatepack/adapters/` | Opens a `.rl` store, a Relate markdown-vault store or a generic Obsidian vault |
 | 2. Resolve anchors | `src/relatepack/compiler.py` | Exact ID or name match first; Relate hybrid search (full-text plus vector) as fallback; 1 to 3 anchors, sorted |
-| 3. Expand | `src/relatepack/compiler.py` | Parameterised Cypher: shortest bridge paths between anchors, then a bounded neighbourhood, always sorted |
-| 4. Pack | `src/relatepack/packer.py` | Proof core first, then connected budget fill; emits the prompt IR and its hash |
+| 3. Expand | `src/relatepack/compiler.py` | Parameterised Cypher: a bounded neighbourhood of every anchor and the edges among those nodes, always sorted |
+| 4. Pack | `src/relatepack/packer.py` | Shortest time-ordered bridges between anchors, proof core, then connected budget fill; emits the prompt IR and its hash |
 | 5. Check gaps | `src/relatepack/packer.py` | Returns `NO_GROUNDED_PATH` and a context-gaps report when anchors do not connect |
 | 6. Answer and verify | `src/relatepack/verifier.py` | The model answers from the IR; the typed verifier checks every sentence with no LLM |
 
@@ -146,8 +146,8 @@ The packed subgraph is always connected to the anchors, because the fill only ev
 
 ```text
 anchors  = resolve(question)                       # 1 to 3 node ids, sorted
-bridges  = union of SHORTEST 1 paths between every anchor pair (max 4 hops),
-           searched over edges that pass the time-order rule
+bridges  = union of shortest paths between every anchor pair (max 4 hops),
+           found by breadth-first search in Python that applies the time-order rule
 if some anchor pair has no path:
     return NO_GROUNDED_PATH, gaps_report(anchors)  # nearest reachable nodes, missing link types
 proof    = deletion_minimal(bridges, anchors)      # repeatedly drop any edge whose removal keeps
@@ -169,13 +169,23 @@ ir = render(packed)                                # proof edges first, then fil
 return ir, sha256(ir), stats
 ```
 
+Relate finds the candidate subgraph; Python finds the bridges inside it, because the time-order rule compares nodes that may be several hops apart (D-010):
+
+| Option | Finds a longer valid path when the shortest is invalid | Deterministic tie-break | Verdict |
+| --- | --- | --- | --- |
+| `SHORTEST 1`, then filter in Python | No: the only path returned is discarded | Not controlled by us | Rejected |
+| `SHORTEST k`, then filter in Python | Only if a valid path is among the first k; no fixed k guarantees it | Only among the k paths returned | Rejected |
+| Breadth-first search in Python over the candidate edges | Yes, within 4 hops and the candidate edges | Yes, on `(src_id, rel_type, dst_id)` | Chosen |
+
+Tests compare the search with an exhaustive search on random graphs, and its path lengths with Relate's `SHORTEST 1` when the time rule is inactive.
+
 Edge score, unchanged from v1.0 but applied only to frontier edges:
 
 ```text
 score(e) = 3.0 * on_bridge_path(e) + 1.5 / hop_distance(e) + 1.0 * recency_norm(e) + 0.75 * policy_node(e)
 ```
 
-- **Time-order rule:** an edge that would make a cause later than its effect, such as a PR merged after the incident, is never packed as part of a causal chain.
+- **Time-order rule:** an edge that would make a cause later than its effect, such as a PR merged after the incident, is never packed as part of a causal chain. It has two parts (`src/relatepack/time_order.py`): on a `CAUSED_BY` edge, the cause is not later than the effect; and on a path, no PR is later than any incident. Times are compared as instants; a missing time cannot prove a violation, and a malformed one is an error. A config's `updated_at` counts only on a direct `CAUSED_BY` edge, because elsewhere it may reflect a later fix.
 - **Budget-floor rule:** if the proof core alone exceeds the budget, RelatePack returns the whole proof core with a warning instead of truncating it silently.
 - **Determinism:** every query sorts before it limits, anchors resolve through a unique `:Entity(id)`, the embedding model for the anchor fallback is pinned by name and file hash in `data/MANIFEST.json`, and ties break on `(src_id, rel_type, dst_id)`. Parallel edges that share all three are ordered by their properties, serialised with sorted keys. A test compiles each benchmark question twice and compares hashes.
 
@@ -313,7 +323,8 @@ All templates run in `pytest` against the pinned `relate-db` on every commit. Ev
 // a duplicate id on any :Entity node fails with ConstraintValidationFailed)
 CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE;
 
-// Bridge path between two anchors (verified: -[*1..4]-, -[]-{1,4} and -[*]- all work
+// Bridge path between two anchors, used in tests to cross-check the packer's
+// time-aware search (verified: -[*1..4]-, -[]-{1,4} and -[*]- all work
 // inside SHORTEST 1; a pair with no path returns zero rows)
 MATCH p = SHORTEST 1 (a:Entity {id: $anchorA})-[*1..4]-(b:Entity {id: $anchorB})
 RETURN p;
@@ -431,7 +442,7 @@ Relate is the engine of every stage, not just storage: the compiler, baselines a
 | Single-file `.rl` | `data/eng_vault.rl`, the committed store | Verified |
 | In-memory engine (`:memory:`) | Unit tests and ablations | Verified |
 | Constraints | Unique `:Entity(id)` for indexed anchor lookups | Verified, exact syntax tested |
-| Cypher 25 path selectors and quantified paths | `SHORTEST 1`, bounded multi-hop expansion | Verified, both forms tested |
+| Cypher 25 path selectors and quantified paths | Bounded multi-hop expansion; `SHORTEST 1` cross-checks the bridge search in tests | Verified, both forms tested |
 | Hybrid search (full-text plus vector) | Anchor fallback and baseline arm B | Verified, syntax tested; needs the `hybrid-search` preview |
 | Exact vector search | Deterministic anchor fallback (Relate's vector index is an exact scan) | Verified |
 | Schema procedures | Schema discovery for any `.rl` store | Verified |
@@ -498,6 +509,7 @@ relatepack/
 │   └── relatepack/           # the Python package
 │       ├── adapters/         # store, vault, obsidian
 │       ├── graph.py          # Node, Edge, Subgraph: immutable, fixed order
+│       ├── time_order.py     # a cause is never later than its effect
 │       ├── compiler.py
 │       ├── packer.py
 │       ├── verifier.py
@@ -675,7 +687,7 @@ Several entries in this hackathon build context packs or cite graph paths, among
 ## Open questions for the team
 
 - [ ] **Baseline count in the pitch.** P0 has five baselines (A–E); text-to-Cypher (F) is P1. Say "five baselines" unless F ships, and fill \[n\] in "How we differ" from what actually ran.
-- [ ] **Time-order rule inside shortest paths.** A time filter across edges cannot go in a single Cypher pattern. Decide between `SHORTEST k` plus a Python filter, or a Python shortest path over the candidate edges.
+- [x] **Time-order rule inside shortest paths.** Breadth-first search in Python over the candidate edges; see the comparison under "Packing algorithm" (D-010, closes Q-002).
 - [ ] **Embedding model for the anchor fallback and arm A.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`.
 - [ ] **D2 licence.** Confirm the terms of `relatedb.ai/docs/graph.cypher` before committing a copy; otherwise commit only the fetch script.
 - [ ] **D4 (MetaQA).** Check the licence; drop it if unclear, since it is optional.
