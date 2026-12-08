@@ -621,7 +621,8 @@ relatepack/
 ├── site/                     # static explorer for GitHub Pages
 ├── docs/
 │   ├── SPEC.md               # this document
-│   ├── PLAN.md               # build plan: steps, owners, status
+│   ├── ARCHITECTURE.md       # detailed diagrams, and how correctness is checked
+│   ├── PLAN.md               # build plan: modules, steps, owners, status
 │   ├── LESSONS.md            # lessons learned and how each is prevented
 │   └── budget-curve.png      # generated
 ├── tests/                    # :memory: tests, query lint, determinism hash test, MCP client tests
