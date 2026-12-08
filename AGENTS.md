@@ -30,7 +30,7 @@ Quality bar for every step:
 8. Before calling a step done, ask whether it moves a judging criterion. If it doesn't, it waits.
 
 Milestones (track in docs/PLAN.md):
-- MS1 Walking skeleton (Both, Wed 9 evening): the mini fixture vault -> relatepack compile -> IR
+- MS1 Walking skeleton (M1, Wed 9 evening): a Cypher seed fixture -> relatepack compile -> IR
   with hash -> a stub or local-model answer -> relatepack verify -> verdicts printed, end to end,
   and running in CI. Build every stage in full; do not simplify or cut scope.
 - MS2 Real data end to end (Thu 10 midday): the same path on D1 and D2 with the real anchor

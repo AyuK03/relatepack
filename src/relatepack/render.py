@@ -9,6 +9,7 @@ from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 from relatepack.graph import Edge, Node, Subgraph
+from relatepack.intent import LOOKUP, Query
 from relatepack.tokens import count_tokens
 
 if TYPE_CHECKING:
@@ -78,8 +79,9 @@ DEFAULT_DISPLAY = Display()
 def make_aliases(node_ids: Iterable[str]) -> dict[str, str]:
     """Map node ids to short citation aliases such as N412, derived from a hash of the id.
 
-    An alias does not depend on the order or the number of nodes. Where two ids share their first
-    digits, both get more digits until they differ.
+    Pass every id in the store, so that an alias is unique across it and means the same node in
+    every prompt. The order of the ids does not matter. Where ids share their last digits, all of
+    them get more digits until they differ.
     """
     digits = {i: f"{int(hashlib.sha256(i.encode()).hexdigest(), 16):078d}" for i in set(node_ids)}
     aliases: dict[str, str] = {}
@@ -110,6 +112,7 @@ class Renderer:
     budget: int
     form: Form = Form.TEXT
     display: Display = field(default=DEFAULT_DISPLAY)
+    query: Query = LOOKUP
 
     def pack(self, graph: Subgraph, proof: Sequence[Edge], fill: Sequence[Edge] = ()) -> Rendered:
         """Render proof edges first, then fill edges in pack order."""
@@ -149,22 +152,24 @@ class Renderer:
         The hash covers everything except itself and `used`: `used` counts the tokens of the whole
         text, including the hash, so hashing it too would be circular.
         """
-        content = "\n".join([f"{self.form} {status} {self.budget} {proof} {fill}", *body])
+        intent, target = self.query.intent, self.query.target
+        fixed = f"{self.form} {status} {intent} {target or 'none'} {self.budget} {proof} {fill}"
+        content = "\n".join([fixed, *body])
         sha256 = hashlib.sha256(content.encode()).hexdigest()
         used = 0
         while True:  # a longer `used` can add a token, so repeat until the number is true
             if self.form is Form.TOON:
-                row = [sha256[:HASH_CHARS], status]
+                row = [sha256[:HASH_CHARS], status, intent, target]
                 counts = [self.budget, used, proof, fill]
                 header = [
-                    "pack[1]{hash,status,budget,used,proof_edges,fill_edges}:",
+                    "pack[1]{hash,status,intent,target,budget,used,proof_edges,fill_edges}:",
                     "  " + ",".join(map(_toon, [*row, *counts])),
                 ]
             else:
                 header = [
                     (
-                        f"# RelatePack IR  hash={sha256[:HASH_CHARS]}  budget={self.budget}"
-                        f"  used={used}  proof_edges={proof}  fill_edges={fill}"
+                        f"# RelatePack IR  hash={sha256[:HASH_CHARS]}  intent={intent}"
+                        f"  target={target or 'none'}  budget={self.budget}  used={used}  proof_edges={proof}  fill_edges={fill}"
                     )
                 ]
             text = "\n".join([*header, *body]) + "\n"
@@ -257,7 +262,12 @@ class Renderer:
                 lines += _table("anchors", ["ref", "label", "id"], rows)
             if report.gaps:
                 rows = [
-                    [self.aliases[g.start], self.aliases[g.end], g.reason, links(g) or None]
+                    [
+                        self.aliases[g.start],
+                        self.aliases[g.end] if g.end else f"any {g.target}",
+                        g.reason,
+                        links(g) or None,
+                    ]
                     for g in report.gaps
                 ]
                 lines += _table("gaps", ["a", "b", "reason", "missing_links"], rows)
@@ -266,7 +276,8 @@ class Renderer:
             return ["NO_GROUNDED_PATH: no known entity was found"]
         lines = ["NO_GROUNDED_PATH: the graph does not connect these entities"]
         for gap in report.gaps:
-            names = f"{self._name(graph.node(gap.start))} and {self._name(graph.node(gap.end))}"
+            end = self._name(graph.node(gap.end)) if gap.end else f"any {gap.target}"
+            names = f"{self._name(graph.node(gap.start))} and {end}"
             extra = f"; missing link: {links(gap)}" if gap.missing_links else ""
             lines.append(f"gap: {names} ({gap.reason}{extra})")
         return lines
