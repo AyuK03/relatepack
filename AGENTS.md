@@ -45,12 +45,44 @@ relate query -d data/eng_vault.rl --read-only  # inspect the committed store in 
 11. **Lessons:** Read `docs/LESSONS.md` before starting a task. When something goes wrong or a
     gotcha is found, add an entry, and turn it into a rule or a test where possible.
 
+## Session protocol
+
+**Members:** Member 1 owns the engine and writes the benchmark questions; Member 2 owns data and
+evaluation (full split in `docs/PLAN.md`). At the start of every session, ask which member you are
+working with unless the first message says so. When working for Member 1, never open, read,
+summarise or quote anything in `data/traps/`.
+
+**Read first, every session:** this file, `docs/PLAN.md`, `docs/LESSONS.md`, `docs/DECISIONS.md`,
+`docs/relate-dialect-findings.md`, and the `docs/SPEC.md` sections relevant to the current step.
+`docs/SPEC.md` says what to build; `docs/PLAN.md` says what is done.
+
+1. Start: read the files above; run `git status`, `git log --oneline -10` and `uv run pytest -q`.
+   Report in five lines: which member, current phase and step, what is done, what is next, blockers.
+2. One step at a time, only steps owned by that member or shared. Before coding, state the plan in
+   3-6 bullets and the definition of done you will meet.
+3. Branches: work on a branch named `m1/<topic>` or `m2/<topic>`, created from an up-to-date main.
+   Never work directly on main.
+4. A step is done only when its definition of done is met, `uv run pytest` and
+   `uv run ruff check .` pass, docs are synced per the docs-sync rule, and `docs/PLAN.md` is updated
+   (status, date, branch, and a changelog line).
+5. Then commit locally with a clear message (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Never
+   push, never force-push, never amend or rebase pushed commits. The member pushes and opens the
+   pull request.
+6. End-of-step report: what changed, test results, Docs impact, PLAN.md updates, a suggested pull
+   request title, and the next step. Wait for "continue" before starting the next step.
+7. If a step will take more than about 3 hours or is blocked, say so, propose a split or a cut from
+   the cut order, and update PLAN.md.
+8. Ask before adding a dependency, changing a decision in `docs/DECISIONS.md`, or changing scope.
+9. PLAN.md edits: each member updates only their own steps; changelog lines are appended. When
+   merging conflicts in PLAN.md or the README status table, keep both sides.
+
 ## Documentation map
 
 | File | Documents | Exists |
 | --- | --- | --- |
 | `README.md` | Pitch, 60-second tour, diagrams, project status, how it uses Relate, setup, generated results | Yes |
 | `docs/SPEC.md` | Full technical specification; the source of truth | Yes |
+| `docs/PLAN.md` | Build plan: owners, steps, definitions of done, status, cut order and changelog | Yes |
 | `docs/DECISIONS.md` | Decision log: decided and open questions, with reasons | Yes |
 | `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results (backed by `tests/test_relate_dialect.py`) | Yes |
 | `docs/LESSONS.md` | Lessons learned: what went wrong, root cause, fix, and the rule or test that prevents it | Yes |
