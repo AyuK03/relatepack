@@ -65,9 +65,13 @@ def _verify(args: argparse.Namespace) -> int:
     if not report.findings:
         raise ValueError(f"{args.answer} has no sentences")
     for finding in report.findings:
-        print(f"{finding.verdict:<12}  {finding.sentence}\n{'':<14}{finding.reason}")
+        reason = f"{finding.check}: {finding.reason}" if finding.check else finding.reason
+        print(f"{finding.verdict:<12}  {finding.sentence}\n{'':<14}{reason}")
     counts = ", ".join(f"{n} {verdict}" for verdict, n in report.counts.items() if n)
     print(f"\nSentences: {counts}  (hash {report.sha256[:12]})")
+    print(f"Grounding score: {report.grounding_score:.2f}")
+    if args.gate:
+        print(f"\nAnswer after the gate ({args.gate}):\n{report.gate(args.gate)}", end="")
     return 0 if report.ok else 1
 
 
@@ -96,6 +100,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = commands.add_parser("verify", help="check an answer against its compilation")
     p.add_argument("--answer", type=Path, required=True)
     p.add_argument("--compilation", type=Path, required=True)
+    p.add_argument(
+        "--gate",
+        choices=["drop", "flag"],
+        help="also print the answer without its failing sentences, or with them marked",
+    )
     p.set_defaults(run=_verify)
 
     for name, summary in PLANNED.items():
