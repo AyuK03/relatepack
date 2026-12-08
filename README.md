@@ -1,12 +1,12 @@
 # RelatePack
 
-**A tenth of the prompt. Every claim checked.**
+**Checked explanations and prevention points from a small local model.**
 
-Compile small, cited, verifiable prompts from a local Relate graph, so 3B-8B local models answer multi-hop questions from about 500 tokens instead of about 5,000.
+A local Relate graph does the reasoning, a 3B-8B model writes the answer, and every claim is checked against the graph. The model reads a small, cited prompt, about 500 tokens instead of about 5,000 (a target until measured).
 
 [![CI](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml/badge.svg)](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml)
 
-**Status:** work in progress. `compile` and `verify` work end to end on a small synthetic graph ([try it](#setup-and-run)). The rest describes the design in [docs/SPEC.md](docs/SPEC.md); the [module table](docs/PLAN.md#modules) shows what is built. Built for the Relate by Neo4j Hackathon.
+**Status:** work in progress. `compile` and `verify` work end to end on a small synthetic graph ([try it](#setup-and-run)). Prevention points are planned. The rest describes the design in [docs/SPEC.md](docs/SPEC.md); the [module table](docs/PLAN.md#modules) shows what is built. Built for the Relate by Neo4j Hackathon.
 
 RelatePack is an independent project built on Relate by Neo4j; it is not affiliated with or endorsed by Neo4j.
 
@@ -40,7 +40,9 @@ RelatePack finds the entities a question names, then the graph paths that connec
 
 ## Use case
 
-Local models are cheap, private and fast, but they fail on multi-hop questions: the facts that connect a symptom to its cause rarely share its words, and the text that does share them bloats the prompt. RelatePack is prompt compression with a knowledge graph. An embedded, local-first context compiler built on Relate turns a question into a small, cited, deterministic prompt, and a claim verifier checks the model's answer against the same graph with no second LLM call. The compiler, its token budget and its measured effect on small local models are the product; the engineering incident data is one demo profile, not the subject.
+Local models are cheap, private and fast, but they fail on multi-hop questions: the facts that connect a symptom to its cause rarely share its words, and the text that does share them bloats the prompt. RelatePack moves the reasoning into a knowledge graph. An embedded, local-first compiler built on Relate finds the chain that explains what happened and, as planned, the links whose removal would have prevented it. A small model puts that into words, and a verifier checks its claims against the same graph without another model.
+
+The measured evidence is compression: how few prompt tokens the model needs, and what that does to accuracy and speed. Engineering incidents are the demo domain, not the product.
 
 Who it is for:
 
@@ -87,7 +89,7 @@ flowchart LR
 
 ## Setup and run
 
-Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/).
+Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). On Windows, if Smart App Control blocks Python, run everything in WSL.
 
 Compile a question, answer it and check the answer. This needs no model, key or network after `uv sync`:
 
@@ -163,10 +165,12 @@ Checks marked "planned" do not run yet, so a SUPPORTED sentence can still give a
 | F | Text-to-Cypher with the same model (stretch goal) |
 | G | RelatePack |
 | H | RelatePack plus the verifier gate |
+| I | None: the graph's own draft answer, without a model |
+| J | RelatePack without constrained output |
 
 ## Project status
 
-Compile, answer and verify work end to end on a small seed graph, and CI runs them on every push. The remaining verifier checks, the real datasets and the benchmark are next; [docs/PLAN.md](docs/PLAN.md) has every module, step and owner.
+Compile, answer and verify work end to end on a small seed graph, and CI runs them on every push. Known problem: causal paths do not check direction yet, so a change to a service that only depends on the failing one can be offered as a cause. That fix, the remaining verifier checks, the real datasets, prevention points and the benchmark are next; [docs/PLAN.md](docs/PLAN.md) has every module, step and owner.
 
 ## How we built it
 
