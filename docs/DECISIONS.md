@@ -18,6 +18,6 @@ Every decision or changed assumption gets a row. Open questions come from the "O
 | Q-003 | 2026-12-07 | Open | Embedding model for the anchor fallback and arm A. Options: any one small local model, pinned by name and file hash in `MANIFEST.json`. | Determinism needs a pinned model. |
 | Q-004 | 2026-12-07 | Open | D2 licence. Options: commit a copy of `relatedb.ai/docs/graph.cypher` if the terms allow, otherwise commit only the fetch script. | Licence not yet confirmed. |
 | Q-005 | 2026-12-07 | Open | D4 (MetaQA). Options: keep if the licence is clear, drop if unclear (it is optional). | Licence not yet checked. |
-| Q-006 | 2026-12-07 | Open | Team size. Options: four people as planned; with fewer, cut D3 and the extension first and move question writing to whoever did least on D1. | The plan assumes four people. |
+| Q-006 | 2026-12-08 | Decided | Team of two: Member 1 owns the engine and questions, Member 2 owns data and evaluation. [PLAN.md](PLAN.md) holds the schedule, owners and cut order, and replaces the four-person plan in the spec. | The original plan assumed four people; the split keeps the question author away from building the data. |
 | Q-007 | 2026-12-07 | Open | Reference hardware. Options: choose the one laptop used for every TTFT number and state it in the results. | TTFT numbers are only comparable on fixed hardware. |
-| Q-008 | 2026-12-07 | Open | Question author. Options: confirm who writes the questions and that they have not seen the trap list. | Questions must come from a non-author who has not seen the traps. |
+| Q-008 | 2026-12-08 | Decided | Member 1 writes the questions and never opens `data/traps/`; agents working for Member 1 follow the same rule. | Questions must come from a non-author who has not seen the traps. |
