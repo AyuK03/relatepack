@@ -1,5 +1,7 @@
 # RelatePack: Technical Documentation
 
+**A tenth of the prompt. Every claim checked.**
+
 7 Dec 2026
 
 RelatePack compiles a question into a small, cited, deterministic prompt from a local Relate graph, so the same 3B–8B local model can answer multi-hop questions from about 500 tokens instead of about 5,000. It then checks every claim in the answer against the graph, with no second LLM call. All performance figures in this document are targets until the benchmark measures them.
@@ -31,13 +33,15 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 
 ## Positioning
 
+**Tagline:** A tenth of the prompt. Every claim checked.
+
 **One line:** Same 8B model on a laptop, a tenth of the prompt, more right answers, and every claim checked against the graph, on any Relate store.
 
 **What RelatePack is:** prompt compression with a knowledge graph. An embedded, local-first context compiler built on Relate turns a question into a small, cited, deterministic prompt, and a claim verifier checks the model's answer against the same graph with no second LLM call.
 
 **What RelatePack is not:** another tool whose answers cite a path, another blast-radius tool, or an incident investigator. Those exist many times over in this hackathon. The compiler, its token budget and its measured effect on small local models are the product. The engineering incident data is one demo profile, not the subject.
 
-**Elevator pitch (video and Devpost):** Local models are cheap, private and fast, but they fail on multi-hop questions because vector search feeds them thousands of tokens of loosely related text. RelatePack compiles a 450-token prompt from the graph paths that actually connect the question's entities, cites every fact, and checks every claim the model makes. On the same 8B model we measured \[X\]% fewer prompt tokens, \[Y\] points higher multi-hop accuracy and \[Z\]× faster time to first token. Fill X, Y and Z only from committed results.
+**Elevator pitch (video and Devpost):** Local models are cheap, private and fast, but they fail on multi-hop questions because vector search feeds them thousands of tokens of loosely related text. RelatePack compiles a prompt of about 500 tokens from the graph paths that actually connect the question's entities, cites every fact, and checks every claim the model makes. On the same 8B model we measured \[X\]% fewer prompt tokens, \[Y\] points higher multi-hop accuracy and \[Z\]× faster time to first token. Fill X, Y and Z only from committed results.
 
 ## Competitive edge
 
