@@ -598,3 +598,18 @@ def test_read_only_open_refuses_a_missing_store(tmp_path):
     with pytest.raises(relate.OperationalError, match="database not found"):
         relate.connect(str(tmp_path / "missing.rl"), read_only=True)
     assert not (tmp_path / "missing.rl").exists()
+
+
+# 11. EXISTS subquery (verifier, supersession)
+
+
+def test_exists_subquery_with_a_missing_property(db):
+    db.execute(
+        "CREATE (:Entity {id: 'new', status: 'accepted'})-[:SUPERSEDES]->(:Entity {id: 'old'}), "
+        "(:Entity {id: 'marked', status: 'Superseded'}), (:Entity {id: 'plain'})"
+    )
+    rows = db.execute(
+        "MATCH (n:Entity) WHERE toLower(n.status) = 'superseded' "
+        "OR EXISTS { MATCH (:Entity)-[:SUPERSEDES]->(n) } RETURN n.id AS id ORDER BY id"
+    ).fetchall()
+    assert [row["id"] for row in rows] == ["marked", "old"]
