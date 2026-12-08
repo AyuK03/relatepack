@@ -1,0 +1,53 @@
+# How an answer may state a relationship, for the D1 schema. src/relatepack/verifier.py reads it.
+#
+# forward: phrases where the first entity is the start of the walk ("INC-88 was caused by pr-412").
+# reverse: phrases where it is the end ("pr-412 caused INC-88").
+# follow:  relationship types walked along their arrow, from the start.
+# against: relationship types walked against their arrow.
+# last:    types the walk may end with; the default is any of the above.
+# max_hops: longest walk; the default is 1.
+#
+# A relationship type written out in capitals, such as DEPENDS_ON, always works as a forward phrase.
+
+relations:
+  # From an effect to its cause. The walk must end at a change or a config: an incident also
+  # points at the services it affected, and those are not its cause.
+  causal:
+    forward: [caused by, because of, because, due to, triggered by, broken by, result of]
+    reverse: [caused, causes, triggered, led to, broke, cause of, responsible for]
+    follow: [CAUSED_BY, AFFECTED, DEPENDS_ON, READS]
+    against: [MODIFIED]
+    last: [CAUSED_BY, READS, MODIFIED]
+    max_hops: 3
+  resolution:
+    forward: [resolved by, fixed by, mitigated by]
+    reverse: [resolved, resolves, fixed, fixes, mitigated]
+    follow: [RESOLVED_BY]
+  change:
+    forward: [modified, modifies, changed, changes, updated]
+    reverse: [modified by, changed by, updated by]
+    follow: [MODIFIED]
+  impact:
+    forward: [affected, affects, impacted]
+    reverse: [affected by, impacted by]
+    follow: [AFFECTED]
+  dependency:
+    forward: [depends on, depend on, relies on]
+    follow: [DEPENDS_ON]
+    max_hops: 3
+  read:
+    forward: [reads, read]
+    reverse: [read by]
+    follow: [READS]
+  policy:
+    forward: [governs, govern]
+    reverse: [governed by]
+    follow: [GOVERNS]
+  supersession:
+    forward: [supersedes, superseded, replaces, replaced]
+    reverse: [superseded by, replaced by]
+    follow: [SUPERSEDES]
+  ownership:
+    forward: [owns, own, maintains]
+    reverse: [owned by, maintained by]
+    follow: [OWNS]
