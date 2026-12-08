@@ -3,8 +3,8 @@ import random
 import pytest
 
 from relatepack.graph import Edge, Node, Subgraph
+from relatepack.intent import TimeRule
 from relatepack.packer import (
-    ANY_TIME,
     GAP_ITEMS,
     GapReason,
     LinkType,
@@ -14,6 +14,7 @@ from relatepack.packer import (
     gaps_report,
     prove,
 )
+from relatepack.time_order import PathRule
 
 
 def count_edges(graph):
@@ -22,6 +23,10 @@ def count_edges(graph):
 
 def run(graph, anchors, max_tokens=1000, **kwargs):
     return prove(graph, anchors, max_tokens=max_tokens, count_tokens=count_edges, **kwargs)
+
+
+def causal(graph, anchors):
+    return PathRule.build(graph, anchors, TimeRule.CAUSE_NOT_AFTER_INCIDENT)
 
 
 def plain(*pairs, extra=()):
@@ -60,26 +65,28 @@ def test_core_is_valid_minimal_and_independent_of_input_order():
     for _ in range(400):
         nodes, edges = random_graph(rng)
         graph = Subgraph(nodes, edges)
-        proof = run(graph, anchors)
+        rule = causal(graph, anchors)
+        proof = run(graph, anchors, rule=rule)
         rng.shuffle(nodes)
         rng.shuffle(edges)
-        assert run(Subgraph(nodes, edges), anchors[::-1]) == proof
+        shuffled = Subgraph(nodes, edges)
+        assert run(shuffled, anchors[::-1], rule=causal(shuffled, anchors)) == proof
 
-        bridges = find_bridges(graph, anchors)
+        bridges = find_bridges(graph, anchors, rule=rule)
         assert (proof.status is Status.GROUNDED) is (not bridges.missing)
         if proof.core is None:
             assert proof.gaps.gaps
             continue
         grounded += 1
         assert set(proof.core.edges) <= set(bridges.edges)
-        assert not find_bridges(proof.core, anchors).missing
+        assert not find_bridges(proof.core, anchors, rule=rule).missing
         for edge in proof.core.edges:
-            assert find_bridges(without(proof.core, edge), anchors).missing
+            assert find_bridges(without(proof.core, edge), anchors, rule=rule).missing
         touched = {i for e in proof.core.edges for i in (e.src_id, e.dst_id)}
         assert {n.id for n in proof.core.nodes} == touched | set(anchors)
 
-        loose = deletion_minimal(graph, bridges.edges, anchors, rule=ANY_TIME)
-        plain_rule_breaks += bool(find_bridges(loose, anchors).missing)
+        loose = deletion_minimal(graph, bridges.edges, anchors)
+        plain_rule_breaks += bool(find_bridges(loose, anchors, rule=rule).missing)
     assert grounded > 0
     # Reducing by plain connectivity would have broken time order in some of these graphs.
     assert plain_rule_breaks > 0
@@ -118,14 +125,15 @@ def test_gap_because_of_time_order_shows_the_rejected_path():
         ],
         [Edge("inc", "AFFECTED", "svc"), Edge("pr", "MODIFIED", "svc")],
     )
-    proof = run(graph, ["pr", "inc"])
+    proof = run(graph, ["pr", "inc"], rule=causal(graph, ["pr", "inc"]))
     assert proof.status is Status.NO_GROUNDED_PATH
     assert proof.core is None
     (gap,) = proof.gaps.gaps
     assert gap.reason is GapReason.TIME_ORDER
     assert gap.rejected.node_ids == ("inc", "svc", "pr")
     assert gap.missing_links == ()
-    assert proof.gaps.nearest == (("inc", (("svc", 1),)), ("pr", (("svc", 1),)))
+    # The PR came after the incident, so nothing reached from it can explain the incident.
+    assert proof.gaps.nearest == (("inc", (("svc", 1),)), ("pr", ()))
 
 
 def test_gap_because_nodes_are_too_far_apart():

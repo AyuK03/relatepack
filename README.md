@@ -28,9 +28,10 @@ Stages 1 to 5 are pure Python over the embedded Relate store and produce the sam
 flowchart TD
   S[("Relate store<br/>data/eng_vault.rl<br/>1. Load")]
   Q["Question"] --> A["2. Resolve anchors"]
+  Q -->|"intent, target"| P
   A --> E["3. Expand with Cypher"]
   E --> P["4. Pack to a token budget"]
-  P --> G{"5. Gaps check<br/>anchors connected?"}
+  P --> G{"5. Gaps check<br/>valid paths found?"}
   G -->|no| N["NO_GROUNDED_PATH<br/>context-gaps report"]
   G -->|yes| IR["Prompt IR and SHA-256 hash"]
   IR --> M["6. Local model via Ollama<br/>the only LLM step"]
@@ -47,16 +48,23 @@ The packed subgraph always stays connected to the anchors: the fill only adds ed
 
 ```mermaid
 flowchart TD
-  S["Resolve 1 to 3 anchors, sorted"] --> B["Shortest bridge paths between anchor pairs<br/>max 4 hops, time-order rule applied"]
+  I["Classify the question<br/>intent and target"] --> S["Resolve 1 to 3 anchors, sorted"]
+  S --> K{"One anchor and a target?"}
+  K -->|no| B["Shortest bridge paths between anchor pairs<br/>max 4 hops, edge types and time rule of the intent"]
+  K -->|yes| TC["Shortest paths to every target node<br/>same limits, ranked by length, time, id"]
   B --> C{"Anchors connected?"}
   C -->|no| N["Return NO_GROUNDED_PATH<br/>and gaps report"]
   C -->|yes| D["Deletion-minimal proof core"]
+  TC --> TF{"Any valid candidate?"}
+  TF -->|no| N
+  TF -->|yes| T3["Proof core: paths to the top 3"]
+  T3 --> O
   D --> O{"Proof core over budget?"}
   O -->|yes| W["Warn and return the whole proof core<br/>budget-floor rule"]
   O -->|no| F["Packed set starts as the proof core<br/>frontier holds adjacent edges, scored"]
   F --> L{"Frontier empty?"}
   L -->|no| PK["Take highest score<br/>ties by src_id, rel_type, dst_id"]
-  PK --> T{"Violates time order?"}
+  PK --> T{"Violates the intent's time rule?"}
   T -->|yes| L
   T -->|no| U{"Over budget if added?"}
   U -->|yes| L
@@ -94,6 +102,7 @@ flowchart LR
   INC["Incident"] -->|AFFECTED| SVC
   INC -->|CAUSED_BY| PRN
   INC -->|CAUSED_BY| CFG
+  INC -->|RESOLVED_BY| PRN
   ADRN["ADR"] -->|GOVERNS| SVC
   ADRN -->|GOVERNS| CFG
   ADRN -->|SUPERSEDES| ADRN
@@ -110,7 +119,7 @@ flowchart TD
   C1 -->|no| CON["CONTRADICTED"]
   C1 -->|yes| C2{"2. Relation type and direction match<br/>path of at most 3 hops?"}
   C2 -->|no| UNS["UNSUPPORTED"]
-  C2 -->|yes| C3{"3. Time order<br/>cause not after effect?"}
+  C2 -->|yes| C3{"3. Time order<br/>cited change not after effect?"}
   C3 -->|no| CON
   C3 -->|yes| C4{"4. Values and numbers match<br/>after unit normalisation?"}
   C4 -->|no| CON
@@ -152,18 +161,18 @@ flowchart LR
 
 ## Project status
 
-The foundation (Phase 0) is done. The packer is in progress: it turns a candidate graph into a budgeted, cited prompt, and its full test suite (P2.5) is next. [docs/PLAN.md](docs/PLAN.md) has the steps, owners and current status. M1 and M2 are the two team members.
+The foundation (Phase 0) is done. The packer (Phase 2) is done: it turns a question's intent and a candidate graph into a budgeted, cited prompt. The CLI and a walking skeleton on a small seed graph are next. [docs/PLAN.md](docs/PLAN.md) has the steps, owners and current status. M1 and M2 are the two team members.
 
 | # | Module | Priority | Status | Owner | Plan steps |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M2 | P4.4 |
-| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Planned | M1 | P5.1, P5.2 |
-| 3 | Packer (`src/relatepack/packer.py`) | P0 | In progress | M1 | P2.1 to P2.5 |
-| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Planned | M1 | P6.1, P6.2 |
+| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Planned | M1 | P5.0 to P5.2 |
+| 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Done | M1 | P2.1 to P2.6 |
+| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Planned | M1 | P6.0 to P6.2 |
 | 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
-| 6 | Benchmark (`eval/`) | P0 | Planned | M2 | P8.2, P8.3 |
+| 6 | Benchmark (`eval/`) | P0 | Planned | M2 (weights: M1) | P8.0, P8.2, P8.3 |
 | 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
-| 8 | CLI (`src/relatepack/cli.py`) | P0 | Planned | M1 | P3.1, P3.2, P9.2 |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | Planned | M1 (`doctor`: M2) | P3.1, P3.2, P9.2 |
 | 9 | Static explorer (`site/`) | P0 | Planned | M2 | P9.1 |
 | 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | Unassigned | P11.3 |
 | 11 | Relate extension (`extension/`) | P1 | Planned | Unassigned | P11.1 |

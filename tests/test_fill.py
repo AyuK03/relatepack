@@ -1,12 +1,10 @@
 import pytest
 
 from relatepack.graph import Edge, Node, Subgraph
+from relatepack.intent import Intent, Query
 from relatepack.packer import Scoring, pack, score_edges
-from relatepack.time_order import TimeOrder
 
-
-def ends(graph, edge):
-    return graph.node(edge.src_id), graph.node(edge.dst_id)
+CAUSAL = Query(Intent.CAUSAL)
 
 
 def test_score_follows_the_formula():
@@ -83,7 +81,7 @@ def test_fill_never_adds_a_change_later_than_a_packed_effect():
             Edge("late", "MODIFIED", "svc"),
         ],
     )
-    packed = {n.id for n in pack(graph, ["inc"], max_tokens=450).graph.nodes}
+    packed = {n.id for n in pack(graph, ["inc"], max_tokens=450, query=CAUSAL).graph.nodes}
     assert packed == {"inc", "svc", "early"}
 
 
@@ -114,8 +112,8 @@ def test_fill_still_works_when_two_bridges_hold_unrelated_times():
             Edge("later", "MODIFIED", "x"),
         ],
     )
-    result = pack(graph, ["i1", "i2", "x"], max_tokens=450)
-    assert not TimeOrder().span(n for e in result.proof_edges for n in ends(graph, e)).ok
+    result = pack(graph, ["i1", "i2", "x"], max_tokens=450, query=CAUSAL)
+    assert {"i1", "late"} <= {i for e in result.proof_edges for i in (e.src_id, e.dst_id)}
     assert [e.key for e in result.fill_edges] == [("team", "OWNS", "x")]
 
 

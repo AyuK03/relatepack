@@ -124,8 +124,8 @@ flowchart TD
   S --> L["1. Load<br/>.rl, markdown vault or Obsidian vault"]
   L --> A["2. Resolve anchors<br/>:Entity(id) match, then hybrid search"]
   A --> E["3. Expand with Cypher<br/>sorted neighbourhood of every anchor"]
-  E --> P["4. Pack to a token budget<br/>time-ordered bridges, proof core, connected fill, SHA-256 hash"]
-  P --> G{"5. Check gaps<br/>anchors connect within 4 hops?"}
+  E --> P["4. Pack to a token budget<br/>intent-scoped bridges or candidates, proof core, connected fill, SHA-256 hash"]
+  P --> G{"5. Check gaps<br/>valid paths within 4 hops?"}
   G -->|no| N["NO_GROUNDED_PATH<br/>context-gaps report"]
   G -->|yes| Q["6. Answer and verify<br/>typed verifier, four verdicts"]
   Q <--> M["Local or hosted LLM<br/>3B default, 8B main"]
@@ -136,8 +136,8 @@ flowchart TD
 | 1. Load | `src/relatepack/adapters/` | Opens a `.rl` store, a Relate markdown-vault store or a generic Obsidian vault |
 | 2. Resolve anchors | `src/relatepack/compiler.py` | Exact ID or name match first; Relate hybrid search (full-text plus vector) as fallback; 1 to 3 anchors, sorted |
 | 3. Expand | `src/relatepack/compiler.py` | Parameterised Cypher: a bounded neighbourhood of every anchor and the edges among those nodes, always sorted |
-| 4. Pack | `src/relatepack/packer.py` | Shortest time-ordered bridges between anchors, proof core, then connected budget fill; emits the prompt IR and its hash |
-| 5. Check gaps | `src/relatepack/packer.py` | Returns `NO_GROUNDED_PATH` and a context-gaps report when anchors do not connect |
+| 4. Pack | `src/relatepack/intent.py`, `src/relatepack/packer.py` | Classifies the question; finds the shortest valid bridges between anchors, or the best candidates for a single anchor; then proof core and connected budget fill; emits the prompt IR and its hash |
+| 5. Check gaps | `src/relatepack/packer.py` | Returns `NO_GROUNDED_PATH` and a context-gaps report when anchors do not connect, or no node with the target label has a valid path |
 | 6. Answer and verify | `src/relatepack/verifier.py` | The model answers from the IR; the typed verifier checks every sentence with no LLM |
 
 ### Packing algorithm
@@ -145,12 +145,19 @@ flowchart TD
 The packed subgraph is always connected to the anchors, because the fill only ever adds edges adjacent to what is already packed, starting from the proof core.
 
 ```text
+intent, target = classify(question)                # editable rules, no model
 anchors  = resolve(question)                       # 1 to 3 node ids, sorted
-bridges  = union of shortest paths between every anchor pair (max 4 hops),
-           found by breadth-first search in Python that applies the time-order rule
-if some anchor pair has no path:
-    return NO_GROUNDED_PATH, gaps_report(anchors)  # nearest reachable nodes, missing link types
-proof    = deletion_minimal(bridges, anchors)      # repeatedly drop any edge whose removal keeps
+rule     = path_rule(intent, anchors)              # allowed edge types, time rule
+if there is one anchor and a target:
+    candidates = shortest valid path from the anchor to every target node (max 4 hops),
+                 ranked by length, then time proximity, then id
+    if there are none: return NO_GROUNDED_PATH, gaps_report(anchors, target)
+    proof = union of the top 3 candidate paths     # each is minimal for its candidate
+else:
+    bridges = union of shortest valid paths between every anchor pair (max 4 hops)
+    if some anchor pair has no path:
+        return NO_GROUNDED_PATH, gaps_report(anchors)  # nearest nodes, missing link types
+    proof = deletion_minimal(bridges, anchors)     # repeatedly drop any edge whose removal keeps
                                                    # every anchor pair joined by a valid bridge; visit edges in
                                                    # (src_id, rel_type, dst_id) order
 if tokens(proof) > max_tokens:
@@ -161,7 +168,7 @@ frontier = edges adjacent to packed nodes, each scored
 while frontier is not empty:
     e = highest score; ties broken by (src_id, rel_type, dst_id)
     remove e from frontier
-    if violates_time_order(e, packed): continue
+    if violates_time_rule(e, packed): continue
     if tokens(packed + e) > max_tokens: continue
     packed += e
     add edges adjacent to e's new node to frontier
@@ -169,7 +176,40 @@ ir = render(packed)                                # proof edges first, then fil
 return ir, sha256(ir), stats
 ```
 
-Relate finds the candidate subgraph; Python finds the bridges inside it, because the time-order rule compares nodes that may be several hops apart (D-010):
+#### Intent and target
+
+`src/relatepack/intent.py` classifies the question with the phrases in `src/relatepack/profiles/intent.yaml`. The earliest matching phrase wins, then the longest; weak words such as "why" count only when nothing clearer matches. The target is the label of the node that would answer the question, from phrases such as "which PR" or "who owns": `PR`, `Config`, `ADR`, `Team`, `Service` or `Incident`. A question that matches nothing is a lookup with no target. The bundled profile fits the D1 schema, and a path can use only the edge types its profile lists. Another schema passes its own file. Planned in P5.2: a store without a profile gets a default one (lookup, all edge types, no time filter), with target labels inferred from `db.labels()`.
+
+| Intent | Example | Time rule | Edge types that bridges and candidate paths may use |
+| --- | --- | --- | --- |
+| `causal` | "Which PR caused INC-88?" | Cause not later than the incident | `CAUSED_BY`, `MODIFIED`, `READS`, `DEPENDS_ON`, `AFFECTED` |
+| `remediation` | "Which PR fixed INC-88?" | Fix not earlier than the incident | The causal types and `RESOLVED_BY` |
+| `policy` | "Which ADR governs jwt_ttl?" | None | The remediation types, `GOVERNS` and `SUPERSEDES` |
+| `ownership` | "Who owns checkout-api?" | None | The remediation types and `OWNS` |
+| `lookup` | Anything else | None | All |
+
+Hub edges are left out where they prove nothing: two services with the same owner are two `OWNS` hops apart, which would otherwise beat a real causal chain. Edge types do not limit the fill, where an owner or a policy next to the proof is useful context.
+
+#### Time rule
+
+`src/relatepack/time_order.py` applies the rule during the search, not afterwards.
+
+| Question | Answer |
+| --- | --- |
+| Which nodes are causes? | Every PR (`merged_at`) and config (`updated_at`) on a causal path |
+| Which node is the fix? | A PR (`merged_at`) at an end of a remediation path. A PR in the middle is not, because a fix often touches what the faulty PR touched. An anchor that an incident links with `CAUSED_BY` is not, and when the target is a PR only the candidate is |
+| Which incident counts? | The incident anchors at the ends of the path. If there are none, any one of the question's incident anchors; if it has none, every incident on the path |
+| What if a config was updated again later? | It counts from its earliest known change: `updated_at`, or the `merged_at` of a PR that modified it. Otherwise the fix would hide the change that caused the incident |
+| What if a time is missing? | It never rules a path out. The node is listed in `PackResult.time_unknown`. A malformed time is an error |
+| What if an edge states the opposite? | A PR that an anchor incident links with `CAUSED_BY` is never a candidate fix, and one linked with `RESOLVED_BY` is never a candidate cause |
+
+Times are compared as instants; a date without a time covers its whole day. A `CAUSED_BY` edge in a causal question, or a `RESOLVED_BY` edge in a remediation question, is also checked against its own incident. The fill follows the same rule, except that a remediation pack may include a PR through its `CAUSED_BY` edge, which labels it as the cause.
+
+The search visits `(node, path state)`, not just nodes. The state holds the latest cause and the incident time it is compared with, so a short invalid path that reaches a node first cannot hide a longer valid one.
+
+#### Where the search runs
+
+Relate finds the candidate subgraph; Python finds the bridges inside it, because the time rule compares nodes that may be several hops apart (D-010):
 
 | Option | Finds a longer valid path when the shortest is invalid | Deterministic tie-break | Verdict |
 | --- | --- | --- | --- |
@@ -177,26 +217,30 @@ Relate finds the candidate subgraph; Python finds the bridges inside it, because
 | `SHORTEST k`, then filter in Python | Only if a valid path is among the first k; no fixed k guarantees it | Only among the k paths returned | Rejected |
 | Breadth-first search in Python over the candidate edges | Yes, within 4 hops and the candidate edges | Yes, on `(src_id, rel_type, dst_id)` | Chosen |
 
-Tests compare the search with an exhaustive search on random graphs, and its path lengths with Relate's `SHORTEST 1` when the time rule is inactive.
+Tests compare the search with an exhaustive search on random graphs, and its path lengths with Relate's `SHORTEST 1` when the time rule is inactive. Step P5.0 in [PLAN.md](PLAN.md) adds a constrained search in Relate itself.
 
-Edge score, unchanged from v1.0 but applied only to frontier edges:
+#### Fill score
+
+Weights are unchanged from v1.0 but apply only to frontier edges:
 
 ```text
 score(e) = 3.0 * on_bridge_path(e) + 1.5 / hop_distance(e) + 1.0 * recency_norm(e) + 0.75 * policy_node(e)
 ```
 
-`hop_distance` is 1 for an edge that touches an anchor. `recency_norm` places the edge's later endpoint between the oldest (0) and newest (1) time in the candidate graph, and is 0 without a time. `on_bridge_path` marks bridge edges that the proof core did not need. `policy_node` marks edges that touch an `ADR`. An edge that did not fit is tried again if its far node is packed later, because it then costs less.
+`hop_distance` is 1 for an edge that touches an anchor. `recency_norm` falls from 1 at the graph reference to 0 at the time furthest from it. The graph reference is the latest anchor time, or the latest time in the candidate graph when no anchor has one; it is never the clock, so a prompt does not change as the data ages. An edge uses its endpoint nearest to the reference, other than an anchor, and gets 0 without a time. `on_bridge_path` marks bridge edges that the proof core did not need. `policy_node` marks edges that touch an `ADR`. An edge that did not fit is tried again if its far node is packed later, because it then costs less.
 
-- **Time-order rule:** an edge that would make a cause later than its effect, such as a PR merged after the incident, is never packed as part of a causal chain. It has two parts (`src/relatepack/time_order.py`): on a `CAUSED_BY` edge, the cause is not later than the effect; and on a path, no PR is later than any incident. Times are compared as instants; a missing time cannot prove a violation, and a malformed one is an error. A config's `updated_at` counts only on a direct `CAUSED_BY` edge, because elsewhere it may reflect a later fix.
-- **Proof core:** "joined" means a path that passes the time-order rule within 4 hops, not plain connectivity, so dropping an edge never leaves a pair joined only by an invalid path. Every edge left in the core is needed.
-- **Gaps report:** returned with `NO_GROUNDED_PATH` when any anchor pair has no valid path. For each such pair it gives the reason (`time_order`, `too_far` or `disconnected`), the shortest rejected path if there is one, and up to five link types already used in the graph that could join the two sides (none when time order is the reason). It also lists the pairs that do connect and the five nearest reachable nodes of each anchor. With no anchors, nothing is grounded; a single anchor is grounded by itself.
+#### Guarantees
+
+- **Target candidates:** used for a single anchor with a target. Time proximity is the distance from the graph reference; a candidate without a time ranks after the others of the same length. `PackResult.candidates` lists the pinned paths, best first. With several anchors the target is only shown in the header.
+- **Proof core:** "joined" means a path that the rule allows within 4 hops, not plain connectivity, so dropping an edge never leaves a pair joined only by an invalid path. Every edge left in the core is needed.
+- **Gaps report:** returned with `NO_GROUNDED_PATH` when any anchor pair has no valid path, or when a single anchor has no valid path to any node with the target label. For each gap it gives the reason (`time_order`, `too_far`, `edge_types` when the only paths use edge types the intent does not allow, or `disconnected`), the shortest rejected path if there is one, and up to five link types already used in the graph, and allowed for the intent, that could join the two sides (none when time order is the reason). It also lists the pairs that do connect and the five nearest reachable nodes of each anchor. With no anchors, nothing is grounded; a single anchor without a target is grounded by itself.
 - **Budget-floor rule:** if the proof core alone exceeds the budget, RelatePack returns the whole proof core with a warning instead of truncating it silently.
 - **Determinism:** every query sorts before it limits, anchors resolve through a unique `:Entity(id)`, the embedding model for the anchor fallback is pinned by name and file hash in `data/MANIFEST.json`, and ties break on `(src_id, rel_type, dst_id)`. Parallel edges that share all three are ordered by their properties, serialised with sorted keys. A test compiles each benchmark question twice and compares hashes.
 
 ### Prompt IR
 
 ```text
-# RelatePack IR  hash=<12 hex>  budget=450  used=<n>  proof_edges=4  fill_edges=1
+# RelatePack IR  hash=<12 hex>  intent=causal  target=none  budget=450  used=<n>  proof_edges=4  fill_edges=1
 [N695] Incident:INC-88 "504 spike" (occurred_at=2026-11-29T02:00:00Z, sev=SEV-1) --AFFECTED--> [N851] Service:svc-checkout "checkout-api" (tier=0)
 [N570] PR:pr-412 "Reduce auth token TTL" (merged_at=2026-11-28T10:00:00Z) --MODIFIED (diff=3600s -> 60s)--> [N950] Config:cfg-jwt-ttl (prev_value=3600s, value=60s)
 [N227] Service:svc-cache "session-cache" (tier=1) --READS--> [N950] Config:cfg-jwt-ttl
@@ -206,9 +250,9 @@ score(e) = 3.0 * on_bridge_path(e) + 1.5 / hop_distance(e) + 1.0 * recency_norm(
 
 The example data is illustrative.
 
-- **Citations:** an alias is `N` and at least three digits from a hash of the node id. Ids that share those digits get longer aliases. Aliases are assigned over the candidate graph, so changing the budget does not rename a node. `PackResult.citations` maps each alias in the prompt to its node id, so an answer stays verifiable after the session.
+- **Citations:** an alias is `N` and at least three digits from a hash of the node id. Ids that share those digits all get more digits until they differ. The compiler assigns aliases over every id in the store and passes them to `pack()`, so a citation means the same node in every prompt from that store. `PackResult.citations` maps each alias in the prompt to its node id, so an answer stays verifiable after the session.
 - **Details once:** a node's title and properties appear at its first mention; later mentions show only the alias, label and id. Bodies and embeddings are left out, and long values end in `...`. Text that looks like a citation is altered, so data cannot imitate one.
-- **Header:** the first 12 characters of the SHA-256, the budget, the tokens used, and the split between proof and fill edges. The full hash is in `PackResult.sha256`; it is not in the prompt because it would spend budget on text the model cannot use. The hash covers everything except itself and `used`.
+- **Header:** the first 12 characters of the SHA-256, the intent, the target (`none` without one), the budget, the tokens used, and the split between proof and fill edges. The full hash is in `PackResult.sha256`; it is not in the prompt because it would spend budget on text the model cannot use. The hash covers everything except itself and `used`.
 - **Budget:** `used` counts the whole text, header included, with the bundled `cl100k_base` vocabulary (D-011). Real prompt tokens still come from the model.
 - **`NO_GROUNDED_PATH`:** the prompt says so and gives the reason for each unconnected pair. Nearby nodes are listed only while they fit. A path rejected for time order is not shown to the model.
 - **TOON form:** one table per label and one for edges, for agents. It is smaller than the text form for larger packs, but can be larger for very small ones.
@@ -221,13 +265,15 @@ A check that a path exists between cited nodes is too weak: in a connected graph
 | --- | --- | --- |
 | ID exists | Every cited `[Nxx]` is in the compiled IR | CONTRADICTED (hallucinated ID) |
 | Relation type and direction | The sentence's verb class maps to allowed edge types; a path of those types, in the right direction, of at most three hops, joins the cited nodes | UNSUPPORTED |
-| Time order | For causal claims, the cause's timestamp is not after the effect's | CONTRADICTED |
+| Time order | For causal claims, the change event the sentence cites (a PR's `merged_at` and its `MODIFIED` diff) is not after the effect | CONTRADICTED |
 | Values and numbers | Numbers and units in the sentence match the cited nodes' properties after unit normalisation | CONTRADICTED |
 | Supersession | A cited ADR or config with a newer `SUPERSEDES` node is not described as current | CONTRADICTED (stale) |
 | Coverage | A factual sentence has no citation | UNDETERMINED (uncited) |
 | Abstention | The IR says `NO_GROUNDED_PATH` but the answer asserts a cause | UNSUPPORTED |
 
 A sentence that passes every check that applies to it is SUPPORTED.
+
+The time-order check judges the specific change event that a sentence cites, not the config node's current timestamp. `updated_at` is only the latest update, so a later fix must not make a true statement about the earlier change look false.
 
 Verb classes live in an editable YAML file per profile:
 
@@ -274,6 +320,7 @@ Relationships:
 - `(Service)-[:READS]->(Config)`
 - `(Incident)-[:AFFECTED]->(Service)`
 - `(Incident)-[:CAUSED_BY]->(PR | Config)`
+- `(Incident)-[:RESOLVED_BY]->(PR)` (the fix; its `merged_at` is not before `occurred_at`)
 - `(ADR)-[:GOVERNS]->(Service | Config)`
 - `(ADR)-[:SUPERSEDES]->(ADR)` (new: lets the verifier catch stale policy)
 - `(Team)-[:OWNS]->(Service)`
@@ -307,7 +354,7 @@ Nine P0 modules make up the hackathon submission; P1 goes in if time allows; P2 
 | --- | --- | --- | --- |
 | 1 | Adapters (`src/relatepack/adapters/`) | P0 | `RelateStoreAdapter` (any `.rl`, schema found with Relate's schema procedures), `RelateVaultAdapter` (native markdown-vault store), `ObsidianAdapter` (any vault: untyped `[[links]]`, tags and headings become `LINKS_TO`, `TAGGED`, `IN_SECTION`) |
 | 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Exact match on `:Entity(id)` or name, then Relate hybrid search; parameterised, tested Cypher with stable ordering |
-| 3 | Packer (`src/relatepack/packer.py`) | P0 | Proof core, connected budget fill, time-order and budget-floor rules, IR plus TOON, SHA-256 hash, gaps report |
+| 3 | Packer (`src/relatepack/packer.py`) | P0 | Question intent and target, proof core or target candidates, connected budget fill, intent-scoped time rule, budget-floor rule, IR plus TOON, SHA-256 hash, gaps report |
 | 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | The seven checks, four verdicts, gate mode |
 | 5 | Baselines (`src/relatepack/baselines/`) | P0 | Arms A–E: vector top-8, Relate hybrid search, naive two-hop dump, vector plus one hop, full context |
 | 6 | Benchmark (`eval/`) | P0 | The protocol below; JSON results; a script writes the README tables and the budget curve |
@@ -341,8 +388,9 @@ MATCH p = SHORTEST 1 (a:Entity {id: $anchorA})-[*1..4]-(b:Entity {id: $anchorB})
 RETURN p;
 
 // Candidate neighbourhood, sorted before the limit
+// (a single anchor with a target needs {1,4}, because candidates can be 4 hops away)
 // (verified: quantified relationship form, r is a list, size(r) is the hop count)
-MATCH (s:Entity {id: $anchor})-[r:DEPENDS_ON|READS|MODIFIED|GOVERNS|AFFECTED|CAUSED_BY|OWNS|SUPERSEDES]-{1,2}(n:Entity)
+MATCH (s:Entity {id: $anchor})-[r:DEPENDS_ON|READS|MODIFIED|GOVERNS|AFFECTED|CAUSED_BY|RESOLVED_BY|OWNS|SUPERSEDES]-{1,2}(n:Entity)
 RETURN n.id AS id, min(size(r)) AS hops
 ORDER BY hops, id
 LIMIT 200;
@@ -506,7 +554,7 @@ relatepack/
 ├── README.md                 # 60-second tour, generated results, how it uses Relate, setup
 ├── JUDGES.md                 # copy-paste commands and expected output per OS
 ├── LICENSE                   # MIT or Apache-2.0
-├── pyproject.toml            # Python 3.11, relate-db==1.5.0, mcp>=2, tiktoken, polars; dev: pytest, ruff
+├── pyproject.toml            # Python 3.11, relate-db==1.5.0, mcp>=2, tiktoken, polars, pyyaml; dev: pytest, ruff
 ├── mcp_config.example.json
 ├── SKILL.md                  # P1: when coding agents should call compile_context
 ├── .env.example
@@ -523,7 +571,9 @@ relatepack/
 │       ├── render.py         # text IR, TOON and citation aliases
 │       ├── tokens.py         # offline token counts
 │       ├── vocab/            # bundled cl100k_base vocabulary (MIT, from tiktoken)
-│       ├── time_order.py     # a cause is never later than its effect
+│       ├── intent.py         # question intent and target, from editable rules
+│       ├── profiles/         # intent.yaml: phrases, edge types and time rule per intent
+│       ├── time_order.py     # which paths may answer a question: edge types and time order
 │       ├── compiler.py
 │       ├── packer.py
 │       ├── verifier.py
@@ -701,7 +751,7 @@ Several entries in this hackathon build context packs or cite graph paths, among
 ## Open questions for the team
 
 - [ ] **Baseline count in the pitch.** P0 has five baselines (A–E); text-to-Cypher (F) is P1. Say "five baselines" unless F ships, and fill \[n\] in "How we differ" from what actually ran.
-- [x] **Time-order rule inside shortest paths.** Breadth-first search in Python over the candidate edges; see the comparison under "Packing algorithm" (D-010, closes Q-002).
+- [x] **Time-order rule inside shortest paths.** Breadth-first search in Python over the candidate edges; see the comparison under "Packing algorithm" (D-010, closes Q-002). The rule itself now depends on the intent (D-013).
 - [ ] **Embedding model for the anchor fallback and arm A.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`.
 - [ ] **D2 licence.** Confirm the terms of `relatedb.ai/docs/graph.cypher` before committing a copy; otherwise commit only the fetch script.
 - [ ] **D4 (MetaQA).** Check the licence; drop it if unclear, since it is optional.
