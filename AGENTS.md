@@ -59,6 +59,8 @@ uv sync                          # install dependencies (Python 3.11)
 uv run pytest                    # run tests
 uv run ruff check .              # lint
 uv run ruff format .             # format
+uv run relatepack compile "<question>" --store fixture --answer answer.txt  # compile and answer
+uv run relatepack verify --answer answer.txt --compilation compilation.json  # check the answer
 relate query -d data/eng_vault.rl --read-only  # inspect the committed store in the Relate CLI
 ```
 
@@ -105,24 +107,26 @@ summarise or quote anything in `data/traps/`.
 4. A step is done only when its definition of done is met, `uv run pytest` and
    `uv run ruff check .` pass, docs are synced per the docs-sync rule, and `docs/PLAN.md` is updated
    (status, date, branch, and a changelog line).
-5. Then commit locally with a clear message (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Never
-   push, never force-push, never amend or rebase pushed commits. The member pushes and opens the
-   pull request.
+5. Never commit, push, amend or rebase. Leave the changes uncommitted and end the step with the
+   exact commands for the member to run: `git add`, `git commit -m "..."` (message prefix `feat:`,
+   `fix:`, `docs:`, `test:` or `chore:`), `git push -u origin <branch>` and `gh pr create ...`. Write
+   them as plain lines with no `#` comments.
 6. End-of-step report: what changed, test results, Docs impact, PLAN.md updates, a suggested pull
    request title, and the next step. Wait for "continue" before starting the next step.
 7. If a step will take more than about 3 hours or is blocked, say so, propose a split or a cut from
    the cut order, and update PLAN.md.
 8. Ask before adding a dependency, changing a decision in `docs/DECISIONS.md`, or changing scope.
 9. PLAN.md edits: each member updates only their own steps; changelog lines are appended. When
-   merging conflicts in PLAN.md or the README status table, keep both sides.
+   merging conflicts in PLAN.md, including its module table, keep both sides.
 
 ## Documentation map
 
 | File | Documents | Exists |
 | --- | --- | --- |
-| `README.md` | Pitch, 60-second tour, diagrams, project status, how it uses Relate, setup, generated results | Yes |
+| `README.md` | Pitch, hero diagram, 60-second tour, use case, how it uses Relate, setup, generated results, project status summary | Yes |
+| `docs/ARCHITECTURE.md` | Detailed diagrams (pipeline, packing, storage, verifier, benchmark) and how correctness is checked | Yes |
 | `docs/SPEC.md` | Full technical specification; the source of truth | Yes |
-| `docs/PLAN.md` | Build plan: owners, steps, definitions of done, status, cut order and changelog | Yes |
+| `docs/PLAN.md` | Build plan: owners, module table, steps, definitions of done, status, cut order and changelog | Yes |
 | `docs/DECISIONS.md` | Decision log: decided and open questions, with reasons | Yes |
 | `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results (backed by `tests/test_relate_dialect.py`) | Yes |
 | `docs/LESSONS.md` | Lessons learned: what went wrong, root cause, fix, and the rule or test that prevents it | Yes |

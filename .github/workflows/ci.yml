@@ -19,3 +19,7 @@ jobs:
         run: uv run ruff check .
       - name: Test
         run: uv run pytest
+      - name: Compile, answer and verify on the seed graph
+        run: |
+          uv run relatepack compile "Why did checkout-api return 504s after PR 412?" --store fixture --max-tokens 450 --answer answer.txt
+          uv run relatepack verify --answer answer.txt --compilation compilation.json

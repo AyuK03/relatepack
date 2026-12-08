@@ -8,9 +8,11 @@ Every change ships with its documentation in the same commit. Before finishing a
 1. List what changed: behaviour, CLI commands or flags, schema, Cypher, data, benchmark,
    setup or dependencies.
 2. Update every file it affects:
-   - README.md: project status table, diagrams, setup commands, "How it uses Relate"
+   - README.md: project status summary, hero and schema diagrams, setup commands,
+     "How it uses Relate", verifier and benchmark tables
+   - docs/ARCHITECTURE.md: any change to a flow that its diagrams show
    - docs/SPEC.md: the matching section; move items from "to verify" to "verified"
-   - docs/PLAN.md: step status, date, branch, "Now / Next / Blocked" and a changelog line
+   - docs/PLAN.md: module table, step status, date, branch, "Now / Next / Blocked" and a changelog line
    - docs/DECISIONS.md: any new decision or changed assumption
    - JUDGES.md, .env.example, mcp_config.example.json, data/MANIFEST.json: when commands,
      config or data change (once those files exist)

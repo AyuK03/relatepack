@@ -221,6 +221,16 @@ class PathRule:
             for i in (start, end)
         )
 
+    def allows(self, start: str, end: str, edges: Iterable[Edge]) -> bool:
+        """Return True if a whole path between two known ends is valid."""
+        node_id, state = start, self.extend(self.begin(start, end), start)
+        for edge in edges:
+            if state is None or not self.edge_ok(edge):
+                return False
+            node_id = edge.other(node_id)
+            state = self.extend(state, node_id)
+        return state is not None and node_id == end and self.ends_ok(start, end, state)
+
     def fill_ok(self, edge: Edge, new: Iterable[str], packed: Iterable[str]) -> bool:
         """Return True if an edge and its new nodes may join a pack.
 
