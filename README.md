@@ -152,13 +152,13 @@ flowchart LR
 
 ## Project status
 
-The foundation (Phase 0) is done; no feature module is built yet. [docs/PLAN.md](docs/PLAN.md) has the steps, owners and current status. M1 and M2 are the two team members.
+The foundation (Phase 0) is done. The packer is in progress: its graph model (`src/relatepack/graph.py`) is built. [docs/PLAN.md](docs/PLAN.md) has the steps, owners and current status. M1 and M2 are the two team members.
 
 | # | Module | Priority | Status | Owner | Plan steps |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M2 | P4.4 |
 | 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Planned | M1 | P5.1, P5.2 |
-| 3 | Packer (`src/relatepack/packer.py`) | P0 | Planned | M1 | P2.1 to P2.5 |
+| 3 | Packer (`src/relatepack/packer.py`) | P0 | In progress | M1 | P2.1 to P2.5 |
 | 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Planned | M1 | P6.1, P6.2 |
 | 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
 | 6 | Benchmark (`eval/`) | P0 | Planned | M2 | P8.2, P8.3 |
