@@ -56,7 +56,13 @@ def stub_answer(compilation: Mapping[str, Any]) -> str:
     if compilation["candidates"]:
         # From the answer back to the entity in the question.
         edges = [tuple(e) for e in reversed(compilation["candidates"][0]["path"])]
-    lines = [f"{name(src)} {SAYS.get(rel, rel)} {name(dst)}." for src, rel, dst in edges]
+    replaced = {e["dst"] for e in compilation["edges"] if e["rel"] == "SUPERSEDES"}
+    replaced |= {n["id"] for n in compilation["nodes"] if n["props"].get("status") == "superseded"}
+
+    def says(src: str, rel: str) -> str:
+        return "governed" if rel == "GOVERNS" and src in replaced else SAYS.get(rel, rel)
+
+    lines = [f"{name(src)} {says(src, rel)} {name(dst)}." for src, rel, dst in edges]
     if not lines:  # a single anchor without a target: there is no path to state
         lines = [f"The question is about {name(node_id)}." for node_id in compilation["anchors"]]
     return "\n".join(lines) + "\n"

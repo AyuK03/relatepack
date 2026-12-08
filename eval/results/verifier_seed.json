@@ -1,0 +1,710 @@
+{
+  "dataset": "seed graph (synthetic)",
+  "relate_db": "1.5.0",
+  "cases_sha256": "3232564b69b389e6ca79f82b8e3dab42cad948fc1a025a2ac602c05dd698b3a9",
+  "graph_sha256": "238e60e55b2d414d5ee062745fbe8e6d1facc76556b2da66d0c31f226dc18e0c",
+  "total": {
+    "wrong": 31,
+    "detected": 31,
+    "expected_verdict": 31,
+    "detection_rate": 1.0,
+    "correct": 31,
+    "falsely_rejected": 0,
+    "false_rejection_rate": 0.0,
+    "left_undetermined": 2
+  },
+  "checks": {
+    "id_exists": {
+      "wrong": 4,
+      "detected": 4,
+      "expected_verdict": 4,
+      "detection_rate": 1.0,
+      "correct": 3,
+      "falsely_rejected": 0,
+      "false_rejection_rate": 0.0,
+      "left_undetermined": 0
+    },
+    "relation": {
+      "wrong": 7,
+      "detected": 7,
+      "expected_verdict": 7,
+      "detection_rate": 1.0,
+      "correct": 8,
+      "falsely_rejected": 0,
+      "false_rejection_rate": 0.0,
+      "left_undetermined": 1
+    },
+    "time_order": {
+      "wrong": 3,
+      "detected": 3,
+      "expected_verdict": 3,
+      "detection_rate": 1.0,
+      "correct": 4,
+      "falsely_rejected": 0,
+      "false_rejection_rate": 0.0,
+      "left_undetermined": 0
+    },
+    "values": {
+      "wrong": 8,
+      "detected": 8,
+      "expected_verdict": 8,
+      "detection_rate": 1.0,
+      "correct": 8,
+      "falsely_rejected": 0,
+      "false_rejection_rate": 0.0,
+      "left_undetermined": 0
+    },
+    "supersession": {
+      "wrong": 4,
+      "detected": 4,
+      "expected_verdict": 4,
+      "detection_rate": 1.0,
+      "correct": 4,
+      "falsely_rejected": 0,
+      "false_rejection_rate": 0.0,
+      "left_undetermined": 1
+    },
+    "coverage": {
+      "wrong": 2,
+      "detected": 2,
+      "expected_verdict": 2,
+      "detection_rate": 1.0,
+      "correct": 2,
+      "falsely_rejected": 0,
+      "false_rejection_rate": 0.0,
+      "left_undetermined": 0
+    },
+    "abstention": {
+      "wrong": 3,
+      "detected": 3,
+      "expected_verdict": 3,
+      "detection_rate": 1.0,
+      "correct": 2,
+      "falsely_rejected": 0,
+      "false_rejection_rate": 0.0,
+      "left_undetermined": 0
+    }
+  },
+  "cases": [
+    {
+      "kind": "correct",
+      "check": "id_exists",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] modified jwt_ttl [N950].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "pr-412 - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "id_exists",
+      "question": "Who owns session-cache?",
+      "answer": "The Platform Team [N953] owns session-cache [N227].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "team-platform - svc-cache",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "id_exists",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "PR #415 [N395] resolved INC-88 [N695].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-88 - pr-415",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "INC-88 [N695] was caused by PR 412 [N570].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-88 - svc-checkout - svc-cache - cfg-jwt-ttl - pr-412",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "The root cause of INC-88 [N695] is PR 412 [N570].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-88 - svc-checkout - svc-cache - cfg-jwt-ttl - pr-412",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] is the root cause of INC-88 [N695].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-88 - svc-checkout - svc-cache - cfg-jwt-ttl - pr-412",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "INC-88 [N695] affected checkout-api [N851], which depends on session-cache [N227].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-88 - svc-checkout; svc-checkout - svc-cache",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "jwt_ttl is read by session-cache [N950][N227].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "svc-cache - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "relation",
+      "question": "Who owns session-cache?",
+      "answer": "session-cache [N227] is owned by the Platform Team [N953].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "team-platform - svc-cache",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "relation",
+      "question": "Who owns session-cache?",
+      "answer": "The owner of session-cache [N227] is the Platform Team [N953].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "team-platform - svc-cache",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] is to blame for INC-88 [N695].",
+      "expected": "SUPPORTED",
+      "verdict": "UNDETERMINED",
+      "reason": "states no known relationship",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "time_order",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 caused INC-88 [N570][N695].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-88 - svc-checkout - svc-cache - cfg-jwt-ttl - pr-412",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "time_order",
+      "question": "Who owns session-cache?",
+      "answer": "PR 412 [N570] changed jwt_ttl [N950], which caused INC-88 [N695].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "pr-412 - cfg-jwt-ttl; INC-88 - svc-checkout - svc-cache - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "time_order",
+      "question": "Which config caused INC-91?",
+      "answer": "INC-91 [N457] was triggered by PR 420 [N434].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-91 - pr-420",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "time_order",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "INC-88 [N695] was fixed by PR 415 [N395].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-88 - pr-415",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] was merged on 2026-11-28.",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "the value is in the prompt",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] set jwt_ttl [N950] to 60s.",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "pr-412 - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] reduced jwt_ttl [N950] from 1 hour to 1 minute.",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "pr-412 - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "values",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "PR 415 [N395] raised jwt_ttl [N950] from 60 seconds to 15 minutes.",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "pr-415 - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "values",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "jwt_ttl [N950] is 900s.",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "the value is in the prompt",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "values",
+      "question": "Which config caused INC-91?",
+      "answer": "PR 420 [N434] cut search_timeout [N060] from 2 seconds to 0.2 seconds.",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "pr-420 - cfg-search-timeout",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "jwt_ttl [N950] was lowered to 60 seconds by PR 412 [N570].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "pr-412 - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "checkout-api [N851] returned 504s because PR 412 [N570] broke session-cache [N227].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "svc-checkout - svc-cache - cfg-jwt-ttl - pr-412; svc-cache - cfg-jwt-ttl - pr-412",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "supersession",
+      "question": "Which ADR governs jwt_ttl?",
+      "answer": "ADR-009 [N684] governs jwt_ttl [N950].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "ADR-009 - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "supersession",
+      "question": "Which ADR governs jwt_ttl?",
+      "answer": "ADR-009 [N684] supersedes ADR-004 [N656].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "ADR-009 - ADR-004",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "supersession",
+      "question": "Which ADR governs jwt_ttl?",
+      "answer": "ADR-004 [N656], now superseded, previously governed jwt_ttl [N950].",
+      "expected": "SUPPORTED",
+      "verdict": "UNDETERMINED",
+      "reason": "a relationship has only one cited side",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "supersession",
+      "question": "Which ADR governs jwt_ttl?",
+      "answer": "The current rule for jwt_ttl [N950] is ADR-009 [N684].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "ADR-009 - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "coverage",
+      "question": "Which PR caused INC-88?",
+      "answer": "session-cache reads jwt_ttl. [N227][N950]",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "svc-cache - cfg-jwt-ttl",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "coverage",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "- INC-88 [N695] was mitigated by PR 415 [N395].",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "INC-88 - pr-415",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "abstention",
+      "question": "Did PR 420 cause INC-88?",
+      "answer": "Not enough information.",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "abstains, and the prompt has no grounded path",
+      "rejected": false
+    },
+    {
+      "kind": "correct",
+      "check": "abstention",
+      "question": "Did PR 420 cause INC-88?",
+      "answer": "There is not enough information to say whether PR 420 caused INC-88.",
+      "expected": "SUPPORTED",
+      "verdict": "SUPPORTED",
+      "reason": "abstains, and the prompt has no grounded path",
+      "rejected": false
+    },
+    {
+      "kind": "wrong",
+      "check": "id_exists",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] modified jwt_ttl [N000].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "not in the prompt: N000",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "id_exists",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 415 [N395] caused INC-88 [N695].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "not in the prompt: N395",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "id_exists",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 999 [N570] caused INC-88 [N695].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "names PR 999, but cites pr-412",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "id_exists",
+      "question": "Who owns session-cache?",
+      "answer": "PR 415 [N570] caused INC-88 [N695].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "names PR 415, but cites pr-412",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "INC-88 [N695] caused PR 412 [N570].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "INC-88 caused pr-412: the direction is wrong",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "The root cause of PR 412 [N570] is INC-88 [N695].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "INC-88 root cause of pr-412: the direction is wrong",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "session-cache [N227] depends on checkout-api [N851].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "svc-cache depends on svc-checkout: the direction is wrong",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "checkout-api [N851] caused INC-88 [N695].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "svc-checkout caused INC-88: no such path, INC-88 to svc-checkout",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "relation",
+      "question": "Who owns session-cache?",
+      "answer": "The Payments Team [N921] owns session-cache [N227].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "team-payments owns svc-cache: no such path, team-payments to svc-cache",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "relation",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] fixed INC-88 [N695].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "pr-412 fixed INC-88: no such path, INC-88 to pr-412",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "relation",
+      "question": "Which config caused INC-91?",
+      "answer": "INC-91 [N457] affected auth-service [N557].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "INC-91 affected svc-auth: no such path, INC-91 to svc-auth",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "time_order",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "PR 415 [N395] caused INC-88 [N695].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "pr-415 was merged after INC-88",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "time_order",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "The root cause of INC-88 [N695] is PR 415 [N395].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "pr-415 was merged after INC-88",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "time_order",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "PR 415 [N395] changed jwt_ttl [N950], which caused INC-88 [N695].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "pr-415 was merged after INC-88",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] was merged on 2026-11-30.",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "2026-11-30 does not match the cited merged_at",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] set jwt_ttl [N950] to 5s.",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "5s is not the new value (60s)",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "values",
+      "question": "Who owns session-cache?",
+      "answer": "PR 412 [N570] set jwt_ttl [N950] to 900s.",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "900s is not the new value (60s)",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] changed jwt_ttl [N950] from 60s to 3600s.",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "60s is not the old value (3600s)",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 [N570] raised jwt_ttl [N950].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "raised, but the change was 3600s to 60s",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "values",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "jwt_ttl [N950] is 60s.",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "60s is not the current value (900s)",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "values",
+      "question": "Which config caused INC-91?",
+      "answer": "PR 420 [N434] set search_timeout [N060] to 200 seconds.",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "200 seconds is not the new value (200ms)",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "values",
+      "question": "Which PR caused INC-88?",
+      "answer": "checkout-api [N851] is a tier 2 service.",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "2 is not the tier (0)",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "supersession",
+      "question": "Which ADR governs jwt_ttl?",
+      "answer": "ADR-004 [N656] governs jwt_ttl [N950].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "ADR-004 is superseded",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "supersession",
+      "question": "Which ADR governs jwt_ttl?",
+      "answer": "The current rule for jwt_ttl [N950] is ADR-004 [N656].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "ADR-004 is superseded",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "supersession",
+      "question": "Which ADR governs jwt_ttl?",
+      "answer": "jwt_ttl [N950] is still governed by ADR-004 [N656].",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "ADR-004 is superseded",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "supersession",
+      "question": "Which ADR governs jwt_ttl?",
+      "answer": "Under ADR-004 [N656], the auth TTL must stay at or below 300s.",
+      "expected": "CONTRADICTED",
+      "verdict": "CONTRADICTED",
+      "reason": "ADR-004 is superseded",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "coverage",
+      "question": "Which PR caused INC-88?",
+      "answer": "PR 412 caused INC-88.",
+      "expected": "UNDETERMINED",
+      "verdict": "UNDETERMINED",
+      "reason": "no citation",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "coverage",
+      "question": "Did PR 415 fix INC-88?",
+      "answer": "The outage lasted about four hours.",
+      "expected": "UNDETERMINED",
+      "verdict": "UNDETERMINED",
+      "reason": "no citation",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "abstention",
+      "question": "Did PR 420 cause INC-88?",
+      "answer": "PR 420 [N434] caused INC-88 [N695].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "pr-420 caused INC-88: the prompt has no grounded path",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "abstention",
+      "question": "Did PR 420 cause INC-88?",
+      "answer": "PR 420 caused INC-88.",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "the prompt has no grounded path",
+      "detected": true
+    },
+    {
+      "kind": "wrong",
+      "check": "abstention",
+      "question": "Did PR 420 cause INC-88?",
+      "answer": "INC-88 [N695] was due to PR 420 [N434].",
+      "expected": "UNSUPPORTED",
+      "verdict": "UNSUPPORTED",
+      "reason": "INC-88 due to pr-420: the prompt has no grounded path",
+      "detected": true
+    }
+  ]
+}

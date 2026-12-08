@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | README for judges (`m1/readme`) | P6.1 full verifier checks, then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
+| M1 | Merge `m1/verifier` | Decide Q-009 (direction of causal candidates), then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
 | M2 | P1.1 `open_store()` | P1.2 store build script | Needs access to the private GitHub repo (one collaborator on 8 Dec) |
 
 ## Milestones
@@ -65,7 +65,7 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 | 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M2 | P4.4 |
 | 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | In progress: exact anchors; works on the seed graph | M1 | P5.0 to P5.2 |
 | 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Done | M1 | P2.1 to P2.6 |
-| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | In progress: v0 checks ids, relation types and direction | M1 | P6.0 to P6.2 |
+| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Done: seven checks, grounding score and gate; measured on the seed graph | M1 | P6.0 to P6.2 |
 | 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
 | 6 | Benchmark (`eval/`) | P0 | Planned | M2 (weights: M1) | P8.0, P8.2, P8.3 |
 | 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
@@ -147,8 +147,8 @@ Audited against the repo on 8 Dec 2026.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P6.0 | M1 | P2.6 | The verifier works on per-compilation in-memory Relate graphs: the packed facts of each compilation are loaded into their own `:memory:` database, and the checks are Cypher queries on it. Verifier v0 (`src/relatepack/verifier.py`) checks that each cited alias exists and that a typed, correctly directed path joins the cited nodes, with a verdict per sentence; the supersession query comes with P6.1. Compilations cannot affect each other. The "in-memory" wording in README.md and SPEC.md is updated to include this use | [x] | m1/skeleton | 2026-12-08 |
-| P6.1 | M1 | P2.4, P3.1, P6.0 | `src/relatepack/verifier.py` has the seven checks (v0 from P6.0 has the id, relation and coverage checks, abstention, the four verdicts and the verb classes in YAML; time order, values and supersession remain), `grounding_score` and gate mode; `relatepack verify` works | [ ] | | |
-| P6.2 | M1 | P6.1, P4.1 | A test set of about 30 answers with planted errors of each type; detection rate reported per check | [ ] | | |
+| P6.1 | M1 | P2.4, P3.1, P6.0 | `src/relatepack/verifier.py` has the seven checks, verb classes in YAML, four verdicts, `grounding_score` and gate mode; `relatepack verify` works | [x] | m1/verifier | 2026-12-09 |
+| P6.2 | M1 | P6.1 | At least 20 correct and 20 wrong answers on the seed graph, covering every check; `eval/verifier_eval.py` writes detection and false-rejection rates per check to `eval/results/verifier_seed.json`, and the README table from them. An invariant test shows that the verifier accepts what the packer proves | [x] | m1/verifier | 2026-12-09 |
 | P6.3 | M1 | P3.3, P5.2, P6.1 | MCP `compile_context` and `verify_citations` are implemented and tested | [ ] | | |
 
 ## Phase 7: Questions
@@ -224,4 +224,5 @@ Cut from the top first:
 | 2026-12-08 | MS1, P3.4, P3.5, P5.0, P6.0, P7.3, P7.4, P8.0 | `79e1998` | Steps added. MS1 now runs on a Cypher seed fixture and does not depend on M2. `RESOLVED_BY` added to the D1 schema and noted under P4.1. |
 | 2026-12-08 | P3.2, P5.2, P9.2, P9.3 | `21d9cfe` | `doctor` (P3.2) and `JUDGES.md` (now P9.3) moved to M2; target labels from `db.labels()` and a default profile noted under P5.2; L-014 logged. |
 | 2026-12-08 | MS1, P3.1, P3.4, P5.0, P5.1, P5.2, P6.0 | `34a9f62` | Walking skeleton on the seed fixture: bridge search in Relate, compiler, stub and Ollama answerers, verifier v0, `compile` and `verify` commands, end-to-end tests and a CI step; D-018 to D-020 and L-015 logged. MS1 uses verifier v0; P6.1 comes after it. Agents no longer commit. |
-| 2026-12-09 | MS1, README | pending | MS1 reached: CI passed. README shortened for judges; detailed diagrams and the correctness checks moved to `docs/ARCHITECTURE.md`, and the module table to this file; D-021 logged. |
+| 2026-12-09 | MS1, README | `a42bcd1` | MS1 reached: CI passed. README shortened for judges; detailed diagrams and the correctness checks moved to `docs/ARCHITECTURE.md`, and the module table to this file; D-021 logged. |
+| 2026-12-09 | P6.1, P6.2 | pending | Verifier completed: time order, values, supersession, grounding score and gate. A causal claim may now be as long as the packer may prove. Answer set, generated results table and the packer-verifier invariant test added; D-022, Q-009 and L-016 logged. P6.2 runs on the seed graph, so it no longer waits for P4.1. |
