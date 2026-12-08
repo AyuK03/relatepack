@@ -12,7 +12,7 @@ For any new form, first add a probe test under tests/ that runs it against the p
 relate-db, then record the result (works or fails, and the exact error) in that file.
 
 ## Deterministic results (golden rule 4)
-- ORDER BY before every LIMIT.
+- ORDER BY before every LIMIT (enforced by tests/test_query_lint.py).
 - Break ties on (src_id, rel_type, dst_id).
 - Resolve anchors through :Entity(id), never by scanning labels.
 - No unseeded randomness.
