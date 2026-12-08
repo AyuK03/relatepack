@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | README for judges (`m1/readme`) | P6.1 full verifier checks, then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
+| M1 | Merge `m1/verifier` | Decide Q-009 (direction of causal candidates), then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
 | M2 | P12.1 causal direction | P1.1 `open_store()`, P1.2 store build script, then P12.2 probes | Nothing |
 
 ## Milestones
@@ -66,7 +66,7 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 | 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M1 | P4.4 |
 | 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | In progress: exact anchors; works on the seed graph | M1 | P5.0 to P5.2 |
 | 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Built; causal direction to fix | M1 (direction: M2) | P2.1 to P2.6, P12.1 |
-| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | In progress: v0 checks ids, relation types and direction | M1 | P6.0 to P6.2 |
+| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Done: seven checks, grounding score and gate; measured on the seed graph | M1 | P6.0 to P6.2 |
 | 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
 | 6 | Benchmark (`eval/`) | P0 | Planned | M2 (weights: M1) | P8.0, P8.2, P8.3 |
 | 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
@@ -155,8 +155,8 @@ Audited against the repo on 8 Dec 2026.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P6.0 | M1 | P2.6 | The verifier works on per-compilation in-memory Relate graphs: the packed facts of each compilation are loaded into their own `:memory:` database, and the checks are Cypher queries on it. Verifier v0 (`src/relatepack/verifier.py`) checks that each cited alias exists and that a typed, correctly directed path joins the cited nodes, with a verdict per sentence; the supersession query comes with P6.1. Compilations cannot affect each other. The "in-memory" wording in README.md and SPEC.md is updated to include this use | [x] | m1/skeleton | 2026-12-08 |
-| P6.1 | M1 | P2.4, P3.1, P6.0 | `src/relatepack/verifier.py` has the seven checks (v0 from P6.0 has the id, relation and coverage checks, abstention, the four verdicts and the verb classes in YAML; time order, values and supersession remain), `grounding_score` and gate mode; `relatepack verify` works | [ ] | | |
-| P6.2 | M1 | P6.1, P4.1 | A test set of about 30 answers with planted errors of each type; detection rate reported per check | [ ] | | |
+| P6.1 | M1 | P2.4, P3.1, P6.0 | `src/relatepack/verifier.py` has the seven checks, verb classes in YAML, four verdicts, `grounding_score` and gate mode; `relatepack verify` works | [x] | m1/verifier | 2026-12-09 |
+| P6.2 | M1 | P6.1 | At least 20 correct and 20 wrong answers on the seed graph, covering every check; `eval/verifier_eval.py` writes detection and false-rejection rates per check to `eval/results/verifier_seed.json`, and the README table from them. An invariant test shows that the verifier accepts what the packer proves | [x] | m1/verifier | 2026-12-09 |
 | P6.3 | M1 | P3.3, P5.2, P6.1 | MCP `compile_context` and `verify_citations` are implemented and tested | [ ] | | |
 
 ## Phase 7: Questions
@@ -213,7 +213,7 @@ Numbered last, but not done last: P12.1 comes before any other feature work, and
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P12.1 | M2 | P2.6 | Causal direction per edge type in `intent.yaml`, enforced in `_search`, `edge_ok` and the compiler's `SHORTEST` pattern, and consistent with the verifier. A test shows that a PR to a service that only depends on the failing one is not a cause, and that a PR to a dependency still is. The brute-force and Relate comparisons cover direction. Settles Q-009 (on `m1/verifier`), with M1's agreement | [ ] | | |
+| P12.1 | M2 | P2.6 | Causal direction per edge type in `intent.yaml`, enforced in `_search`, `edge_ok` and the compiler's `SHORTEST` pattern, and consistent with the verifier. A test shows that a PR to a service that only depends on the failing one is not a cause, and that a PR to a dependency still is. The brute-force and Relate comparisons cover direction. Settles Q-009, with M1's agreement | [ ] | | |
 | P12.2 | M2 | P3.5 | Probes are recorded: how Relate returns dates and validity intervals on edges, including from a vault, and how Ollama handles enums, abstention and cut-off output on the 3B model | [ ] | | |
 | P12.3 | M2 | P12.1, P12.2, P3.4 | Time-valid facts, compiled as of the incident. Tests reject expired links and changes rolled back before the incident, show the value at that time, and still find the later fix | [ ] | | |
 | P12.4 | M2 | P12.3 | Prevention points on the full time-valid graph, without `CAUSED_BY`. Results match brute force on random graphs, and a redundant route gives "no single prevention point" | [ ] | | |
@@ -248,8 +248,9 @@ Cut from the top first:
 | 2026-12-08 | P3.2, P5.2, P9.2, P9.3 | `21d9cfe` | `doctor` (P3.2) and `JUDGES.md` (now P9.3) moved to M2; target labels from `db.labels()` and a default profile noted under P5.2; L-014 logged. |
 | 2026-12-08 | MS1, P3.1, P3.4, P5.0, P5.1, P5.2, P6.0 | `34a9f62` | Walking skeleton on the seed fixture: bridge search in Relate, compiler, stub and Ollama answerers, verifier v0, `compile` and `verify` commands, end-to-end tests and a CI step; D-018 to D-020 and L-015 logged. MS1 uses verifier v0; P6.1 comes after it. Agents no longer commit. |
 | 2026-12-09 | MS1, README | `a42bcd1` | MS1 reached: CI passed. README shortened for judges; detailed diagrams and the correctness checks moved to `docs/ARCHITECTURE.md`, and the module table to this file; D-021 logged. |
-| 2026-12-09 | P3.5, P3.6, P5.0, P5.1, P11.2, Phase 12 | pending | New direction (D-023 to D-029): Phase 12 and P3.6 added; anchors use full-text search; P11.2 is now one retry; dates removed after the deadline was extended. Additions noted for M2 under P1.4, P4.1 and P8.2. `data/traps/*` is ignored. L-017 to L-019 logged. |
-| 2026-12-09 | P3.6, P11.2, Phase 12 | pending | Assigned to M2, with dev checks by M1 (D-030). |
-| 2026-12-09 | P3.2, P4.2, P4.3, P4.4, P9.3 | pending | Moved from M2 to M1 so that the open steps are split equally. |
-| 2026-12-09 | P3.2, P4.3, P9.3 | pending | Moved back to M2, because M1 has already done the six steps of Phase 2 (D-031). |
-| 2026-12-09 | P3.6, P12.1, modules | pending | Merged main. M2's decisions are now D-023 to D-031 and lessons L-017 to L-019, which leaves D-022 and L-016 for `m1/verifier`. P3.6 is reduced to what `answer.py` lacks. |
+| 2026-12-09 | P6.1, P6.2 | `7785ad2` | Verifier completed: time order, values, supersession, grounding score and gate. A causal claim may now be as long as the packer may prove. Answer set, generated results table and the packer-verifier invariant test added; D-022, Q-009 and L-016 logged. P6.2 runs on the seed graph, so it no longer waits for P4.1. |
+| 2026-12-09 | P3.5, P3.6, P5.0, P5.1, P11.2, Phase 12 | `83dac0e` | New direction (D-023 to D-029): Phase 12 and P3.6 added; anchors use full-text search; P11.2 is now one retry; dates removed after the deadline was extended. Additions noted for M2 under P1.4, P4.1 and P8.2. `data/traps/*` is ignored. L-018 to L-020 logged. |
+| 2026-12-09 | P3.6, P11.2, Phase 12 | `83dac0e` | Assigned to M2, with dev checks by M1 (D-030). |
+| 2026-12-09 | P3.2, P4.2, P4.3, P4.4, P9.3 | `83dac0e` | Moved from M2 to M1 so that the open steps are split equally. |
+| 2026-12-09 | P3.2, P4.3, P9.3 | `83dac0e` | Moved back to M2, because M1 has already done the six steps of Phase 2 (D-031). |
+| 2026-12-09 | P3.6, P12.1, modules | `83dac0e` | Merged main. M2's decisions are now D-023 to D-031 and lessons L-018 to L-020. P3.6 is reduced to what `answer.py` lacks. |

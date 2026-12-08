@@ -293,10 +293,10 @@ A check that a path exists between cited nodes is too weak: in a connected graph
 
 | Check | Rule | Verdict on failure |
 | --- | --- | --- |
-| ID exists | Every cited `[Nxx]` is in the compiled IR | CONTRADICTED (hallucinated ID) |
-| Relation type and direction | The sentence's verb class maps to allowed edge types; a path of those types, in the right direction, of at most three hops, joins the cited nodes | UNSUPPORTED |
-| Time order | For causal claims, the change event the sentence cites (a PR's `merged_at` and its `MODIFIED` diff) is not after the effect | CONTRADICTED |
-| Values and numbers | Numbers and units in the sentence match the cited nodes' properties after unit normalisation | CONTRADICTED |
+| ID exists | Every cited `[Nxx]` is in the compiled IR, and belongs to the entity named | CONTRADICTED (hallucinated ID) |
+| Relation type and direction | The sentence's verb class maps to allowed edge types; a path of those types, in the right direction, joins the cited nodes; a causal path may be as long as the packer may prove | UNSUPPORTED |
+| Time order | For causal claims, the change event the sentence cites (a PR's `merged_at` and its `MODIFIED` diff) is not after the incident; for a fix, it is not before | CONTRADICTED |
+| Values and numbers | Numbers and units in the sentence match the cited nodes' properties and the cited change, after unit normalisation; dates match too | CONTRADICTED |
 | Supersession | A cited ADR or config with a newer `SUPERSEDES` node is not described as current | CONTRADICTED (stale) |
 | Coverage | A factual sentence has no citation | UNDETERMINED (uncited) |
 | Abstention | The IR says `NO_GROUNDED_PATH` but the answer asserts a cause | UNSUPPORTED |
@@ -305,23 +305,34 @@ A sentence that passes every check that applies to it is SUPPORTED.
 
 The time-order check judges the specific change event that a sentence cites, not the config node's current timestamp. `updated_at` is only the latest update, so a later fix must not make a true statement about the earlier change look false.
 
-Verb classes live in an editable YAML file per profile:
+The phrases are in `src/relatepack/profiles/verbs.yaml`:
 
-| Class | Example verbs | Allowed edge types |
+| Class | Example phrases | Walk that proves it |
 | --- | --- | --- |
-| Causal | caused, led to, triggered, because, broke | `CAUSED_BY`, `MODIFIED`, `READS`, `DEPENDS_ON`, `AFFECTED` |
-| Change | changed, modified, set to, rolled back | `MODIFIED` |
-| Policy | violates, must, requires, breaks the rule | `GOVERNS` |
-| Ownership | owns, on call, responsible | `OWNS` |
+| Causal | caused, led to, because, broke, the root cause of X is Y | From the effect along `CAUSED_BY`, `AFFECTED`, `DEPENDS_ON` and `READS` and against `MODIFIED`, ending with `CAUSED_BY`, `READS` or `MODIFIED`; as many hops as the packer may prove (`MAX_HOPS`) |
+| Resolution | resolved, fixed by, the fix for X is Y | `RESOLVED_BY` |
+| Change | changed, set X to V, raised, lowered | `MODIFIED` |
+| Policy | governs, governed by, the rule for X is Y | `GOVERNS` |
+| Supersession | supersedes, replaced by | `SUPERSEDES` |
+| Ownership | owns, maintained by, the owner of X is Y | `OWNS` |
+| Impact, dependency, read | affected, depends on, reads | `AFFECTED`; `DEPENDS_ON` (up to three hops); `READS` |
 
-**Built so far (v0, D-019).** The packed facts are loaded into their own `:memory:` database for each compilation, after checking that they render to the same prompt and hash. The id, relation, coverage and abstention checks run; time order, values and supersession are P6.1. The phrases are in `src/relatepack/profiles/verbs.yaml`, which also covers resolution, impact, dependency, read and supersession claims.
+**How it works (D-019, D-022).** The packed facts are loaded into their own `:memory:` database for each compilation, after checking that they render to the same prompt and hash. Ids, paths and supersession are Cypher queries on it. Times are compared in Python with the packer's own functions.
 
-- **Who did what:** the nodes before a verb are its subjects and those after it its objects, found by id, name or key, or else by the citation. "caused" and "was caused by" read the same path in opposite directions.
-- **Causal walks** run from the effect to the cause, along `CAUSED_BY`, `AFFECTED`, `DEPENDS_ON` and `READS` and against `MODIFIED`, and must end with `CAUSED_BY`, `READS` or `MODIFIED`.
-- **UNDETERMINED** is also the verdict for a negated sentence, a sentence with no known verb, and a relationship with only one cited side.
-- **Known limit:** until the time check exists, a fix merged after an incident can pass as its cause if the prompt contains both.
+- **Who did what:** the nodes before a verb are its subjects and those after it its objects, found by id, name or key, or else by the citation. "caused" and "was caused by" read the same path in opposite directions. "And", "which" and "by raising" are followed into the next clause.
+- **ID exists:** also fails when a sentence names one entity and cites another of the same kind, such as "PR 415 [N570]" when N570 is PR 412.
+- **Time order:** compares the cited PR with the incident. For a config it uses the PRs the sentence also cites. A fix must not be earlier than its incident. A missing time never counts against a claim. In a causal prompt the packer has already applied the rule to configs and services, with the times of the whole store. In other prompts, such a claim is UNDETERMINED unless a change in the prompt came first.
+- **Values:** "from V" and "to V" are compared with the two sides of that PR's `diff`, "is V" with the current `value`, and "tier 2" with the property it names. "Raised" and "lowered" must match the direction of the change. Other numbers must appear in the cited facts. Units are normalised, and dates are compared with the cited nodes' times.
+- **Supersession:** a node is superseded if the prompt has a `SUPERSEDES` edge to it, or its `status` says so. "ADR-004 governs X" then fails, and "ADR-004 governed X" passes.
+- **UNDETERMINED** is also the verdict for a negated sentence, a question or a supposition ("may have caused"), an unknown verb, a relationship with only one cited side, an entity that is named but not cited, and a number that cannot be compared ("four hours later").
 
-`grounding_score` is the share of checked sentences that are SUPPORTED. The verifier returns per-sentence verdicts, counts per check, and a gate mode that drops or flags failing sentences before the user sees them.
+**Invariant.** What the packer proves, the verifier accepts: `tests/test_verifier_invariant.py` puts every proof path from random graphs into words, one relationship at a time, and each causal path as "X caused Y". A path counts as causal only if it runs from effect to cause. The packer can also pin paths that do not (Q-009); the verifier accepts their relationships, but not "X caused Y".
+
+**Limits.** Only relationships, values and dates are checked, so other words in a SUPPORTED sentence are not. "Violates" is not checked, because it needs the rule's text to be compared with a value. A fix needs a `RESOLVED_BY` edge.
+
+`grounding_score` is the share of sentences that are SUPPORTED. The report also counts how many sentences passed each check and how many it stopped. The gate has two modes: `drop` removes UNSUPPORTED and CONTRADICTED sentences, and answers "Not enough information." if nothing is left; `flag` keeps every sentence and marks those that are not SUPPORTED.
+
+**Measured.** `eval/verifier_eval.py` checks the correct and wrong answers in `eval/verifier_cases.yaml` on the seed graph. It writes detection and false-rejection rates per check to `eval/results/verifier_seed.json`, and the README table from them.
 
 ### Reasoning features (planned)
 
@@ -565,7 +576,7 @@ Each question has gold node IDs (the cause, the policy, the owner) and, where th
 
 - `eval/results/*.json`: one file per dataset, model and arm, committed.
 - `eval/make_report.py` writes the README results tables and `docs/budget-curve.png` (accuracy against tokens from 150 to 1,200, for arms B, C and G). No number in the README or video is typed by hand.
-- A verifier test set of about 30 answers with planted errors of each type, with the detection rate per check.
+- A verifier test set of correct and wrong answers for each check, with detection and false-rejection rates (`eval/results/verifier_seed.json`).
 
 ## Judge experience
 
@@ -679,13 +690,16 @@ relatepack/
 │       ├── cypher.py         # graphs to and from Relate; loads the seed graph
 │       ├── answer.py         # stub answerer, and Ollama when OLLAMA_HOST is reachable
 │       ├── packer.py
-│       ├── verifier.py
+│       ├── quantities.py     # numbers with units, and dates
+│       ├── verifier.py       # the seven checks, grounding score and gate
 │       ├── baselines/
 │       ├── mcp_server.py
 │       └── cli.py
 ├── extension/                # P1: relate run pack
 ├── eval/
 │   ├── questions/            # frozen, per dataset, dev and test
+│   ├── verifier_cases.yaml   # correct and wrong answers for the verifier
+│   ├── verifier_eval.py      # writes results/verifier_seed.json and the README table
 │   ├── run_benchmark.py
 │   ├── make_report.py        # writes README tables and docs/budget-curve.png
 │   └── results/              # committed JSON, the only source of reported numbers
@@ -843,6 +857,7 @@ Several entries in this hackathon build context packs or cite graph paths, among
 
 ## Open questions for the team
 
+- [ ] **Direction of causal candidates.** Should "Which PR caused X?" rank paths that run from effect to cause first (Q-009)? Proposed answer: allow only those (D-027).
 - [ ] **Baseline count in the pitch.** P0 has five baselines (A–E); text-to-Cypher (F) is P1. Say "five baselines" unless F ships, and fill \[n\] in "How we differ" from what actually ran.
 - [x] **Time-order rule inside shortest paths.** Inline predicates in Relate's `SHORTEST k`, with a Python search as the fallback; see "Where the search runs" (D-018, which updates D-010; closes Q-002). The rule itself now depends on the intent (D-013).
 - [ ] **Embedding model for the baselines.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`. Anchors use no embeddings (D-024).

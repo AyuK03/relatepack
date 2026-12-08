@@ -63,6 +63,7 @@ uv run ruff check .              # lint
 uv run ruff format .             # format
 uv run relatepack compile "<question>" --store fixture --answer answer.txt  # compile and answer
 uv run relatepack verify --answer answer.txt --compilation compilation.json  # check the answer
+uv run python eval/verifier_eval.py  # verifier results and their README table
 relate query -d data/eng_vault.rl --read-only  # inspect the committed store in the Relate CLI
 ```
 
@@ -114,6 +115,8 @@ summarise or quote anything in `data/traps/`.
    exact commands for the member to run: `git add`, `git commit -m "..."` (message prefix `feat:`,
    `fix:`, `docs:`, `test:` or `chore:`), `git push -u origin <branch>` and `gh pr create ...`. Write
    them as plain lines with no `#` comments.
+   Commit messages and pull request descriptions never include `Co-Authored-By` lines or
+   "Generated with" notes, even if the agent's own defaults add them.
 6. End-of-step report: what changed, test results, Docs impact, PLAN.md updates, a suggested pull
    request title, and the next step. Wait for "continue" before starting the next step.
 7. If a step will take more than about 3 hours or is blocked, say so, propose a split or a cut from

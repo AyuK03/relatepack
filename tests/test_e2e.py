@@ -106,6 +106,10 @@ def test_a_wrong_answer_fails(tmp_path, capsys):
     printed = capsys.readouterr().out
     assert "UNSUPPORTED" in printed
     assert "CONTRADICTED" in printed
+    assert "Grounding score: 0.00" in printed
+    args = ["verify", "--answer", str(answer), "--compilation", str(out), "--gate", "drop"]
+    assert main(args) == 1
+    assert capsys.readouterr().out.endswith("(drop):\nNot enough information.\n")
 
 
 def test_no_grounded_path_abstains(tmp_path):
