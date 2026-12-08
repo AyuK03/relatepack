@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime, time
 from relatepack.graph import Edge, Node, Subgraph
 
 
-def _parse(value: object, node_id: str, prop: str) -> tuple[datetime, datetime]:
+def parse_time(value: object, node_id: str, prop: str) -> tuple[datetime, datetime]:
     """Return the first and last instant an ISO 8601 value can mean.
 
     A date without a time covers the whole day. A time without a zone is read as UTC.
@@ -38,7 +38,7 @@ def _parse(value: object, node_id: str, prop: str) -> tuple[datetime, datetime]:
 
 def _times(node: Node, props: Mapping[str, str]) -> list[tuple[datetime, datetime]]:
     return [
-        _parse(node.props[props[label]], node.id, props[label])
+        parse_time(node.props[props[label]], node.id, props[label])
         for label in node.labels
         if label in props and node.props.get(props[label]) is not None
     ]
@@ -97,3 +97,10 @@ class Span:
         if self.last_change is None or self.first_effect is None:
             return True
         return self.last_change <= self.first_effect
+
+    def conflicts(self, other: "Span") -> bool:
+        """Return True if a change in one span is later than an effect in the other."""
+        return not (
+            Span(self.last_change, other.first_effect).ok
+            and Span(other.last_change, self.first_effect).ok
+        )
