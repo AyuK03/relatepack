@@ -185,6 +185,8 @@ Edge score, unchanged from v1.0 but applied only to frontier edges:
 score(e) = 3.0 * on_bridge_path(e) + 1.5 / hop_distance(e) + 1.0 * recency_norm(e) + 0.75 * policy_node(e)
 ```
 
+`hop_distance` is 1 for an edge that touches an anchor. `recency_norm` places the edge's later endpoint between the oldest (0) and newest (1) time in the candidate graph, and is 0 without a time. `on_bridge_path` marks bridge edges that the proof core did not need. `policy_node` marks edges that touch an `ADR`. An edge that did not fit is tried again if its far node is packed later, because it then costs less.
+
 - **Time-order rule:** an edge that would make a cause later than its effect, such as a PR merged after the incident, is never packed as part of a causal chain. It has two parts (`src/relatepack/time_order.py`): on a `CAUSED_BY` edge, the cause is not later than the effect; and on a path, no PR is later than any incident. Times are compared as instants; a missing time cannot prove a violation, and a malformed one is an error. A config's `updated_at` counts only on a direct `CAUSED_BY` edge, because elsewhere it may reflect a later fix.
 - **Proof core:** "joined" means a path that passes the time-order rule within 4 hops, not plain connectivity, so dropping an edge never leaves a pair joined only by an invalid path. Every edge left in the core is needed.
 - **Gaps report:** returned with `NO_GROUNDED_PATH` when any anchor pair has no valid path. For each such pair it gives the reason (`time_order`, `too_far` or `disconnected`), the shortest rejected path if there is one, and up to five link types already used in the graph that could join the two sides (none when time order is the reason). It also lists the pairs that do connect and the five nearest reachable nodes of each anchor. With no anchors, nothing is grounded; a single anchor is grounded by itself.
@@ -194,15 +196,22 @@ score(e) = 3.0 * on_bridge_path(e) + 1.5 / hop_distance(e) + 1.0 * recency_norm(
 ### Prompt IR
 
 ```text
-# RelatePack IR  hash=<sha256>  budget=450  used=<n>  proof_edges=<p>  fill_edges=<f>
-[N01] PR:412 "Reduce auth token TTL" --MODIFIED--> [N07] Config:jwt_ttl (3600s -> 60s, 2026-11-28)
-[N03] Service:session-cache --READS--> [N07] Config:jwt_ttl
-[N04] Service:checkout-api --DEPENDS_ON--> [N03] Service:session-cache
-[N11] Incident:INC-88 "504 spike" SEV-1 (2026-11-29) --AFFECTED--> [N04] Service:checkout-api
-[N14] ADR:009 "Auth TTL must stay >= 900s" --GOVERNS--> [N07] Config:jwt_ttl
+# RelatePack IR  hash=<12 hex>  budget=450  used=<n>  proof_edges=4  fill_edges=1
+[N695] Incident:INC-88 "504 spike" (occurred_at=2026-11-29T02:00:00Z, sev=SEV-1) --AFFECTED--> [N851] Service:svc-checkout "checkout-api" (tier=0)
+[N570] PR:pr-412 "Reduce auth token TTL" (merged_at=2026-11-28T10:00:00Z) --MODIFIED (diff=3600s -> 60s)--> [N950] Config:cfg-jwt-ttl (prev_value=3600s, value=60s)
+[N227] Service:svc-cache "session-cache" (tier=1) --READS--> [N950] Config:cfg-jwt-ttl
+[N851] Service:svc-checkout --DEPENDS_ON (protocol=http)--> [N227] Service:svc-cache
+[N684] ADR:ADR-009 "Auth TTL floor" (rule_text=Auth TTL must stay >= 900s) --GOVERNS--> [N950] Config:cfg-jwt-ttl
 ```
 
-Citation IDs are short stable aliases derived from node IDs, so an answer stays verifiable after the session. The header carries the hash, the budget and the split between proof and fill edges. A compact TOON-style table form is available for agents. The example data is illustrative.
+The example data is illustrative.
+
+- **Citations:** an alias is `N` and at least three digits from a hash of the node id. Ids that share those digits get longer aliases. Aliases are assigned over the candidate graph, so changing the budget does not rename a node. `PackResult.citations` maps each alias in the prompt to its node id, so an answer stays verifiable after the session.
+- **Details once:** a node's title and properties appear at its first mention; later mentions show only the alias, label and id. Bodies and embeddings are left out, and long values end in `...`. Text that looks like a citation is altered, so data cannot imitate one.
+- **Header:** the first 12 characters of the SHA-256, the budget, the tokens used, and the split between proof and fill edges. The full hash is in `PackResult.sha256`; it is not in the prompt because it would spend budget on text the model cannot use. The hash covers everything except itself and `used`.
+- **Budget:** `used` counts the whole text, header included, with the bundled `cl100k_base` vocabulary (D-011). Real prompt tokens still come from the model.
+- **`NO_GROUNDED_PATH`:** the prompt says so and gives the reason for each unconnected pair. Nearby nodes are listed only while they fit. A path rejected for time order is not shown to the model.
+- **TOON form:** one table per label and one for edges, for agents. It is smaller than the text form for larger packs, but can be larger for very small ones.
 
 ### Typed verifier
 
@@ -511,6 +520,9 @@ relatepack/
 │   └── relatepack/           # the Python package
 │       ├── adapters/         # store, vault, obsidian
 │       ├── graph.py          # Node, Edge, Subgraph: immutable, fixed order
+│       ├── render.py         # text IR, TOON and citation aliases
+│       ├── tokens.py         # offline token counts
+│       ├── vocab/            # bundled cl100k_base vocabulary (MIT, from tiktoken)
 │       ├── time_order.py     # a cause is never later than its effect
 │       ├── compiler.py
 │       ├── packer.py
