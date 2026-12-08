@@ -1,0 +1,166 @@
+# Question intents and targets for the D1 schema. Edit freely; src/relatepack/intent.py checks it.
+#
+# Phrases are whole words, matched without regard to case. A hyphen or underscore counts as part of
+# a word, so "policy" does not match the entity name "policy-service".
+#
+# Intent: the earliest phrase in the question wins, then the longest, then the order in this file.
+# weak_phrases are tried only if no intent's phrases match. With no match, the intent is lookup.
+# Target: the same, over the targets below. With no match, there is no target.
+#
+# time_rule:  cause_not_after_incident | fix_not_before_incident | none
+# edge_types: relationships that bridges and candidate paths may use, or "all". Hub edges such as
+#             OWNS join unrelated nodes, so they are left out where they prove nothing.
+
+intents:
+  ownership:
+    time_rule: none
+    edge_types: [AFFECTED, CAUSED_BY, DEPENDS_ON, MODIFIED, OWNS, READS, RESOLVED_BY]
+    phrases:
+      - who owns
+      - owns
+      - owner
+      - owners
+      - owned by
+      - ownership
+      - on call
+      - on-call
+      - oncall
+      - who is responsible
+      - who maintains
+      - which team
+      - what team
+      - who should be paged
+      - escalate
+
+  remediation:
+    time_rule: fix_not_before_incident
+    edge_types: [AFFECTED, CAUSED_BY, DEPENDS_ON, MODIFIED, READS, RESOLVED_BY]
+    phrases:
+      - fix
+      - fixes
+      - fixed
+      - resolve
+      - resolves
+      - resolved
+      - resolution
+      - remediate
+      - remediated
+      - remediation
+      - mitigate
+      - mitigated
+      - mitigation
+      - repaired
+      - restored
+      - rolled back
+      - roll back
+      - rollback
+      - reverted
+
+  policy:
+    time_rule: none
+    edge_types:
+      - AFFECTED
+      - CAUSED_BY
+      - DEPENDS_ON
+      - GOVERNS
+      - MODIFIED
+      - READS
+      - RESOLVED_BY
+      - SUPERSEDES
+    phrases:
+      - policy
+      - policies
+      - adr
+      - adrs
+      - architecture decision
+      - rule
+      - rules
+      - govern
+      - governs
+      - governed by
+      - violate
+      - violates
+      - violated
+      - violation
+      - comply
+      - complies
+      - compliant
+      - allowed
+      - superseded
+      - supersedes
+
+  causal:
+    time_rule: cause_not_after_incident
+    edge_types: [AFFECTED, CAUSED_BY, DEPENDS_ON, MODIFIED, READS]
+    phrases:
+      - cause
+      - causes
+      - caused
+      - root cause
+      - led to
+      - lead to
+      - triggered
+      - broke
+      - responsible for
+      - to blame
+      - introduced
+    weak_phrases:
+      - why
+      - because
+      - reason
+      - how did
+
+  lookup:
+    time_rule: none
+    edge_types: all
+
+targets:
+  PR:
+    - which pr
+    - what pr
+    - which prs
+    - which pull request
+    - what pull request
+    - which code change
+    - what code change
+    - which merged pr
+    - which change
+  Config:
+    - which config
+    - what config
+    - which configuration
+    - what configuration
+    - which setting
+    - what setting
+    - which config key
+  ADR:
+    - which adr
+    - what adr
+    - which adrs
+    - which policy
+    - what policy
+    - which rule
+    - what rule
+    - which architecture decision
+    - what architecture decision
+  Team:
+    - who owns
+    - who maintains
+    - who is responsible
+    - who is on call
+    - who is on-call
+    - who should be paged
+    - which team
+    - what team
+  Service:
+    - which service
+    - what service
+    - which services
+    - what services
+  Incident:
+    - which incident
+    - what incident
+    - which incidents
+    - what incidents
+    - which outage
+    - what outage

@@ -3,19 +3,21 @@
 import heapq
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import timedelta
 from enum import StrEnum
 from itertools import combinations
 from types import MappingProxyType
 from typing import Any
 
 from relatepack.graph import Edge, Node, Subgraph
+from relatepack.intent import LOOKUP, Profile, Query, default_profile
 from relatepack.render import DEFAULT_DISPLAY, Display, Form, Rendered, Renderer, make_aliases
-from relatepack.time_order import Span, TimeOrder, parse_time
+from relatepack.time_order import ALL_TIMES, PathRule, PathState, node_time, reference_time
 
 MAX_HOPS = 4
+CANDIDATES = 3  # best answers to a single-anchor question that are pinned as its proof core
 GAP_ITEMS = 5  # nearest nodes per anchor and missing links per pair in a gaps report
-ANY_TIME = TimeOrder(changes={}, effects={}, causes={})
+ANY_PATH = PathRule()
 
 
 @dataclass(frozen=True)
@@ -48,36 +50,52 @@ class Bridges:
 
 
 def _search(
-    graph: Subgraph, start: str, max_hops: int, rule: TimeOrder
+    graph: Subgraph, start: str, max_hops: int, rule: PathRule, end: str | None = None
 ) -> Iterator[tuple[str, tuple[Edge, ...]]]:
     """Yield (node id, edges walked) for valid paths from start, in (length, edge order).
 
-    A node can be reached with different times, and a later arrival may be the only one that can
-    still go further, so the visited set holds (node, span) and a node may be yielded repeatedly.
+    A node can be reached in different states, and a later arrival may be the only one that can
+    still go further, so the visited set holds (node, path state) and a node may be yielded
+    repeatedly. A node where no path may stop can still be passed through.
     """
-    first = rule.span([graph.node(start)])
+    first = rule.extend(rule.begin(start, *([end] if end else [])), start)
+    if first is None:
+        return
     seen = {(start, first)}
-    level: list[tuple[str, Span, tuple[Edge, ...]]] = [(start, first, ())]
+    level: list[tuple[str, PathState, tuple[Edge, ...]]] = [(start, first, ())]
     for _ in range(max_hops):
         next_level = []
-        for node_id, span, edges in level:
+        for node_id, state, edges in level:
             for edge in graph.edges_at(node_id):
+                if not rule.edge_ok(edge):
+                    continue
                 other = edge.other(node_id)
-                reached = rule.extend(span, graph.node(other))
-                if (other, reached) in seen or not reached.ok or not rule.edge_ok(graph, edge):
+                reached = rule.extend(state, other)
+                if reached is None or (other, reached) in seen:
                     continue
                 seen.add((other, reached))
                 next_level.append((other, reached, (*edges, edge)))
-                yield other, (*edges, edge)
+                if rule.ends_ok(start, other, reached):
+                    yield other, (*edges, edge)
         if not next_level:
             return
         level = next_level
 
 
-def shortest_bridge(
-    graph: Subgraph, a: str, b: str, *, max_hops: int = MAX_HOPS, rule: TimeOrder | None = None
+def _first_path(
+    graph: Subgraph, start: str, ends: set[str], max_hops: int, rule: PathRule
 ) -> Path | None:
-    """Return the shortest path between two nodes that respects time order, or None.
+    end = next(iter(ends)) if len(ends) == 1 else None
+    for node_id, edges in _search(graph, start, max_hops, rule, end):
+        if node_id in ends:
+            return Path(start, node_id, edges)
+    return None
+
+
+def shortest_bridge(
+    graph: Subgraph, a: str, b: str, *, max_hops: int = MAX_HOPS, rule: PathRule = ANY_PATH
+) -> Path | None:
+    """Return the shortest path between two nodes that the rule allows, or None.
 
     The rule is applied during the search, so a longer valid path is found when the shortest one
     is invalid. Among equally short paths, the one whose edges sort first wins, read from the
@@ -87,10 +105,7 @@ def shortest_bridge(
     graph.node(start), graph.node(end)  # KeyError for an unknown anchor
     if start == end:
         return Path(start, end, ())
-    for node_id, edges in _search(graph, start, max_hops, rule or TimeOrder()):
-        if node_id == end:
-            return Path(start, end, edges)
-    return None
+    return _first_path(graph, start, {end}, max_hops, rule)
 
 
 def find_bridges(
@@ -98,7 +113,7 @@ def find_bridges(
     anchors: Iterable[str],
     *,
     max_hops: int = MAX_HOPS,
-    rule: TimeOrder | None = None,
+    rule: PathRule = ANY_PATH,
 ) -> Bridges:
     """Find the shortest valid path between every pair of anchors."""
     ids = sorted(set(anchors))
@@ -114,13 +129,49 @@ def find_bridges(
     return Bridges(tuple(paths), tuple(missing))
 
 
+def find_candidates(
+    graph: Subgraph,
+    anchor: str,
+    target: str,
+    *,
+    max_hops: int = MAX_HOPS,
+    rule: PathRule = ANY_PATH,
+    times: Mapping[str, str] = ALL_TIMES,
+) -> tuple[Path, ...]:
+    """Return the shortest valid path from the anchor to every node with the target label.
+
+    The best come first: the shortest, then the nearest in time to the graph reference (see
+    reference_time), then by id. A node without a time ranks after those of the same length.
+    """
+    graph.node(anchor)  # KeyError for an unknown anchor
+    paths: dict[str, Path] = {}
+    for node_id, edges in _search(graph, anchor, max_hops, rule):
+        if node_id != anchor and target in graph.node(node_id).labels:
+            paths.setdefault(node_id, Path(anchor, node_id, edges))
+    reference = reference_time(graph, [anchor], times)
+
+    def rank(path: Path) -> tuple[int, bool, timedelta, str]:
+        when = node_time(graph.node(path.end), times)
+        distance = abs(when[0] - reference) if when else timedelta()
+        return len(path.edges), when is None, distance, path.end
+
+    return tuple(sorted(paths.values(), key=rank))
+
+
+def _subgraph(graph: Subgraph, node_ids: Iterable[str], edges: Iterable[Edge]) -> Subgraph:
+    """Return the edges with their endpoints, and the given nodes even if they have no edge."""
+    edges = tuple(edges)
+    ids = {*node_ids, *(i for e in edges for i in (e.src_id, e.dst_id))}
+    return Subgraph((graph.node(i) for i in ids), edges)
+
+
 def deletion_minimal(
     graph: Subgraph,
     edges: Iterable[Edge],
     anchors: Iterable[str],
     *,
     max_hops: int = MAX_HOPS,
-    rule: TimeOrder | None = None,
+    rule: PathRule = ANY_PATH,
 ) -> Subgraph:
     """Drop every edge the anchors can do without, visiting edges in sort order.
 
@@ -129,17 +180,11 @@ def deletion_minimal(
     so one pass is enough: every edge that remains is needed.
     """
     ids = sorted(set(anchors))
-
-    def build(kept: Iterable[Edge]) -> Subgraph:
-        kept = tuple(kept)
-        node_ids = {*ids, *(i for e in kept for i in (e.src_id, e.dst_id))}
-        return Subgraph((graph.node(i) for i in node_ids), kept)
-
-    core = build(edges)
+    core = _subgraph(graph, ids, edges)
     if find_bridges(core, ids, max_hops=max_hops, rule=rule).missing:
         raise ValueError("the edges do not connect every anchor pair")
     for edge in core.edges:
-        smaller = build(e for e in core.edges if e != edge)
+        smaller = _subgraph(graph, ids, (e for e in core.edges if e != edge))
         if not find_bridges(smaller, ids, max_hops=max_hops, rule=rule).missing:
             core = smaller
     return core
@@ -148,6 +193,7 @@ def deletion_minimal(
 class GapReason(StrEnum):
     TIME_ORDER = "time_order"  # a path exists within the hop limit, but breaks time order
     TOO_FAR = "too_far"  # the nodes connect only beyond the hop limit
+    EDGE_TYPES = "edge_types"  # every path uses a relationship that proves nothing for this intent
     DISCONNECTED = "disconnected"  # no path of any length in the candidate graph
 
 
@@ -162,13 +208,14 @@ class LinkType:
 
 @dataclass(frozen=True)
 class Gap:
-    """Why one anchor pair has no grounded path."""
+    """Why one anchor pair, or an anchor and every node with the target label, do not connect."""
 
     start: str
-    end: str
+    end: str | None  # None if the gap is to a target label
     reason: GapReason
     rejected: Path | None  # the shortest path that was not accepted, if there is one
     missing_links: tuple[LinkType, ...]  # types used in this graph that could join the two sides
+    target: str | None = None
 
 
 @dataclass(frozen=True)
@@ -180,7 +227,7 @@ class GapsReport:
     nearest: tuple[tuple[str, tuple[tuple[str, int], ...]], ...]  # anchor -> (node id, hops)
 
 
-def _reach(graph: Subgraph, start: str, max_hops: int, rule: TimeOrder) -> dict[str, int]:
+def _reach(graph: Subgraph, start: str, max_hops: int, rule: PathRule) -> dict[str, int]:
     """Return hops to every validly reachable node, start first."""
     hops = {start: 0}
     for node_id, edges in _search(graph, start, max_hops, rule):
@@ -189,16 +236,21 @@ def _reach(graph: Subgraph, start: str, max_hops: int, rule: TimeOrder) -> dict[
 
 
 def _missing_links(
-    graph: Subgraph, side_a: dict[str, int], side_b: dict[str, int]
+    graph: Subgraph, side_a: dict[str, int], side_b: dict[str, int] | str, rule: PathRule
 ) -> tuple[LinkType, ...]:
-    """Return link types that could join the two sides, those nearest the anchors first."""
+    """Return link types that could join the two sides, those nearest the anchors first.
+
+    A side is the nodes an anchor reaches, with their hops, or a target label.
+    """
     shared = set.intersection(*(set(n.labels) for n in graph.nodes))
 
     def labels(node: Node) -> tuple[str, ...]:
         # A label on every node, such as Entity, says nothing about which nodes a type joins.
         return tuple(x for x in node.labels if x not in shared) or node.labels
 
-    def label_hops(side: dict[str, int]) -> dict[str, int]:
+    def label_hops(side: dict[str, int] | str) -> dict[str, int]:
+        if isinstance(side, str):
+            return {side: 0}
         result: dict[str, int] = {}
         for node_id, hops in side.items():
             for label in labels(graph.node(node_id)):
@@ -208,6 +260,7 @@ def _missing_links(
     types = {
         LinkType(src, edge.rel_type, dst)
         for edge in graph.edges
+        if rule.edge_types is None or edge.rel_type in rule.edge_types
         for src in labels(graph.node(edge.src_id))
         for dst in labels(graph.node(edge.dst_id))
     }
@@ -224,30 +277,49 @@ def _missing_links(
     return tuple(link for _, link in sorted(ranked)[:GAP_ITEMS])
 
 
+def _why(
+    graph: Subgraph, start: str, ends: set[str], max_hops: int, rule: PathRule
+) -> tuple[GapReason, Path | None]:
+    """Return why no valid path joins start to any of the ends, and the shortest one rejected."""
+    any_time = PathRule(edge_types=rule.edge_types)
+    path = _first_path(graph, start, ends, len(graph.nodes), any_time)
+    if path:
+        near = len(path.edges) <= max_hops
+        return (GapReason.TIME_ORDER if near else GapReason.TOO_FAR), path
+    path = _first_path(graph, start, ends, len(graph.nodes), ANY_PATH)
+    return (GapReason.EDGE_TYPES if path else GapReason.DISCONNECTED), path
+
+
 def gaps_report(
     graph: Subgraph,
     anchors: Iterable[str],
     *,
     max_hops: int = MAX_HOPS,
-    rule: TimeOrder | None = None,
+    rule: PathRule = ANY_PATH,
+    target: str | None = None,
 ) -> GapsReport:
-    """Explain which anchor pairs do not connect, why, and what could connect them."""
-    rule = rule or TimeOrder()
+    """Explain what does not connect, why, and what could connect it.
+
+    The gaps are the anchor pairs without a valid path. With a target, which needs a single anchor,
+    the gap is between that anchor and every node with the target label.
+    """
     ids = sorted(set(anchors))
     bridges = find_bridges(graph, ids, max_hops=max_hops, rule=rule)
     reach = {i: _reach(graph, i, max_hops, rule) for i in ids}
-    gaps = []
-    for a, b in bridges.missing:
-        rejected = shortest_bridge(graph, a, b, max_hops=len(graph.nodes), rule=ANY_TIME)
-        if rejected is None:
-            reason = GapReason.DISCONNECTED
-        elif len(rejected.edges) <= max_hops:
-            reason = GapReason.TIME_ORDER
-        else:
-            reason = GapReason.TOO_FAR
+
+    def gap(start: str, end: str | None, ends: set[str]) -> Gap:
+        reason, rejected = _why(graph, start, ends, max_hops, rule)
+        links = ()
         # When time order is the problem, a new link would not make the cause any earlier.
-        links = () if reason is GapReason.TIME_ORDER else _missing_links(graph, reach[a], reach[b])
-        gaps.append(Gap(a, b, reason, rejected, links))
+        if reason is not GapReason.TIME_ORDER:
+            links = _missing_links(graph, reach[start], reach[end] if end else target, rule)
+        return Gap(start, end, reason, rejected, links, None if end else target)
+
+    if target:
+        (anchor,) = ids
+        gaps = [gap(anchor, None, {n.id for n in graph.nodes if target in n.labels} - {anchor})]
+    else:
+        gaps = [gap(a, b, {b}) for a, b in bridges.missing]
     nearest = tuple(
         (i, tuple(sorted(reach[i].items(), key=lambda item: (item[1], item[0]))[1 : GAP_ITEMS + 1]))
         for i in ids
@@ -262,11 +334,13 @@ class Status(StrEnum):
 
 @dataclass(frozen=True)
 class Proof:
-    """The proof core when the anchors connect, otherwise a gaps report."""
+    """The proof core when the question is grounded, otherwise a gaps report."""
 
     status: Status
     anchors: tuple[str, ...]
     core: Subgraph | None = None
+    bridge_edges: tuple[Edge, ...] = ()  # every edge on a bridge, including those the core dropped
+    candidates: tuple[Path, ...] = ()  # pinned answers to a single-anchor question, best first
     tokens: int = 0
     gaps: GapsReport | None = None
     warnings: tuple[str, ...] = ()
@@ -279,28 +353,45 @@ def prove(
     max_tokens: int,
     count_tokens: Callable[[Subgraph], int],
     max_hops: int = MAX_HOPS,
-    rule: TimeOrder | None = None,
+    rule: PathRule = ANY_PATH,
+    target: str | None = None,
+    times: Mapping[str, str] = ALL_TIMES,
 ) -> Proof:
     """Build the proof core, or report why there is none.
 
+    With one anchor and a target label, the core is the paths to the best CANDIDATES target nodes.
+    Each is a shortest path, so it has no edge that its candidate can do without. With several
+    anchors the target is ignored, because the bridges between them already shape the proof.
+
     Budget-floor rule: a core over max_tokens is returned whole with a warning, never truncated.
-    No anchors means nothing is grounded. One anchor is grounded by itself, with no edges.
+    No anchors means nothing is grounded. One anchor without a target is grounded by itself, with no
+    edges.
     """
     if max_tokens <= 0:
         raise ValueError("max_tokens must be positive")
     ids = tuple(sorted(set(anchors)))
+    if len(ids) != 1:
+        target = None
     bridges = find_bridges(graph, ids, max_hops=max_hops, rule=rule)
-    if not ids or bridges.missing:
-        report = gaps_report(graph, ids, max_hops=max_hops, rule=rule)
+    edges, candidates = bridges.edges, ()
+    if target:
+        ranked = find_candidates(graph, *ids, target, max_hops=max_hops, rule=rule, times=times)
+        candidates = ranked[:CANDIDATES]
+        edges = Bridges(candidates, ()).edges
+    if not ids or bridges.missing or (target and not candidates):
+        report = gaps_report(graph, ids, max_hops=max_hops, rule=rule, target=target)
         return Proof(Status.NO_GROUNDED_PATH, ids, gaps=report)
-    core = deletion_minimal(graph, bridges.edges, ids, max_hops=max_hops, rule=rule)
+    if target:
+        core = _subgraph(graph, ids, edges)
+    else:
+        core = deletion_minimal(graph, edges, ids, max_hops=max_hops, rule=rule)
     tokens = count_tokens(core)
     warnings = ()
     if tokens > max_tokens:
         warnings = (
             f"proof core exceeds budget: {tokens} tokens, budget {max_tokens}; returned whole",
         )
-    return Proof(Status.GROUNDED, ids, core=core, tokens=tokens, warnings=warnings)
+    return Proof(Status.GROUNDED, ids, core, edges, candidates, tokens, warnings=warnings)
 
 
 @dataclass(frozen=True)
@@ -312,14 +403,7 @@ class Scoring:
     recency: float = 1.0
     policy: float = 0.75
     policy_labels: frozenset[str] = frozenset({"ADR"})
-    times: Mapping[str, str] = field(
-        default_factory=lambda: {
-            "PR": "merged_at",
-            "Config": "updated_at",
-            "Incident": "occurred_at",
-            "ADR": "decided_at",
-        }
-    )
+    times: Mapping[str, str] = field(default_factory=lambda: dict(ALL_TIMES))
 
 
 def score_edges(
@@ -327,10 +411,12 @@ def score_edges(
 ) -> dict[Edge, float]:
     """Score every edge connected to an anchor.
 
-    hop_distance is 1 for an edge that touches an anchor. recency_norm places the later endpoint
-    between the oldest (0) and newest (1) time in the candidate graph; an edge without times gets 0.
+    hop_distance is 1 for an edge that touches an anchor. recency_norm falls from 1 at the graph
+    reference (see reference_time) to 0 at the time furthest from it. An edge uses its endpoint
+    nearest to the reference, other than an anchor, whose time is not news; without one it gets 0.
     """
-    distance = dict.fromkeys(anchors, 0)
+    anchors = set(anchors)
+    distance = dict.fromkeys(sorted(anchors), 0)
     queue = list(distance)
     for node_id in queue:  # grows while it is read: a breadth-first walk from all anchors
         for edge in graph.edges_at(node_id):
@@ -339,19 +425,16 @@ def score_edges(
                 distance[other] = distance[node_id] + 1
                 queue.append(other)
 
-    when: dict[str, datetime] = {}
-    for node in graph.nodes:
-        for label in node.labels:
-            prop = scoring.times.get(label)
-            if prop and node.props.get(prop) is not None:
-                when[node.id] = parse_time(node.props[prop], node.id, prop)[0]
-    oldest, newest = min(when.values(), default=None), max(when.values(), default=None)
+    reference = reference_time(graph, anchors, scoring.times)
+    times = {n.id: node_time(n, scoring.times) for n in graph.nodes}
+    age = {i: abs(t[0] - reference) for i, t in times.items() if t}
+    oldest = max(age.values(), default=None)
 
     def recency(edge: Edge) -> float:
-        times = [when[i] for i in (edge.src_id, edge.dst_id) if i in when]
-        if not times or oldest == newest:
+        ages = [age[i] for i in (edge.src_id, edge.dst_id) if i in age and i not in anchors]
+        if not ages:
             return 0.0
-        return (max(times) - oldest) / (newest - oldest)
+        return 1 - min(ages) / oldest if oldest else 1.0
 
     def is_policy(edge: Edge) -> bool:
         ends = (graph.node(edge.src_id), graph.node(edge.dst_id))
@@ -379,7 +462,7 @@ def fill(
     scores: Mapping[Edge, float],
     *,
     fits: Callable[[Subgraph, tuple[Edge, ...]], bool],
-    rule: TimeOrder,
+    rule: PathRule,
 ) -> tuple[Subgraph, tuple[Edge, ...]]:
     """Grow the core with the best adjacent edges that fit. Return the pack and its fill edges.
 
@@ -392,7 +475,7 @@ def fill(
 
     def push(node_id: str) -> None:
         for edge in graph.edges_at(node_id):
-            if edge not in queued and edge not in packed.edges and rule.edge_ok(graph, edge):
+            if edge not in queued and edge not in packed.edges:
                 queued.add(edge)
                 heapq.heappush(heap, (-scores[edge], edge.sort_key, edge))
 
@@ -403,9 +486,7 @@ def fill(
         queued.discard(edge)
         have = {n.id for n in packed.nodes}
         new = sorted({edge.src_id, edge.dst_id} - have)
-        # Only a new node can break time order. Comparing it with the pack, rather than checking
-        # the whole pack, still works when two separate bridges already hold unrelated times.
-        if rule.span(graph.node(i) for i in new).conflicts(rule.span(packed.nodes)):
+        if not rule.fill_ok(edge, new, have):
             continue
         trial = _with_edge(graph, packed, edge)
         if not fits(trial, (*added, edge)):
@@ -426,10 +507,13 @@ class PackResult:
     budget: int
     used: int
     anchors: tuple[str, ...]
+    query: Query
     graph: Subgraph  # the facts in the prompt; empty when nothing is grounded
     proof_edges: tuple[Edge, ...] = ()
     fill_edges: tuple[Edge, ...] = ()
     citations: Mapping[str, str] = field(default_factory=dict)  # alias in the text -> node id
+    candidates: tuple[Path, ...] = ()  # pinned answers to a single-anchor question, best first
+    time_unknown: tuple[str, ...] = ()  # proof nodes the time rule covers that have no time
     gaps: GapsReport | None = None
     warnings: tuple[str, ...] = ()
 
@@ -439,9 +523,11 @@ def pack(
     anchors: Iterable[str],
     *,
     max_tokens: int,
+    query: Query = LOOKUP,
+    profile: Profile | None = None,
+    aliases: Mapping[str, str] | None = None,
     form: Form = Form.TEXT,
     max_hops: int = MAX_HOPS,
-    rule: TimeOrder | None = None,
     scoring: Scoring | None = None,
     display: Display = DEFAULT_DISPLAY,
 ) -> PackResult:
@@ -449,11 +535,20 @@ def pack(
 
     The budget covers the whole text, header included. It is exceeded only by the budget-floor rule,
     or by the reasons in a NO_GROUNDED_PATH notice; both add a warning.
+
+    The query comes from intent.classify. Pass aliases made by make_aliases over every id in the
+    store, so that a citation means the same node in every prompt; the default covers only this
+    graph.
     """
-    rule, scoring = rule or TimeOrder(), scoring or Scoring()
-    anchors = tuple(anchors)
-    aliases = make_aliases(n.id for n in graph.nodes)
-    renderer = Renderer(aliases, max_tokens, form, display)
+    scoring, anchors = scoring or Scoring(), tuple(anchors)
+    intent = (profile or default_profile()).intents[query.intent]
+    target = query.target if len(set(anchors)) == 1 else None
+    rule = PathRule.build(
+        graph, anchors, intent.time_rule, edge_types=intent.edge_types, target=target
+    )
+    if aliases is None:
+        aliases = make_aliases(n.id for n in graph.nodes)
+    renderer = Renderer(aliases, max_tokens, form, display, query)
 
     def result(rendered: Rendered, **kwargs: Any) -> PackResult:
         return PackResult(
@@ -461,6 +556,7 @@ def pack(
             sha256=rendered.sha256,
             budget=max_tokens,
             used=rendered.tokens,
+            query=query,
             citations=MappingProxyType({aliases[i]: i for i in rendered.node_ids}),
             **kwargs,
         )
@@ -472,6 +568,8 @@ def pack(
         count_tokens=lambda core: renderer.pack(core, core.edges).tokens,
         max_hops=max_hops,
         rule=rule,
+        target=target,
+        times=scoring.times,
     )
     if proof.core is None:
         rendered = renderer.gaps(graph, proof.anchors, proof.gaps)
@@ -491,11 +589,10 @@ def pack(
 
     core, packed, added = proof.core, proof.core, ()
     if proof.tokens <= max_tokens:
-        bridges = find_bridges(graph, proof.anchors, max_hops=max_hops, rule=rule)
         packed, added = fill(
             graph,
             core,
-            score_edges(graph, proof.anchors, bridges.edges, scoring),
+            score_edges(graph, proof.anchors, proof.bridge_edges, scoring),
             fits=lambda g, extra: renderer.pack(g, core.edges, extra).tokens <= max_tokens,
             rule=rule,
         )
@@ -506,5 +603,7 @@ def pack(
         graph=packed,
         proof_edges=core.edges,
         fill_edges=added,
+        candidates=proof.candidates,
+        time_unknown=tuple(n.id for n in core.nodes if n.id in rule.undated),
         warnings=proof.warnings,
     )
