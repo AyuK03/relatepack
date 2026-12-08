@@ -152,27 +152,29 @@ flowchart LR
 
 ## Project status
 
-| # | Module | Priority | Status | Owner |
-| --- | --- | --- | --- | --- |
-| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | |
-| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Planned | |
-| 3 | Packer (`src/relatepack/packer.py`) | P0 | Planned | |
-| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Planned | |
-| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | |
-| 6 | Benchmark (`eval/`) | P0 | Planned | |
-| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | |
-| 8 | CLI (`src/relatepack/cli.py`) | P0 | Planned | |
-| 9 | Static explorer (`site/`) | P0 | Planned | |
-| 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | |
-| 11 | Relate extension (`extension/`) | P1 | Planned | |
-| 12 | Re-compile loop | P1 | Planned | |
-| 13 | Agent skill and MCP config | P1 | Planned | |
-| 14 | Receipted model calls | P1 | Planned | |
-| 15 | Agent A/B test | P1 | Planned | |
-| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | |
-| 17 | React and FastAPI inspector | P2 | Planned | |
-| 18 | Snapshot diff | P2 | Planned | |
-| 19 | Browser runtime | P2 | Planned | |
+The foundation (Phase 0) is done; no feature module is built yet. [docs/PLAN.md](docs/PLAN.md) has the steps, owners and current status. M1 and M2 are the two team members.
+
+| # | Module | Priority | Status | Owner | Plan steps |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M2 | P4.4 |
+| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Planned | M1 | P5.1, P5.2 |
+| 3 | Packer (`src/relatepack/packer.py`) | P0 | Planned | M1 | P2.1 to P2.5 |
+| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Planned | M1 | P6.1, P6.2 |
+| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
+| 6 | Benchmark (`eval/`) | P0 | Planned | M2 | P8.2, P8.3 |
+| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | Planned | M1 | P3.1, P3.2, P9.2 |
+| 9 | Static explorer (`site/`) | P0 | Planned | M2 | P9.1 |
+| 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | Unassigned | P11.3 |
+| 11 | Relate extension (`extension/`) | P1 | Planned | Unassigned | P11.1 |
+| 12 | Re-compile loop | P1 | Planned | Unassigned | P11.2 |
+| 13 | Agent skill and MCP config | P1 | Planned | M1 (config), unassigned (skill) | P3.3, P11.4 |
+| 14 | Receipted model calls | P1 | Planned | Unassigned | P11.5 |
+| 15 | Agent A/B test | P1 | Planned | Unassigned | P11.6 |
+| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | Unassigned | After the hackathon |
+| 17 | React and FastAPI inspector | P2 | Planned | Unassigned | After the hackathon |
+| 18 | Snapshot diff | P2 | Planned | Unassigned | After the hackathon |
+| 19 | Browser runtime | P2 | Planned | Unassigned | After the hackathon |
 
 ## Use case
 
@@ -225,6 +227,7 @@ The team follows the rules in [CONTRIBUTING.md](CONTRIBUTING.md): documentation 
 ## Documentation
 
 - [docs/SPEC.md](docs/SPEC.md): the full technical specification, the source of truth.
+- [docs/PLAN.md](docs/PLAN.md): the build plan, owners and current status.
 - [docs/DECISIONS.md](docs/DECISIONS.md): decisions taken and open questions.
 - [docs/LESSONS.md](docs/LESSONS.md): lessons learned and how each is prevented.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how the team works: rules, branches and checks.
