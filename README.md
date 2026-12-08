@@ -119,7 +119,7 @@ flowchart TD
   C1 -->|no| CON["CONTRADICTED"]
   C1 -->|yes| C2{"2. Relation type and direction match<br/>path of at most 3 hops?"}
   C2 -->|no| UNS["UNSUPPORTED"]
-  C2 -->|yes| C3{"3. Time order<br/>cause not after effect?"}
+  C2 -->|yes| C3{"3. Time order<br/>cited change not after effect?"}
   C3 -->|no| CON
   C3 -->|yes| C4{"4. Values and numbers match<br/>after unit normalisation?"}
   C4 -->|no| CON
@@ -172,7 +172,7 @@ The foundation (Phase 0) is done. The packer (Phase 2) is done: it turns a quest
 | 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
 | 6 | Benchmark (`eval/`) | P0 | Planned | M2 (weights: M1) | P8.0, P8.2, P8.3 |
 | 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
-| 8 | CLI (`src/relatepack/cli.py`) | P0 | Planned | M1 | P3.1, P3.2, P9.2 |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | Planned | M1 (`doctor`: M2) | P3.1, P3.2, P9.2 |
 | 9 | Static explorer (`site/`) | P0 | Planned | M2 | P9.1 |
 | 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | Unassigned | P11.3 |
 | 11 | Relate extension (`extension/`) | P1 | Planned | Unassigned | P11.1 |
