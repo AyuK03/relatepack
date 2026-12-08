@@ -2,6 +2,7 @@ import hashlib
 import re
 
 from relatepack.graph import Edge, Node, Subgraph
+from relatepack.intent import Intent, Query
 from relatepack.packer import Status, pack
 from relatepack.render import Display, Form, _toon, make_aliases
 from relatepack.tokens import count_tokens
@@ -37,7 +38,7 @@ def test_text_form():
         ),
     ]
     assert result.text.splitlines()[0] == (
-        f"# RelatePack IR  hash={result.sha256[:12]}  budget=450  used={result.used}"
+        f"# RelatePack IR  hash={result.sha256[:12]}  intent=lookup  target=none  budget=450  used={result.used}"
         "  proof_edges=2  fill_edges=0"
     )
 
@@ -46,8 +47,8 @@ def test_toon_form():
     result = pack(GRAPH, ["cache", "pr-412"], max_tokens=450, form=Form.TOON)
     a = {node_id: alias for alias, node_id in result.citations.items()}
     lines = result.text.splitlines()
-    assert lines[0] == "pack[1]{hash,status,budget,used,proof_edges,fill_edges}:"
-    assert lines[1].endswith(f",GROUNDED,450,{result.used},2,0")
+    assert lines[0] == "pack[1]{hash,status,intent,target,budget,used,proof_edges,fill_edges}:"
+    assert lines[1].endswith(f",GROUNDED,lookup,null,450,{result.used},2,0")
     assert lines[2:] == [
         "Config[1]{ref,id,retries,value}:",
         f"  {a['jwt_ttl']},jwt_ttl,3,60s",
@@ -85,12 +86,22 @@ def test_used_counts_the_whole_text_and_the_hash_can_be_recomputed():
     for budget in (120, 450, 5000):
         result = pack(GRAPH, ["cache", "pr-412"], max_tokens=budget)
         assert result.used == count_tokens(result.text)
-        content = "\n".join([f"text GROUNDED {budget} 2 0", *body(result)])
+        content = "\n".join([f"text GROUNDED lookup none {budget} 2 0", *body(result)])
         assert result.sha256 == hashlib.sha256(content.encode()).hexdigest()
 
 
+def test_header_shows_the_intent_and_target_and_the_hash_covers_them():
+    query = Query(Intent.CAUSAL, "PR")
+    result = pack(GRAPH, ["cache", "pr-412"], max_tokens=450, query=query)
+    assert "  intent=causal  target=PR  budget=450  " in result.text.splitlines()[0]
+    plain = pack(GRAPH, ["cache", "pr-412"], max_tokens=450)
+    assert (body(result), result.sha256 == plain.sha256) == (body(plain), False)
+    toon = pack(GRAPH, ["cache", "pr-412"], max_tokens=450, query=query, form=Form.TOON)
+    assert ",GROUNDED,causal,PR,450," in toon.text.splitlines()[1]
+
+
 def test_aliases_are_stable_short_and_unique():
-    ids = [f"node-{i}" for i in range(2000)]
+    ids = [f"node-{i}" for i in range(5000)]
     aliases = make_aliases(ids)
     assert aliases == make_aliases(reversed(ids))
     assert len(set(aliases.values())) == len(ids)
@@ -98,6 +109,27 @@ def test_aliases_are_stable_short_and_unique():
     # Alone, a node has the short alias; among many, a longer one with the same ending.
     for node_id in ids[:50]:
         assert aliases[node_id].endswith(make_aliases([node_id])[node_id][1:])
+
+
+def test_store_aliases_name_the_same_node_in_every_prompt():
+    ids = [f"node-{i}" for i in range(5000)]
+    store = make_aliases(ids)
+    assert any(len(a) > 4 for a in store.values())  # three digits cannot tell 5,000 ids apart
+
+    def citations(*node_ids, **kwargs):
+        graph = Subgraph(map(Node, node_ids), [Edge(node_ids[0], "R", i) for i in node_ids[1:]])
+        return pack(graph, node_ids[:1], max_tokens=5000, **kwargs).citations
+
+    for start in range(0, 5000, 500):
+        packed = citations(*ids[start : start + 20], aliases=store)
+        assert packed == {store[i]: i for i in ids[start : start + 20]}
+    # Aliases made from each graph alone are unique there, but two prompts can disagree.
+    short = {}
+    for node_id in ids[:200]:
+        short.setdefault(make_aliases([node_id])[node_id], []).append(node_id)
+    a, b = next(group for group in short.values() if len(group) > 1)[:2]
+    assert citations(a).keys() == citations(b).keys()
+    assert citations(a, aliases=store).keys() != citations(b, aliases=store).keys()
 
 
 def test_data_cannot_imitate_a_citation_or_a_new_line():
@@ -152,7 +184,7 @@ def test_time_order_gap_does_not_show_the_invalid_chain():
         ],
         [Edge("inc", "CAUSED_BY", "pr")],
     )
-    result = pack(graph, ["inc", "pr"], max_tokens=450)
+    result = pack(graph, ["inc", "pr"], max_tokens=450, query=Query(Intent.CAUSAL))
     assert "(time_order)" in result.text
     assert "CAUSED_BY" not in result.text
 

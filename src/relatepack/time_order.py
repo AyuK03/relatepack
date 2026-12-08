@@ -1,21 +1,39 @@
-"""The time-order rule: a cause is never later than its effect.
+"""Which paths may answer a question: the allowed relationships, and time order by intent.
 
-The rule has two parts, because one edge is not enough to judge a chain:
+- Causal: no PR or config on the path changed after the incident asked about.
+- Remediation: a PR at the end of the path, which is the claimed fix, is not merged before it.
+- Policy, ownership and lookup: times are ignored.
 
-- Edge: on a causal edge such as (Incident)-[:CAUSED_BY]->(PR), the cause is not later than the
-  effect.
-- Path: no change on a path (a PR) is later than any effect on it (an Incident). This catches
-  Incident - Service - PR chains, where no single edge holds both times.
+The incident asked about is the incident anchor at an end of the path. If there is none there, it
+is any incident anchor of the question; if the question has none, every incident on the path.
 
-A config's `updated_at` counts only on a direct causal edge. Elsewhere it is the latest update, so
-a later fix would otherwise hide the earlier PR that caused the incident.
+A config's `updated_at` is only its latest update, so a later fix would hide the change that caused
+the incident. A config therefore counts from its earliest known change: `updated_at`, or the merge
+of a PR that modified it. A missing time never rules a path out; it is reported as unknown.
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 
 from relatepack.graph import Edge, Node, Subgraph
+from relatepack.intent import TimeRule
+
+INCIDENTS = {"Incident": "occurred_at"}
+PRS = {"PR": "merged_at"}
+CONFIGS = {"Config": "updated_at"}
+ALL_TIMES = {**INCIDENTS, **PRS, **CONFIGS, "ADR": "decided_at"}
+
+CHANGED_BY = "MODIFIED"  # (PR)-[:MODIFIED]->(Config)
+# Relationships from an incident that state the rule's own claim, and those that state the opposite.
+CLAIM = {
+    TimeRule.CAUSE_NOT_AFTER_INCIDENT: "CAUSED_BY",
+    TimeRule.FIX_NOT_BEFORE_INCIDENT: "RESOLVED_BY",
+}
+OPPOSITE = {
+    TimeRule.CAUSE_NOT_AFTER_INCIDENT: "RESOLVED_BY",
+    TimeRule.FIX_NOT_BEFORE_INCIDENT: "CAUSED_BY",
+}
 
 
 def parse_time(value: object, node_id: str, prop: str) -> tuple[datetime, datetime]:
@@ -36,71 +54,191 @@ def parse_time(value: object, node_id: str, prop: str) -> tuple[datetime, dateti
         raise ValueError(f"{node_id}.{prop} is not an ISO 8601 time: {value!r}") from error
 
 
-def _times(node: Node, props: Mapping[str, str]) -> list[tuple[datetime, datetime]]:
-    return [
-        parse_time(node.props[props[label]], node.id, props[label])
-        for label in node.labels
-        if label in props and node.props.get(props[label]) is not None
-    ]
+def node_time(node: Node, props: Mapping[str, str]) -> tuple[datetime, datetime] | None:
+    """Return the node's time, read from the property of its first label that has one."""
+    for label in node.labels:
+        prop = props.get(label)
+        if prop and node.props.get(prop) is not None:
+            return parse_time(node.props[prop], node.id, prop)
+    return None
+
+
+def reference_time(
+    graph: Subgraph, anchors: Iterable[str], props: Mapping[str, str] = ALL_TIMES
+) -> datetime | None:
+    """Return the time that "recent" is measured from: never the clock, so prompts do not age.
+
+    It is the latest anchor time, or the latest time in the graph when no anchor has one.
+    """
+    for nodes in ([graph.node(i) for i in anchors], graph.nodes):
+        times = [t[0] for t in (node_time(n, props) for n in nodes) if t]
+        if times:
+            return max(times)
+    return None
 
 
 @dataclass(frozen=True)
-class TimeOrder:
-    """Which labels carry times, and which relationships state a cause. Defaults fit D1.
+class PathState:
+    """What a partial path has fixed so far. Two ways to reach a node differ if their states do."""
 
-    Labels and types that are absent from a graph have no effect, so other datasets are unaffected.
+    bound: datetime | None = None  # the incident time that changes are compared with
+    on_path: bool = False  # True if the bound comes from the incidents on the path
+    change: datetime | None = None  # the latest cause so far; kept only while the bound can move
+
+
+@dataclass(frozen=True)
+class PathRule:
+    """The path rule for one question. The default allows every path.
+
+    Times are read once, from the whole candidate graph, so the rule gives the same answer when the
+    proof core is reduced and the PR that dates a config is no longer there.
     """
 
-    changes: Mapping[str, str] = field(default_factory=lambda: {"PR": "merged_at"})
-    effects: Mapping[str, str] = field(default_factory=lambda: {"Incident": "occurred_at"})
-    causes: Mapping[str, str] = field(
-        default_factory=lambda: {"PR": "merged_at", "Config": "updated_at"}
-    )
-    causal_types: frozenset[str] = frozenset({"CAUSED_BY"})  # effect -> cause
+    time: TimeRule = TimeRule.NONE
+    edge_types: frozenset[str] | None = None  # None allows every type
+    bounds: Mapping[str, datetime | None] = field(default_factory=dict)  # incident id -> time
+    changes: Mapping[str, datetime | None] = field(default_factory=dict)  # cause or fix id -> time
+    incident_anchors: frozenset[str] = frozenset()
+    excused: frozenset[str] = frozenset()  # anchors that are not claimed as the fix
+    barred: frozenset[str] = frozenset()  # nodes an anchor incident links as the opposite
+    undated: frozenset[str] = frozenset()  # nodes the rule covers that have no time
 
-    def edge_ok(self, graph: Subgraph, edge: Edge) -> bool:
-        """Return False if a causal edge puts the cause after the effect."""
-        if edge.rel_type not in self.causal_types:
-            return True
-        effects = _times(graph.node(edge.src_id), self.effects)
-        causes = _times(graph.node(edge.dst_id), self.causes)
-        return all(cause[0] <= effect[1] for cause in causes for effect in effects)
+    @classmethod
+    def build(
+        cls,
+        graph: Subgraph,
+        anchors: Iterable[str],
+        time: TimeRule,
+        *,
+        edge_types: frozenset[str] | None = None,
+        target: str | None = None,
+    ) -> "PathRule":
+        """Read the times a rule needs from the candidate graph."""
+        if time is TimeRule.NONE:
+            return cls(edge_types=edge_types)
+        ids = set(anchors)
+        causal = time is TimeRule.CAUSE_NOT_AFTER_INCIDENT
+        undated = set()
 
-    def span(self, nodes: Iterable[Node]) -> "Span":
-        """Return the span covering all the nodes."""
-        result = Span()
-        for node in nodes:
-            result = self.extend(result, node)
-        return result
+        def read(props: Mapping[str, str], last: bool) -> dict[str, datetime | None]:
+            """Read times in the way that gives a date without a time the benefit of the doubt."""
+            times = {}
+            for node in graph.nodes:
+                if not any(label in props for label in node.labels):
+                    continue
+                span = node_time(node, props)
+                times[node.id] = span[last] if span else None
+                if span is None:
+                    undated.add(node.id)
+            return times
 
-    def extend(self, span: "Span", node: Node) -> "Span":
-        """Return the span after adding a node."""
-        for start, _ in _times(node, self.changes):
-            if span.last_change is None or start > span.last_change:
-                span = replace(span, last_change=start)
-        for _, end in _times(node, self.effects):
-            if span.first_effect is None or end < span.first_effect:
-                span = replace(span, first_effect=end)
-        return span
+        bounds = read(INCIDENTS, last=causal)
+        changes = read(PRS, last=not causal)
+        if causal:
+            merges = dict(changes)
+            for config, updated in read(CONFIGS, last=False).items():
+                times = [updated] + [
+                    merges[e.src_id]
+                    for e in graph.edges_at(config)
+                    if e.rel_type == CHANGED_BY and e.dst_id == config and e.src_id in merges
+                ]
+                # An undated change may be the early one, so the earliest change is then unknown.
+                changes[config] = None if None in times else min(times)
 
-
-@dataclass(frozen=True)
-class Span:
-    """The latest change and the earliest effect among a set of nodes."""
-
-    last_change: datetime | None = None
-    first_effect: datetime | None = None
+        incident_anchors = frozenset(ids & bounds.keys())
+        opposite = {
+            (e.src_id, e.dst_id)
+            for e in graph.edges
+            if e.rel_type == OPPOSITE[time] and e.src_id in bounds
+        }
+        excused = frozenset()
+        if not causal:
+            # With a PR as the target, the candidate is the fix, so no anchor is.
+            excused = frozenset(ids if target in PRS else ids & {dst for _, dst in opposite})
+        return cls(
+            time,
+            edge_types,
+            bounds,
+            changes,
+            incident_anchors,
+            excused,
+            frozenset(dst for src, dst in opposite if src in incident_anchors) - ids,
+            frozenset(undated),
+        )
 
     @property
-    def ok(self) -> bool:
-        """Return False if some change is later than some effect. Unknown times never violate."""
-        if self.last_change is None or self.first_effect is None:
-            return True
-        return self.last_change <= self.first_effect
+    def _causal(self) -> bool:
+        return self.time is TimeRule.CAUSE_NOT_AFTER_INCIDENT
 
-    def conflicts(self, other: "Span") -> bool:
-        """Return True if a change in one span is later than an effect in the other."""
-        return not (
-            Span(self.last_change, other.first_effect).ok
-            and Span(other.last_change, self.first_effect).ok
+    def _in_order(self, change: datetime | None, bound: datetime | None) -> bool:
+        if change is None or bound is None:
+            return True
+        return change <= bound if self._causal else change >= bound
+
+    def edge_ok(self, edge: Edge) -> bool:
+        """Return True if a path may use the edge."""
+        allowed = self.edge_types is None or edge.rel_type in self.edge_types
+        return allowed and self._claim_ok(edge)
+
+    def _claim_ok(self, edge: Edge) -> bool:
+        """Check a CAUSED_BY or RESOLVED_BY edge against the incident it starts from."""
+        if edge.rel_type != CLAIM.get(self.time):
+            return True
+        return self._in_order(self.changes.get(edge.dst_id), self.bounds.get(edge.src_id))
+
+    def begin(self, *ends: str) -> PathState:
+        """Return the state of an empty path between the ends that are known."""
+        own = self.incident_anchors.intersection(ends)
+        ids = own or self.incident_anchors
+        if not ids:
+            return PathState(on_path=self.time is not TimeRule.NONE)
+        times = [self.bounds[i] for i in ids]
+        known = [t for t in times if t is not None]
+        # Every incident at an end must fit. Away from them, fitting one of the anchors is enough,
+        # so an undated one leaves the question open.
+        if not known or (not own and len(known) < len(times)):
+            return PathState()
+        return PathState(min(known) if self._causal == bool(own) else max(known))
+
+    def extend(self, state: PathState, node_id: str) -> PathState | None:
+        """Return the state after adding a node, or None if no path may continue this way."""
+        bound, change = state.bound, state.change
+        if self._causal:
+            change = max(filter(None, (change, self.changes.get(node_id))), default=None)
+        if state.on_path:
+            times = filter(None, (bound, self.bounds.get(node_id)))
+            bound = (min if self._causal else max)(times, default=None)
+        if self._causal and not self._in_order(change, bound):
+            return None
+        return PathState(bound, state.on_path, change if state.on_path else None)
+
+    def ends_ok(self, start: str, end: str, state: PathState) -> bool:
+        """Return True if a path in this state may stop at end."""
+        if end in self.barred:
+            return False
+        return self._causal or all(
+            i in self.excused or self._in_order(self.changes.get(i), state.bound)
+            for i in (start, end)
+        )
+
+    def fill_ok(self, edge: Edge, new: Iterable[str], packed: Iterable[str]) -> bool:
+        """Return True if an edge and its new nodes may join a pack.
+
+        Edge types do not limit the fill: an owner or a policy is useful context next to a proof.
+        """
+        if not self._claim_ok(edge):
+            return False
+        if not self._causal and edge.rel_type == OPPOSITE.get(self.time):
+            return True  # the prompt itself says that this PR is the cause, not the fix
+        state, new, packed = self.begin(), tuple(new), tuple(packed)
+
+        def fits(change_ids: Iterable[str], bounds: Iterable[datetime | None]) -> bool:
+            changes = [self.changes.get(i) for i in change_ids if i not in self.excused]
+            return all(self._in_order(c, b) for b in bounds for c in changes)
+
+        if not state.on_path:
+            return fits(new, [state.bound])
+        # Only new pairs are compared: two separate bridges may already hold unrelated times.
+        return fits(new, [self.bounds.get(i) for i in (*new, *packed)]) and fits(
+            packed, [self.bounds.get(i) for i in new]
         )
