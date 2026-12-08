@@ -117,15 +117,16 @@ summarise or quote anything in `data/traps/`.
    the cut order, and update PLAN.md.
 8. Ask before adding a dependency, changing a decision in `docs/DECISIONS.md`, or changing scope.
 9. PLAN.md edits: each member updates only their own steps; changelog lines are appended. When
-   merging conflicts in PLAN.md or the README status table, keep both sides.
+   merging conflicts in PLAN.md, including its module table, keep both sides.
 
 ## Documentation map
 
 | File | Documents | Exists |
 | --- | --- | --- |
-| `README.md` | Pitch, 60-second tour, diagrams, project status, how it uses Relate, setup, generated results | Yes |
+| `README.md` | Pitch, hero diagram, 60-second tour, use case, how it uses Relate, setup, generated results, project status summary | Yes |
+| `docs/ARCHITECTURE.md` | Detailed diagrams (pipeline, packing, storage, verifier, benchmark) and how correctness is checked | Yes |
 | `docs/SPEC.md` | Full technical specification; the source of truth | Yes |
-| `docs/PLAN.md` | Build plan: owners, steps, definitions of done, status, cut order and changelog | Yes |
+| `docs/PLAN.md` | Build plan: owners, module table, steps, definitions of done, status, cut order and changelog | Yes |
 | `docs/DECISIONS.md` | Decision log: decided and open questions, with reasons | Yes |
 | `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results (backed by `tests/test_relate_dialect.py`) | Yes |
 | `docs/LESSONS.md` | Lessons learned: what went wrong, root cause, fix, and the rule or test that prevents it | Yes |

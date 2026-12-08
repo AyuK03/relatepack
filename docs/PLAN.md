@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | MS1: merge `m1/skeleton` once CI passes | P6.1 full verifier checks, then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
+| M1 | README for judges (`m1/readme`) | P6.1 full verifier checks, then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
 | M2 | P1.1 `open_store()` | P1.2 store build script | Needs access to the private GitHub repo (one collaborator on 8 Dec) |
 
 ## Milestones
@@ -33,7 +33,7 @@ Every step is built in full; milestones set the order, not a reduced scope. The 
 
 | ID | Milestone | Owner | Target | Status | Reached when |
 | --- | --- | --- | --- | --- | --- |
-| MS1 | Walking skeleton | M1 | Wed 9 evening | [~] Works locally; done when CI passes on `m1/skeleton` | Built on a Cypher seed fixture (P3.4), so it does not depend on M2. The fixture, `relatepack compile`, IR with hash, a stub or local-model answer, `relatepack verify` and printed verdicts work end to end, and run in CI. Needs Phase 2, P3.1, P3.4, P5.0, P6.0 (verifier v0), and the parts of P5.1 and P5.2 that run on the fixture; those two steps are finished on the built store for MS2. P6.1's full checks come after MS1 |
+| MS1 | Walking skeleton | M1 | Wed 9 evening | [x] 2026-12-08, CI passed on `34a9f62` | Built on a Cypher seed fixture (P3.4), so it does not depend on M2. The fixture, `relatepack compile`, IR with hash, a stub or local-model answer, `relatepack verify` and printed verdicts work end to end, and run in CI. Needs Phase 2, P3.1, P3.4, P5.0, P6.0 (verifier v0), and the parts of P5.1 and P5.2 that run on the fixture; those two steps are finished on the built store for MS2. P6.1's full checks come after MS1 |
 | MS2 | Real data end to end | Both | Thu 10 midday | [ ] | The same path works on D1 and D2 with the real anchor resolver, packer and verifier. Needs P4.1, P4.2, P5.1 to P5.3 and P6.1 |
 | MS3 | Measured | M2 | Thu 10 night | [ ] | Benchmark results are committed and the README tables are generated from them. Needs P8.2 and P8.3 |
 | MS4 | Judge-ready | Both | Fri 11 afternoon | [ ] | Explorer is live; `JUDGES.md`, demo and fresh-clone check are done; video is recorded. Needs P9.1 to P9.3, P10.1 and the video and fresh-clone parts of P10.2 |
@@ -55,6 +55,32 @@ Every step is built in full; milestones set the order, not a reduced scope. The 
 | 9. Judge experience | M2 explorer and `JUDGES.md`, M1 demo and README | Fri 11 | [ ] |
 | 10. Submission | Both | Fri 11 evening IST | [ ] |
 | 11. Stretch (P1) | Unassigned | Only when Phases 1 to 10 are done | [ ] |
+
+## Modules
+
+The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-modules).
+
+| # | Module | Priority | Status | Owner | Plan steps |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M2 | P4.4 |
+| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | In progress: exact anchors; works on the seed graph | M1 | P5.0 to P5.2 |
+| 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Done | M1 | P2.1 to P2.6 |
+| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | In progress: v0 checks ids, relation types and direction | M1 | P6.0 to P6.2 |
+| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
+| 6 | Benchmark (`eval/`) | P0 | Planned | M2 (weights: M1) | P8.0, P8.2, P8.3 |
+| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | In progress: `compile` and `verify` | M1 (`doctor`: M2) | P3.1, P3.2, P9.2 |
+| 9 | Static explorer (`site/`) | P0 | Planned | M2 | P9.1 |
+| 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | Unassigned | P11.3 |
+| 11 | Relate extension (`extension/`) | P1 | Planned | Unassigned | P11.1 |
+| 12 | Re-compile loop | P1 | Planned | Unassigned | P11.2 |
+| 13 | Agent skill and MCP config | P1 | Planned | M1 (config), unassigned (skill) | P3.3, P11.4 |
+| 14 | Receipted model calls | P1 | Planned | Unassigned | P11.5 |
+| 15 | Agent A/B test | P1 | Planned | Unassigned | P11.6 |
+| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | Unassigned | After the hackathon |
+| 17 | React and FastAPI inspector | P2 | Planned | Unassigned | After the hackathon |
+| 18 | Snapshot diff | P2 | Planned | Unassigned | After the hackathon |
+| 19 | Browser runtime | P2 | Planned | Unassigned | After the hackathon |
 
 ## Phase 0: Foundation
 
@@ -197,4 +223,5 @@ Cut from the top first:
 | 2026-12-08 | P2.5, P2.6 | `79e1998` | Question intent and target, intent-scoped time rule and edge types, target candidates, graph-relative recency and store-wide aliases added, with the combined packer test suite; D-013 to D-017 logged. |
 | 2026-12-08 | MS1, P3.4, P3.5, P5.0, P6.0, P7.3, P7.4, P8.0 | `79e1998` | Steps added. MS1 now runs on a Cypher seed fixture and does not depend on M2. `RESOLVED_BY` added to the D1 schema and noted under P4.1. |
 | 2026-12-08 | P3.2, P5.2, P9.2, P9.3 | `21d9cfe` | `doctor` (P3.2) and `JUDGES.md` (now P9.3) moved to M2; target labels from `db.labels()` and a default profile noted under P5.2; L-014 logged. |
-| 2026-12-08 | MS1, P3.1, P3.4, P5.0, P5.1, P5.2, P6.0 | pending | Walking skeleton on the seed fixture: bridge search in Relate, compiler, stub and Ollama answerers, verifier v0, `compile` and `verify` commands, end-to-end tests and a CI step; D-018 to D-020 and L-015 logged. MS1 uses verifier v0; P6.1 comes after it. Agents no longer commit. |
+| 2026-12-08 | MS1, P3.1, P3.4, P5.0, P5.1, P5.2, P6.0 | `34a9f62` | Walking skeleton on the seed fixture: bridge search in Relate, compiler, stub and Ollama answerers, verifier v0, `compile` and `verify` commands, end-to-end tests and a CI step; D-018 to D-020 and L-015 logged. MS1 uses verifier v0; P6.1 comes after it. Agents no longer commit. |
+| 2026-12-09 | MS1, README | pending | MS1 reached: CI passed. README shortened for judges; detailed diagrams and the correctness checks moved to `docs/ARCHITECTURE.md`, and the module table to this file; D-021 logged. |
