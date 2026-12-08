@@ -14,6 +14,7 @@ Every change ships with its documentation in the same commit. Before finishing a
    - JUDGES.md, .env.example, mcp_config.example.json, data/MANIFEST.json: when commands,
      config or data change (once those files exist)
    - docs/relate-dialect-findings.md: any newly tested Cypher form
+   - docs/LESSONS.md: when a mistake was fixed or a gotcha found
    - tests/: new or changed behaviour
 3. End your reply with "Docs impact": each file updated and why, or "none, because ...".
 Never leave a diagram, command or status that no longer matches the code.

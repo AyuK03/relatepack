@@ -205,7 +205,7 @@ uv run ruff check .
 To inspect the store directly in the Relate CLI (once `data/eng_vault.rl` exists):
 
 ```bash
-relate query -d data/eng_vault.rl
+relate query -d data/eng_vault.rl --read-only
 ```
 
 Run: TODO
@@ -218,8 +218,13 @@ TODO
 
 TODO: generated from `eval/results`, never typed by hand.
 
+## How we built it
+
+RelatePack was built with Cursor and Claude Code. The agents follow the rules in [AGENTS.md](AGENTS.md): documentation changes with the code, output is deterministic, and results are never typed by hand. What went wrong along the way, and the rule or test that now prevents it, is tracked in [docs/LESSONS.md](docs/LESSONS.md).
+
 ## Documentation
 
 - [docs/SPEC.md](docs/SPEC.md): the full technical specification, the source of truth.
 - [docs/DECISIONS.md](docs/DECISIONS.md): decisions taken and open questions.
+- [docs/LESSONS.md](docs/LESSONS.md): lessons learned and how each is prevented.
 - [AGENTS.md](AGENTS.md): rules for coding agents working in this repo.
