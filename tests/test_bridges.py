@@ -4,10 +4,13 @@ import pytest
 import relate
 
 from relatepack.graph import Edge, Node, Subgraph
+from relatepack.intent import TimeRule
 from relatepack.packer import find_bridges, shortest_bridge
-from relatepack.time_order import TimeOrder
+from relatepack.time_order import PathRule
 
-RULE = TimeOrder()
+
+def causal(graph, *anchors):
+    return PathRule.build(graph, anchors, TimeRule.CAUSE_NOT_AFTER_INCIDENT)
 
 
 def plain(*pairs, rel="R"):
@@ -15,15 +18,61 @@ def plain(*pairs, rel="R"):
     return Subgraph([Node(i) for i in ids], [Edge(a, rel, b) for a, b in pairs])
 
 
-def brute_force(graph, a, b, max_hops, rule):
+def day(node):
+    """The day of the month in the node's only time, or None."""
+    return next((int(v[-2:]) for k, v in node.props.items() if k != "x"), None)
+
+
+def is_valid(graph, anchors, node_ids, edges, time):
+    """The time rule written a second time, for whole days and paths between two anchors."""
+    causal = time is TimeRule.CAUSE_NOT_AFTER_INCIDENT
+
+    def has(node_id, label):
+        return label in graph.node(node_id).labels
+
+    def change(node_id):
+        days = [day(graph.node(node_id))]
+        if has(node_id, "Config"):
+            days += [
+                day(graph.node(e.src_id))
+                for e in graph.edges
+                if (e.rel_type, e.dst_id) == ("MODIFIED", node_id) and has(e.src_id, "PR")
+            ]
+        return None if None in days else min(days)
+
+    def ordered(change_id, incident_id):
+        a, b = change(change_id), day(graph.node(incident_id))
+        return a is None or b is None or (a <= b if causal else a >= b)
+
+    changes = [i for i in node_ids if has(i, "PR") or (causal and has(i, "Config"))]
+    if not causal:
+        named = {
+            e.dst_id for e in graph.edges if e.rel_type == "CAUSED_BY" and has(e.src_id, "Incident")
+        }
+        changes = [i for i in changes if i in anchors and i not in named]
+    incidents = [i for i in anchors if has(i, "Incident")]
+    incidents = incidents or [i for i in node_ids if has(i, "Incident")]
+    claim = "CAUSED_BY" if causal else "RESOLVED_BY"
+    claims = [
+        (e.dst_id, e.src_id)
+        for e in edges
+        if e.rel_type == claim
+        and has(e.src_id, "Incident")
+        and (has(e.dst_id, "PR") or (causal and has(e.dst_id, "Config")))
+    ]
+    return all(ordered(c, i) for c in changes for i in incidents) and all(
+        ordered(c, i) for c, i in claims
+    )
+
+
+def brute_force(graph, a, b, max_hops, time):
     """Every simple valid path, so the search can be checked against an independent answer."""
     start, end = sorted((a, b))
     found = []
 
     def walk(node_id, visited, edges):
         if node_id == end:
-            nodes = [graph.node(i) for i in visited]
-            if rule.span(nodes).ok and all(rule.edge_ok(graph, e) for e in edges):
+            if is_valid(graph, (start, end), visited, edges, time):
                 found.append(edges)
             return
         if len(edges) == max_hops:
@@ -43,11 +92,15 @@ def random_graph(rng):
         label, prop = rng.choice(
             [("PR", "merged_at"), ("Incident", "occurred_at"), ("Config", "updated_at"), ("S", "x")]
         )
-        nodes.append(Node(f"n{i}", (label,), {prop: f"2026-12-0{rng.randint(1, 5)}"}))
+        known = rng.random() < 0.9
+        nodes.append(
+            Node(f"n{i}", (label,), {prop: f"2026-12-0{rng.randint(1, 5)}"} if known else {})
+        )
     edges = []
     for _ in range(rng.randint(6, 14)):
         src, dst = rng.sample(nodes, 2)
-        edges.append(Edge(src.id, rng.choice(["CAUSED_BY", "MODIFIED", "READS"]), dst.id))
+        rel = rng.choice(["CAUSED_BY", "MODIFIED", "READS", "RESOLVED_BY"])
+        edges.append(Edge(src.id, rel, dst.id))
     return nodes, edges
 
 
@@ -68,13 +121,18 @@ def test_longer_valid_path_replaces_shorter_invalid_one():
             Edge("pr-early", "MODIFIED", "cfg"),
         ],
     )
-    assert shortest_bridge(graph, "inc", "pr-early").node_ids == ("inc", "svc", "cfg", "pr-early")
-    assert shortest_bridge(graph, "inc", "pr-late") is None
-    assert shortest_bridge(graph, "svc", "pr-late").node_ids == ("pr-late", "svc")
+    # The config was last updated after the incident, but pr-early had changed it before.
+    path = shortest_bridge(graph, "inc", "pr-early", rule=causal(graph, "inc", "pr-early"))
+    assert path.node_ids == ("inc", "svc", "cfg", "pr-early")
+    assert shortest_bridge(graph, "inc", "pr-late", rule=causal(graph, "inc", "pr-late")) is None
+    path = shortest_bridge(graph, "svc", "pr-late", rule=causal(graph, "svc", "pr-late"))
+    assert path.node_ids == ("pr-late", "svc")
 
 
 def test_a_node_can_be_reached_again_with_better_times():
-    # The short way to "hub" passes a late PR, which rules out the incident beyond it.
+    # The short way to "hub" passes a late PR, which rules out the incident beyond it. No anchor is
+    # an incident, so the conflict shows only after "hub": visiting each node once would miss the
+    # longer valid path.
     graph = Subgraph(
         [
             Node("a"),
@@ -82,7 +140,33 @@ def test_a_node_can_be_reached_again_with_better_times():
             Node("c"),
             Node("d"),
             Node("hub"),
-            Node("z-inc", ("Incident",), {"occurred_at": "2026-12-01"}),
+            Node("inc", ("Incident",), {"occurred_at": "2026-12-01"}),
+            Node("z"),
+        ],
+        [
+            Edge("a", "R", "b-pr"),
+            Edge("b-pr", "R", "hub"),
+            Edge("a", "R", "c"),
+            Edge("c", "R", "hub"),
+            Edge("hub", "R", "inc"),
+            Edge("inc", "R", "z"),
+        ],
+    )
+    path = shortest_bridge(graph, "a", "z", rule=causal(graph, "a", "z"))
+    assert path.node_ids == ("a", "c", "hub", "inc", "z")
+
+
+def test_shorter_invalid_path_reaches_a_node_first():
+    # As above, but the late PR really is the shorter way to "hub": two hops instead of three.
+    graph = Subgraph(
+        [
+            Node("a"),
+            Node("b-pr", ("PR",), {"merged_at": "2026-12-05"}),
+            Node("c"),
+            Node("d"),
+            Node("hub"),
+            Node("inc", ("Incident",), {"occurred_at": "2026-12-01"}),
+            Node("z"),
         ],
         [
             Edge("a", "R", "b-pr"),
@@ -90,10 +174,14 @@ def test_a_node_can_be_reached_again_with_better_times():
             Edge("a", "R", "c"),
             Edge("c", "R", "d"),
             Edge("d", "R", "hub"),
-            Edge("hub", "R", "z-inc"),
+            Edge("hub", "R", "inc"),
+            Edge("inc", "R", "z"),
         ],
     )
-    assert shortest_bridge(graph, "a", "z-inc").node_ids == ("a", "c", "d", "hub", "z-inc")
+    rule = causal(graph, "a", "z")
+    path = shortest_bridge(graph, "a", "z", max_hops=5, rule=rule)
+    assert path.node_ids == ("a", "c", "d", "hub", "inc", "z")
+    assert shortest_bridge(graph, "a", "z", max_hops=5).node_ids == ("a", "b-pr", "hub", "inc", "z")
 
 
 def test_hop_limit():
@@ -127,24 +215,32 @@ def test_single_anchor_needs_no_bridge_and_unknown_anchor_fails():
             find_bridges(graph, anchors)
 
 
-def test_matches_brute_force_and_ignores_input_order():
+@pytest.mark.parametrize("time", [t for t in TimeRule if t is not TimeRule.NONE])
+def test_matches_brute_force_and_ignores_input_order(time):
     rng = random.Random(0)
-    rerouted = 0
-    for _ in range(300):
+    rerouted = blocked = 0
+    for _ in range(600):
         nodes, edges = random_graph(rng)
         graph = Subgraph(nodes, edges)
-        path = shortest_bridge(graph, "n0", "n7", rule=RULE)
-        expected = brute_force(graph, "n0", "n7", 4, RULE)
+        rule = PathRule.build(graph, ["n0", "n7"], time)
+        path = shortest_bridge(graph, "n0", "n7", rule=rule)
+        expected = brute_force(graph, "n0", "n7", 4, time)
         assert (path.edges if path else None) == expected
 
-        off = shortest_bridge(graph, "n0", "n7", rule=TimeOrder({}, {}, {}))
-        rerouted += bool(path and off and len(path.edges) > len(off.edges))
+        off = shortest_bridge(graph, "n0", "n7")
+        rerouted += bool(path and len(path.edges) > len(off.edges))
+        blocked += bool(off and not path)
 
         rng.shuffle(nodes)
         rng.shuffle(edges)
         anchors = ["n7", "n3", "n0"]
-        assert find_bridges(Subgraph(nodes, edges), anchors) == find_bridges(graph, anchors[::-1])
-    assert rerouted > 0  # the sample includes cases where the rule forces a longer path
+        shuffled = Subgraph(nodes, edges)
+        assert find_bridges(
+            shuffled, anchors, rule=PathRule.build(shuffled, anchors, time)
+        ) == find_bridges(graph, anchors[::-1], rule=PathRule.build(graph, anchors[::-1], time))
+    assert blocked > 0
+    if time is TimeRule.CAUSE_NOT_AFTER_INCIDENT:
+        assert rerouted > 0  # the sample includes cases where the rule forces a longer path
 
 
 def test_length_matches_relate_shortest_path_without_the_time_rule():
@@ -168,7 +264,7 @@ def test_length_matches_relate_shortest_path_without_the_time_rule():
                 )
             for target in ("n3", "n7"):
                 rows = db.execute(query, {"a": "n0", "b": target}).fetchall()
-                path = shortest_bridge(graph, "n0", target, rule=TimeOrder({}, {}, {}))
+                path = shortest_bridge(graph, "n0", target)
                 assert [r["hops"] for r in rows] == ([len(path.edges)] if path else [])
         finally:
             db.close()
