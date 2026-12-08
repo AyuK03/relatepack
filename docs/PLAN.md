@@ -27,6 +27,8 @@
 | M1 | Merge `m1/verifier` | Decide Q-009 (direction of causal candidates), then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
 | M2 | P1.1 `open_store()` | P1.2 store build script | Needs access to the private GitHub repo (one collaborator on 8 Dec) |
 
+**Re-clone after the history rewrite (Member 2, 9 Dec).** Commit hashes changed (D-023), so a clone made before the rewrite must not be used or pushed from: it would bring the old commits back. Save any local work as a patch, delete the old clone, clone again, and run `git config core.hooksPath .githooks` and `uv sync`. The branch `m2/checked-explanations` (PR #10) is already on the new history; merge `main` into it to resolve its conflicts.
+
 ## Milestones
 
 Every step is built in full; milestones set the order, not a reduced scope. The quality bar is in [AGENTS.md](../AGENTS.md#mission-and-quality-bar).
@@ -226,4 +228,5 @@ Cut from the top first:
 | 2026-12-08 | MS1, P3.1, P3.4, P5.0, P5.1, P5.2, P6.0 | `a86711b` | Walking skeleton on the seed fixture: bridge search in Relate, compiler, stub and Ollama answerers, verifier v0, `compile` and `verify` commands, end-to-end tests and a CI step; D-018 to D-020 and L-015 logged. MS1 uses verifier v0; P6.1 comes after it. Agents no longer commit. |
 | 2026-12-09 | MS1, README | `41ea808` | MS1 reached: CI passed. README shortened for judges; detailed diagrams and the correctness checks moved to `docs/ARCHITECTURE.md`, and the module table to this file; D-021 logged. |
 | 2026-12-09 | P6.1, P6.2 | `ca3c9a2` | Verifier completed: time order, values, supersession, grounding score and gate. A causal claim may now be as long as the packer may prove. Answer set, generated results table and the packer-verifier invariant test added; D-022, Q-009 and L-016 logged. P6.2 runs on the seed graph, so it no longer waits for P4.1. |
-| 2026-12-09 | History | pending | Attribution lines removed from the whole history and commit hashes in this file updated; commit-msg hook and Claude Code setting added; D-023 logged, L-017 updated. |
+| 2026-12-09 | History | `dd23b4c` | Attribution lines removed from the whole history and commit hashes in this file updated; commit-msg hook and Claude Code setting added; D-023 logged, L-017 updated. |
+| 2026-12-09 | Plan | pending | Note for Member 2 on re-cloning after the history rewrite. |
