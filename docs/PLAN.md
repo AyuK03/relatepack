@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | P2.4 frontier fill and IR rendering | P2.5 packer test suite | Nothing |
+| M1 | P2.5 packer test suite | P3.1 CLI | Nothing |
 | M2 | P1.1 `open_store()` | P1.2 store build script | Needs access to the private GitHub repo (one collaborator on 8 Dec) |
 
 ## Milestones
@@ -84,7 +84,7 @@ Audited against the repo on 8 Dec 2026.
 | P2.1 | M1 | None | `src/relatepack/graph.py` has `Node`, `Edge` and `Subgraph` with deterministic ordering, with tests | [x] | m1/graph-model | 2026-12-08 |
 | P2.2 | M1 | P2.1 | The time-order rule is enforced in Python over candidate edges; the decision is logged (next free ID, D-010 on 8 Dec) and Q-002 is closed; a comparison table is in the spec; bridges are found by BFS (max 4 hops) with `(src_id, rel_type, dst_id)` tie-breaks | [x] | m1/time-order-bridges | 2026-12-08 |
 | P2.3 | M1 | P2.2 | `deletion_minimal` proof core; `NO_GROUNDED_PATH` with `gaps_report`; budget-floor rule | [x] | m1/proof-core | 2026-12-08 |
-| P2.4 | M1 | P2.3 | Frontier fill with the v1.0 score and tie-breaks; `render()` writes the IR with stable `[Nxx]` aliases and a header (sha256, budget, used, proof_edges, fill_edges); compact TOON form; `PackResult` | [ ] | | |
+| P2.4 | M1 | P2.3 | Frontier fill with the v1.0 score and tie-breaks; `render()` writes the IR with stable `[Nxx]` aliases and a header (sha256, budget, used, proof_edges, fill_edges); compact TOON form; `PackResult` | [x] | m1/pack-render | 2026-12-08 |
 | P2.5 | M1 | P2.4 | `tests/test_packer.py` covers connectedness, minimality, no path, budget floor, time order, determinism (repeated and shuffled input) and budget respected | [ ] | | |
 
 ## Phase 3: CLI, doctor and MCP skeleton
@@ -183,4 +183,5 @@ Cut from the top first:
 | 2026-12-08 | P2.1 | `0e23c1b` | Graph model added: `Node`, `Edge` and `Subgraph` with a fixed order, and tests. |
 | 2026-12-08 | MS1 to MS5 | `8c943ea` | Milestones added. |
 | 2026-12-08 | P2.2 | `5cff404` | Time-order rule and bridge search added, checked against brute force and Relate; D-010 logged, Q-002 closed. |
-| 2026-12-08 | P2.3 | pending | Minimal proof core, `NO_GROUNDED_PATH` with a gaps report, and the budget-floor rule added. |
+| 2026-12-08 | P2.3 | `ad28593` | Minimal proof core, `NO_GROUNDED_PATH` with a gaps report, and the budget-floor rule added. |
+| 2026-12-08 | P2.4 | pending | Scored fill, text IR, TOON form, citation aliases and `PackResult` added; offline token counts; D-011, D-012 and L-013 logged. |
