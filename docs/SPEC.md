@@ -599,6 +599,7 @@ relatepack/
 ├── mcp_config.example.json
 ├── SKILL.md                  # P1: when coding agents should call compile_context
 ├── .env.example
+├── .githooks/commit-msg      # rejects them; needs git config core.hooksPath .githooks
 ├── data/
 │   ├── vault/                # D1 as a Relate markdown-vault store
 │   ├── eng_vault.rl          # committed single-file store
