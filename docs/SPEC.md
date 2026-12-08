@@ -151,7 +151,7 @@ bridges  = union of shortest paths between every anchor pair (max 4 hops),
 if some anchor pair has no path:
     return NO_GROUNDED_PATH, gaps_report(anchors)  # nearest reachable nodes, missing link types
 proof    = deletion_minimal(bridges, anchors)      # repeatedly drop any edge whose removal keeps
-                                                   # every anchor pair connected; visit edges in
+                                                   # every anchor pair joined by a valid bridge; visit edges in
                                                    # (src_id, rel_type, dst_id) order
 if tokens(proof) > max_tokens:
     warn("proof core exceeds budget")              # budget-floor rule: return it whole
@@ -186,6 +186,8 @@ score(e) = 3.0 * on_bridge_path(e) + 1.5 / hop_distance(e) + 1.0 * recency_norm(
 ```
 
 - **Time-order rule:** an edge that would make a cause later than its effect, such as a PR merged after the incident, is never packed as part of a causal chain. It has two parts (`src/relatepack/time_order.py`): on a `CAUSED_BY` edge, the cause is not later than the effect; and on a path, no PR is later than any incident. Times are compared as instants; a missing time cannot prove a violation, and a malformed one is an error. A config's `updated_at` counts only on a direct `CAUSED_BY` edge, because elsewhere it may reflect a later fix.
+- **Proof core:** "joined" means a path that passes the time-order rule within 4 hops, not plain connectivity, so dropping an edge never leaves a pair joined only by an invalid path. Every edge left in the core is needed.
+- **Gaps report:** returned with `NO_GROUNDED_PATH` when any anchor pair has no valid path. For each such pair it gives the reason (`time_order`, `too_far` or `disconnected`), the shortest rejected path if there is one, and up to five link types already used in the graph that could join the two sides (none when time order is the reason). It also lists the pairs that do connect and the five nearest reachable nodes of each anchor. With no anchors, nothing is grounded; a single anchor is grounded by itself.
 - **Budget-floor rule:** if the proof core alone exceeds the budget, RelatePack returns the whole proof core with a warning instead of truncating it silently.
 - **Determinism:** every query sorts before it limits, anchors resolve through a unique `:Entity(id)`, the embedding model for the anchor fallback is pinned by name and file hash in `data/MANIFEST.json`, and ties break on `(src_id, rel_type, dst_id)`. Parallel edges that share all three are ordered by their properties, serialised with sorted keys. A test compiles each benchmark question twice and compares hashes.
 
