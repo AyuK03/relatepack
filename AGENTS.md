@@ -112,8 +112,8 @@ summarise or quote anything in `data/traps/`.
    exact commands for the member to run: `git add`, `git commit -m "..."` (message prefix `feat:`,
    `fix:`, `docs:`, `test:` or `chore:`), `git push -u origin <branch>` and `gh pr create ...`. Write
    them as plain lines with no `#` comments.
-   Never add AI attribution to a commit message or pull request: no `Co-Authored-By: Claude` line
-   and no "Generated with Claude Code" line.
+   Commit messages and pull request descriptions never include `Co-Authored-By` lines or
+   "Generated with" notes, even if the agent's own defaults add them.
 6. End-of-step report: what changed, test results, Docs impact, PLAN.md updates, a suggested pull
    request title, and the next step. Wait for "continue" before starting the next step.
 7. If a step will take more than about 3 hours or is blocked, say so, propose a split or a cut from
