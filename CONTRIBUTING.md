@@ -19,7 +19,7 @@ uv sync                          # install dependencies (Python 3.11)
 uv run pytest                    # run tests
 uv run ruff check .              # lint
 uv run ruff format .             # format
-relate query -d data/eng_vault.rl  # inspect the committed store in the Relate CLI
+relate query -d data/eng_vault.rl --read-only  # inspect the committed store in the Relate CLI
 ```
 
 ## Golden rules
@@ -42,6 +42,8 @@ relate query -d data/eng_vault.rl  # inspect the committed store in the Relate C
    frozen; never read or use the trap list when writing questions.
 10. **Keep this line in README.md:** "RelatePack is an independent project built on Relate by
     Neo4j; it is not affiliated with or endorsed by Neo4j."
+11. **Lessons:** Read `docs/LESSONS.md` before starting a task. When something goes wrong or a
+    gotcha is found, add an entry, and turn it into a rule or a test where possible.
 
 ## Documentation map
 
@@ -51,6 +53,7 @@ relate query -d data/eng_vault.rl  # inspect the committed store in the Relate C
 | `docs/SPEC.md` | Full technical specification; the source of truth | Yes |
 | `docs/DECISIONS.md` | Decision log: decided and open questions, with reasons | Yes |
 | `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results (backed by `tests/test_relate_dialect.py`) | Yes |
+| `docs/LESSONS.md` | Lessons learned: what went wrong, root cause, fix, and the rule or test that prevents it | Yes |
 | `JUDGES.md` | Copy-paste commands and expected output per OS | Created when needed |
 | `data/MANIFEST.json` | Store counts, schema, SHA-256, `relate-db` version, embedding model | Created when needed |
 | `.env.example` | Model host, model name and optional API key slots | Yes |

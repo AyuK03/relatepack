@@ -29,7 +29,7 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 | Hackathon cut | Phases 1 and 2, no benchmark, no MCP | Includes the benchmark and a two-tool MCP server; a static explorer replaces the React inspector, which moves to P2 |
 | Judge experience | Three commands | 60-second tour, live static explorer, `JUDGES.md`, `doctor`, `MANIFEST.json`, cold-start CI badge, generated README numbers |
 | Relate integration | Library, CLI, read-only MCP | Adds `relate clone`, `relate info`, constraints, hybrid search, TOON and a `relate run pack` extension (P1) |
-| Small fixes | `relate data/eng_vault.rl`; Python unpinned; hand-written results file | `relate query -d data/eng_vault.rl`; Python 3.11 pinned; results generated from `eval/results/*.json` |
+| Small fixes | `relate data/eng_vault.rl`; Python unpinned; hand-written results file | `relate query -d data/eng_vault.rl --read-only`; Python 3.11 pinned; results generated from `eval/results/*.json` |
 
 ## Positioning
 
@@ -465,7 +465,7 @@ uv run relatepack demo
 To inspect the store directly in the Relate CLI:
 
 ```bash
-relate query -d data/eng_vault.rl
+relate query -d data/eng_vault.rl --read-only
 ```
 
 An LLM is needed only for the answer step. The default is a local Ollama model with no key. Provider, model and key slots are in `.env.example`; keys are never committed.
@@ -512,8 +512,9 @@ relatepack/
 ├── site/                     # static explorer for GitHub Pages
 ├── docs/
 │   ├── SPEC.md               # this document
+│   ├── LESSONS.md            # lessons learned and how each is prevented
 │   └── budget-curve.png      # generated
-├── tests/                    # :memory: tests, determinism hash test, MCP client tests
+├── tests/                    # :memory: tests, query lint, determinism hash test, MCP client tests
 └── .github/workflows/        # cold-start CI, Pages deploy
 ```
 
@@ -561,7 +562,7 @@ The first 15 seconds carry the whole claim: same model, same laptop, a tenth of 
 | Time | Content |
 | --- | --- |
 | 0:00–0:15 | Split screen, same 8B model, same laptop. Left: vector RAG, \[measured\] tokens, \[measured\] seconds to first token, blames the red-herring PR. Right: RelatePack, \[measured\] tokens, \[measured\] seconds, names PR 412 through `jwt_ttl` with citations. |
-| 0:15–0:35 | The compiled prompt: proof core highlighted, the hash, the budget. `relate query -d data/eng_vault.rl` shows Relate running on the committed store. |
+| 0:15–0:35 | The compiled prompt: proof core highlighted, the hash, the budget. `relate query -d data/eng_vault.rl --read-only` shows Relate running on the committed store. |
 | 0:35–0:55 | The verifier catches two planted errors: a causal claim in the wrong direction, and a PR merged after the incident. Verdicts shown per sentence. |
 | 0:55–1:15 | The same command on the Relate docs graph (D2), then an MCP call to `compile_context` from a coding assistant. |
 | 1:15–1:45 | The results table for every arm and the budget curve, generated from `eval/results/`. |
@@ -611,7 +612,7 @@ The facts below were checked on 7 Dec 2026 against Relate's source and docs and 
 - Relate supports a markdown-vault store (one folder per label, one note per node, relationships as wikilink lists in frontmatter, a map form for relationship properties). `relate clone` copies stores between directory and `.rl` layouts and between codecs, including markdown.
 - `relate info` reads store metadata. Relate supports constraints, full-text and hybrid search, and command extensions run with `relate run <name>`, which can be written in Python with MCP SDK 2.x (Python 3.11+).
 - MCP Python SDK 2.3.0 is current and exposes `MCPServer`, an in-memory `Client` and Streamable HTTP; it needs Python 3.10+.
-- `relate data/eng_vault.rl` is wrong (the positional argument is a Cypher statement); use `relate query -d data/eng_vault.rl`.
+- `relate data/eng_vault.rl` is wrong (the positional argument is a Cypher statement); use `relate query -d data/eng_vault.rl --read-only`.
 
 ### Verified on the pinned version (7 Dec 2026)
 
@@ -641,6 +642,7 @@ Everything here must be true before Sat 12 Dec 2026, 7:30 AM IST (Fri 11 Dec, 6:
 - [ ] Demo video of 1–2 minutes, viewable without a login, with Relate visibly running.
 - [ ] Submission states the Relate capabilities, third-party tools, AI tools used, any reused code, that D1 is synthetic, and the licences of D2, D3 and D4.
 - [ ] "Independent project, not affiliated with Neo4j" in the README.
+- [ ] Before making the repo public: review docs/LESSONS.md and CONTRIBUTING.md for public readiness (edit, rename or trim entries; no secrets, personal details, trap contents or remarks about other entries).
 - [ ] Submitted before the deadline.
 
 ### Devpost "Additional info" answers
