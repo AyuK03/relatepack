@@ -2,6 +2,46 @@
 
 Rules for everyone who works on this repository.
 
+## Mission and quality bar
+
+Mission: win first place in the Relate by Neo4j Hackathon with a project that works end to end,
+is easy for a judge to verify, and is honest about its results.
+
+How we are judged (100 points):
+- Relate and connected context (30): the graph drives the answer, and judges can run and explore it.
+- Functionality and completeness (25): the core use case works.
+- Usefulness (20): a real problem for a clear user, shown clearly.
+- Documentation and reproducibility (15): the README explains it and it runs from a fresh clone.
+- Creativity (10).
+
+The judges are Neo4j staff who build Relate. They reward the graph as the intelligence, measured
+before-and-after numbers, and zero-friction reproduction.
+
+Quality bar for every step:
+1. Working beats complete; complete beats pretty. Never leave main broken or a feature half-wired.
+2. End to end early: keep a thin path from question to verified answer working at all times, then
+   deepen each stage behind it.
+3. Reproducible: every README command works from a fresh clone with no keys, and CI proves it.
+4. Honest: numbers only from committed results; report misses; never overclaim.
+5. Relate visibly at the centre: every stage uses Relate in process, and the docs say which
+   feature and why.
+6. Clear in 60 seconds: the README, explorer and demo tell the story without us present.
+7. Tested and deterministic: tests for every behaviour; same input, same output, same hash.
+8. Before calling a step done, ask whether it moves a judging criterion. If it doesn't, it waits.
+
+Milestones (track in docs/PLAN.md):
+- MS1 Walking skeleton (Both, Wed 9 evening): the mini fixture vault -> relatepack compile -> IR
+  with hash -> a stub or local-model answer -> relatepack verify -> verdicts printed, end to end,
+  and running in CI. Build every stage in full; do not simplify or cut scope.
+- MS2 Real data end to end (Thu 10 midday): the same path on D1 and D2 with the real anchor
+  resolver, packer and verifier.
+- MS3 Measured (Thu 10 night): benchmark results committed; README tables generated from them.
+- MS4 Judge-ready (Fri 11 afternoon): explorer live, JUDGES.md, demo, fresh-clone check, video
+  recorded.
+- MS5 Submitted (Fri 11 evening IST).
+
+If a milestone is at risk, say so immediately and propose cuts from the cut order.
+
 ## What RelatePack is
 
 **Tagline:** A tenth of the prompt. Every claim checked.
