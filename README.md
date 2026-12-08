@@ -6,9 +6,29 @@ Compile small, cited, verifiable prompts from a local Relate graph, so 3B-8B loc
 
 [![CI](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml/badge.svg)](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml)
 
-**Status:** work in progress. Everything below describes the design in [docs/SPEC.md](docs/SPEC.md); the [project status](#project-status) table shows what is built. Built for the Relate by Neo4j Hackathon.
+**Status:** work in progress. `compile` and `verify` work end to end on a small synthetic graph ([try it](#setup-and-run)). The rest describes the design in [docs/SPEC.md](docs/SPEC.md); the [module table](docs/PLAN.md#modules) shows what is built. Built for the Relate by Neo4j Hackathon.
 
 RelatePack is an independent project built on Relate by Neo4j; it is not affiliated with or endorsed by Neo4j.
+
+## The idea in one picture
+
+```mermaid
+flowchart LR
+  Q["Question"] --> A
+  subgraph R["Runs on Relate (embedded)"]
+    A["Find anchors"] --> E["Find bridges<br/>and expand"]
+    V["Check claims<br/>in Cypher"]
+  end
+  E --> P["Proof core,<br/>budget fill"]
+  P --> I["Prompt IR<br/>with hash"]
+  I --> M["Local model"]
+  M --> V
+  V --> D["Verdict per sentence"]
+  classDef relate stroke-width:3px;
+  class A,E,V relate;
+```
+
+RelatePack finds the entities a question names, then the graph paths that connect them, and packs those facts into a small cited prompt. The same question on the same graph always gives the same prompt, with a hash to prove it. After the model answers, each claim is checked against the facts in the prompt, with no second model.
 
 ## 60-second tour
 
@@ -18,216 +38,135 @@ RelatePack is an independent project built on Relate by Neo4j; it is not affilia
 | 15–40 s | `uv run relatepack demo` (coming soon) | Offline compile, an answer (live with Ollama, precomputed without it) and the verifier's verdicts |
 | 40–60 s | Read the results table below the tour (coming soon) | Accuracy, tokens, time to first token and traps for every arm, generated from committed results |
 
-## How it works
-
-### Pipeline
-
-Stages 1 to 5 are pure Python over the embedded Relate store and produce the same prompt, byte for byte, for the same graph and budget. The model call in stage 6 is the only LLM step.
-
-```mermaid
-flowchart TD
-  S[("Relate store<br/>data/eng_vault.rl<br/>1. Load")]
-  Q["Question"] --> A["2. Resolve anchors"]
-  Q -->|"intent, target"| P
-  A --> E["3. Expand with Cypher"]
-  E --> P["4. Pack to a token budget"]
-  P --> G{"5. Gaps check<br/>valid paths found?"}
-  G -->|no| N["NO_GROUNDED_PATH<br/>context-gaps report"]
-  G -->|yes| IR["Prompt IR and SHA-256 hash"]
-  IR --> M["6. Local model via Ollama<br/>the only LLM step"]
-  M --> V["6. Typed verifier<br/>no LLM"]
-  V --> R["Per-sentence verdicts"]
-  S -.-> A
-  S -.-> E
-  S -.-> P
-```
-
-### Packing algorithm
-
-The packed subgraph always stays connected to the anchors: the fill only adds edges next to what is already packed, starting from the proof core.
-
-```mermaid
-flowchart TD
-  I["Classify the question<br/>intent and target"] --> S["Resolve 1 to 3 anchors, sorted"]
-  S --> K{"One anchor and a target?"}
-  K -->|no| B["Shortest bridge paths between anchor pairs<br/>max 4 hops, edge types and time rule of the intent"]
-  K -->|yes| TC["Shortest paths to every target node<br/>same limits, ranked by length, time, id"]
-  B --> C{"Anchors connected?"}
-  C -->|no| N["Return NO_GROUNDED_PATH<br/>and gaps report"]
-  C -->|yes| D["Deletion-minimal proof core"]
-  TC --> TF{"Any valid candidate?"}
-  TF -->|no| N
-  TF -->|yes| T3["Proof core: paths to the top 3"]
-  T3 --> O
-  D --> O{"Proof core over budget?"}
-  O -->|yes| W["Warn and return the whole proof core<br/>budget-floor rule"]
-  O -->|no| F["Packed set starts as the proof core<br/>frontier holds adjacent edges, scored"]
-  F --> L{"Frontier empty?"}
-  L -->|no| PK["Take highest score<br/>ties by src_id, rel_type, dst_id"]
-  PK --> T{"Violates the intent's time rule?"}
-  T -->|yes| L
-  T -->|no| U{"Over budget if added?"}
-  U -->|yes| L
-  U -->|no| AD["Add edge to packed set<br/>add edges next to its new node to frontier"]
-  AD --> L
-  L -->|yes| R["Render IR, proof edges first<br/>return IR, SHA-256 and stats"]
-```
-
-### Storage
-
-```mermaid
-flowchart LR
-  ED["Edited in Git or Obsidian"] --> V["data/vault/<br/>Relate markdown-vault store"]
-  V -->|relate clone| RL[("data/eng_vault.rl<br/>committed single file")]
-  RL --> CLI["CLI"]
-  RL --> MCP["MCP server"]
-  RL --> BEN["Benchmark"]
-  RL --> EXP["Static explorer<br/>precomputed compilations"]
-  X["data/external/ fetch scripts"] --> DD2["D2 Relate docs graph"]
-  X --> DD3["D3 relate-ideas vault"]
-  DD2 --> BEN
-  DD3 --> BEN
-```
-
-### D1 graph schema
-
-Every node also carries the label `:Entity` with a unique `id`, so anchor lookups use an index.
-
-```mermaid
-flowchart LR
-  PRN["PR"] -->|MODIFIED| CFG["Config"]
-  PRN -->|MODIFIED| SVC["Service"]
-  SVC -->|DEPENDS_ON| SVC
-  SVC -->|READS| CFG
-  INC["Incident"] -->|AFFECTED| SVC
-  INC -->|CAUSED_BY| PRN
-  INC -->|CAUSED_BY| CFG
-  INC -->|RESOLVED_BY| PRN
-  ADRN["ADR"] -->|GOVERNS| SVC
-  ADRN -->|GOVERNS| CFG
-  ADRN -->|SUPERSEDES| ADRN
-  TEAM["Team"] -->|OWNS| SVC
-```
-
-### Verifier, for one sentence
-
-Each check runs only when it applies to the sentence. A sentence that passes every check that applies is SUPPORTED.
-
-```mermaid
-flowchart TD
-  S["One answer sentence"] --> C1{"1. Every cited ID is in the IR?"}
-  C1 -->|no| CON["CONTRADICTED"]
-  C1 -->|yes| C2{"2. Relation type and direction match<br/>path of at most 3 hops?"}
-  C2 -->|no| UNS["UNSUPPORTED"]
-  C2 -->|yes| C3{"3. Time order<br/>cited change not after effect?"}
-  C3 -->|no| CON
-  C3 -->|yes| C4{"4. Values and numbers match<br/>after unit normalisation?"}
-  C4 -->|no| CON
-  C4 -->|yes| C5{"5. Supersession<br/>superseded node not called current?"}
-  C5 -->|no| CON
-  C5 -->|yes| C6{"6. Coverage<br/>factual sentence has a citation?"}
-  C6 -->|no| UND["UNDETERMINED"]
-  C6 -->|yes| C7{"7. Abstention<br/>no cause asserted when IR says NO_GROUNDED_PATH?"}
-  C7 -->|no| UNS
-  C7 -->|yes| SUP["SUPPORTED"]
-```
-
-### Benchmark
-
-```mermaid
-flowchart LR
-  subgraph DATA["Datasets"]
-    DS1["D1 synthetic vault"]
-    DS2["D2 Relate docs graph"]
-    DS3["D3 relate-ideas vault"]
-    DS4["D4 MetaQA sample, optional"]
-  end
-  subgraph ARMS["Arms A to H"]
-    ARA["A vector top-8"]
-    ARB["B Relate hybrid search"]
-    ARC["C naive two-hop dump"]
-    ARD["D vector plus one hop"]
-    ARE["E full context"]
-    ARF["F text-to-Cypher, P1"]
-    ARG["G RelatePack"]
-    ARH["H RelatePack plus verifier gate"]
-  end
-  DATA --> ARMS
-  ARMS --> RES["eval/results/*.json"]
-  RES --> REP["eval/make_report.py"]
-  REP --> TAB["README results tables"]
-  REP --> PNG["docs/budget-curve.png"]
-```
-
-## Project status
-
-The foundation (Phase 0) is done. The packer (Phase 2) is done: it turns a question's intent and a candidate graph into a budgeted, cited prompt. The CLI and a walking skeleton on a small seed graph are next. [docs/PLAN.md](docs/PLAN.md) has the steps, owners and current status. M1 and M2 are the two team members.
-
-| # | Module | Priority | Status | Owner | Plan steps |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M2 | P4.4 |
-| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Planned | M1 | P5.0 to P5.2 |
-| 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Done | M1 | P2.1 to P2.6 |
-| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Planned | M1 | P6.0 to P6.2 |
-| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
-| 6 | Benchmark (`eval/`) | P0 | Planned | M2 (weights: M1) | P8.0, P8.2, P8.3 |
-| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
-| 8 | CLI (`src/relatepack/cli.py`) | P0 | Planned | M1 (`doctor`: M2) | P3.1, P3.2, P9.2 |
-| 9 | Static explorer (`site/`) | P0 | Planned | M2 | P9.1 |
-| 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | Unassigned | P11.3 |
-| 11 | Relate extension (`extension/`) | P1 | Planned | Unassigned | P11.1 |
-| 12 | Re-compile loop | P1 | Planned | Unassigned | P11.2 |
-| 13 | Agent skill and MCP config | P1 | Planned | M1 (config), unassigned (skill) | P3.3, P11.4 |
-| 14 | Receipted model calls | P1 | Planned | Unassigned | P11.5 |
-| 15 | Agent A/B test | P1 | Planned | Unassigned | P11.6 |
-| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | Unassigned | After the hackathon |
-| 17 | React and FastAPI inspector | P2 | Planned | Unassigned | After the hackathon |
-| 18 | Snapshot diff | P2 | Planned | Unassigned | After the hackathon |
-| 19 | Browser runtime | P2 | Planned | Unassigned | After the hackathon |
-
 ## Use case
 
 Local models are cheap, private and fast, but they fail on multi-hop questions: the facts that connect a symptom to its cause rarely share its words, and the text that does share them bloats the prompt. RelatePack is prompt compression with a knowledge graph. An embedded, local-first context compiler built on Relate turns a question into a small, cited, deterministic prompt, and a claim verifier checks the model's answer against the same graph with no second LLM call. The compiler, its token budget and its measured effect on small local models are the product; the engineering incident data is one demo profile, not the subject.
 
+Who it is for:
+
+- **Local AI developers and agent builders:** compact, cited context for small models, with far fewer prompt tokens.
+- **Backend and platform engineers:** root causes and policy questions answered from local notes, with the path shown and checked.
+- **Privacy-sensitive teams:** graph-backed answers that run fully offline, with no cloud calls and no database server.
+
 ## How it uses Relate
 
 - **Mode:** single file, `data/eng_vault.rl`, cloned from a Relate markdown-vault store in `data/vault/`.
-- **Why this mode:** people edit readable Markdown in Git or Obsidian, and Relate opens that folder as a graph directly. `relate clone` turns it into one portable, durable file that judges can open and query in milliseconds. An in-memory clone is used only for tests and ablations, never as the store.
+- **Why this mode:** people edit readable Markdown in Git or Obsidian, and Relate opens that folder as a graph directly. `relate clone` turns it into one portable, durable file that judges can open and query in milliseconds. In-memory databases hold only the test graph, ablations and the verifier's copy of each prompt's facts, never the store.
 - **What the graph models:** services, configs, PRs, incidents, ADRs and teams, and the dependencies, reads, changes, causes, policies and supersessions that connect them.
+
+### What is in the graph
+
+Every node also has the label `:Entity` and a unique `id`.
+
+```mermaid
+flowchart LR
+  TEAM["Team"] -->|"OWNS"| SVC["Service"]
+  INC["Incident"] -->|"AFFECTED"| SVC
+  INC -->|"CAUSED_BY"| PR["PR"]
+  INC -->|"CAUSED_BY"| CFG["Config"]
+  INC -->|"RESOLVED_BY"| PR
+  PR -->|"MODIFIED"| SVC
+  PR -->|"MODIFIED"| CFG
+  SVC -->|"DEPENDS_ON"| SVC
+  SVC -->|"READS"| CFG
+  ADR["ADR"] -->|"GOVERNS"| SVC
+  ADR -->|"GOVERNS"| CFG
+  ADR -->|"SUPERSEDES"| ADR
+```
+
+### Relate in every stage
+
+| Stage | Relate feature | Why |
+| --- | --- | --- |
+| Load | Embedded library: `relate.connect(path, read_only=True)`, or `:memory:` for the seed graph | No server, and a compile cannot change the store |
+| Classify | `CALL db.labels()`, `CALL db.relationshipTypes()` | A question can only target labels, and follow types, that the store has |
+| Resolve anchors | Unique constraint on `:Entity(id)` | Exact, indexed lookups across all labels |
+| Find bridges | `SHORTEST k` over a quantified path pattern with inline predicates | Relate searches around changes that came too late, so it finds the longer valid path |
+| Expand | Quantified relationships `-[r]-{1,2}`, `{1,4}` for target questions, sorted before `LIMIT` | The candidate graph is the same on every run |
+| Verify | A separate `:memory:` database per compilation, and a quantified pattern with a direction for each type | Each claim is checked against exactly the facts the model saw |
 
 ## Setup and run
 
 Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/).
 
-Install the Relate CLI:
-
-```bash
-curl -sSfL https://relatedb.ai/install.sh | bash
-```
-
-Install Python dependencies and run the checks:
+Compile a question, answer it and check the answer. This needs no model, key or network after `uv sync`:
 
 ```bash
 uv sync
+uv run relatepack compile "Why did checkout-api return 504s after PR 412?" --store fixture --max-tokens 450 --answer answer.txt
+uv run relatepack verify --answer answer.txt --compilation compilation.json
+```
+
+- `compile` prints the prompt and writes `compilation.json`: the prompt, its hash, the packed edges, the citation aliases, the intent and the search statistics. `--store` also takes the path of a Relate store whose nodes have the label `:Entity` and an `id`.
+- `fixture` is the small synthetic graph in [tests/fixtures/seed.cypher](tests/fixtures/seed.cypher), loaded into memory.
+- The default answer is a stub that states the proof as cited sentences. It shows that the pipeline works, not how well a model answers.
+- `verify` prints a verdict for each sentence, and exits with 1 if one is unsupported or contradicted.
+
+Other questions to try: "Did PR 415 fix INC-88?", "Which PR caused INC-88?", and "Did PR 420 cause INC-88?", which has no grounded path.
+
+To see a wrong claim fail, reverse the direction of a relationship:
+
+```bash
+echo "jwt_ttl [N950] modified pr-412 [N570]." > answer.txt
+uv run relatepack verify --answer answer.txt --compilation compilation.json
+```
+
+Run the checks:
+
+```bash
 uv run pytest
 uv run ruff check .
 ```
 
-To inspect the store directly in the Relate CLI (once `data/eng_vault.rl` exists):
-
-```bash
-relate query -d data/eng_vault.rl --read-only
-```
-
-Run: TODO
+`--answerer ollama` sends the prompt to a local model instead of the stub; [.env.example](.env.example) has the settings. It has not been tried with a real model yet.
 
 ## Where the data lives
 
-TODO
+- `tests/fixtures/seed.cypher`: the synthetic seed graph used by the commands above and by the tests.
+- `data/eng_vault.rl`: the committed Relate store (not built yet).
 
 ## Results
 
 TODO: generated from `eval/results`, never typed by hand.
+
+## How it works in detail
+
+- **[Pipeline](docs/ARCHITECTURE.md#pipeline):** everything up to the prompt runs in one process, with no model.
+- **[Packing](docs/ARCHITECTURE.md#packing):** the paths that prove the connection go in first and are never cut. The rest of the budget goes to the best facts next to them.
+- **[Verifier](docs/ARCHITECTURE.md#verifier):** a sentence is SUPPORTED only if it passes every check that applies to it.
+- **[Benchmark](docs/ARCHITECTURE.md#benchmark):** the same model answers the same questions from each context below, scored without an LLM judge. It has not run yet.
+- **[Correctness](docs/ARCHITECTURE.md#how-we-know-its-right):** each path search is checked against an independent one, on random graphs, on every commit.
+
+### Verifier checks
+
+Checks marked "planned" do not run yet, so a SUPPORTED sentence can still give a wrong number or date.
+
+| Check | What it verifies | Verdict on failure |
+| --- | --- | --- |
+| ID exists | Every cited reference is in the prompt | CONTRADICTED |
+| Relation type and direction | A path with the stated relationship types and direction joins the cited nodes | UNSUPPORTED |
+| Time order (planned) | A cited change is not later than the effect it is said to cause | CONTRADICTED |
+| Values and numbers (planned) | Numbers and units match the cited nodes | CONTRADICTED |
+| Supersession (planned) | A superseded policy or config is not described as current | CONTRADICTED |
+| Coverage | A factual sentence has a citation | UNDETERMINED |
+| Abstention | No cause is asserted when the prompt says `NO_GROUNDED_PATH` | UNSUPPORTED |
+
+### Benchmark arms
+
+| Arm | Context given to the model |
+| --- | --- |
+| A | Vector top-8 chunks |
+| B | Relate hybrid search (full-text plus vector), top-8 |
+| C | Naive two-hop neighbourhood, cut to the same budget as RelatePack |
+| D | Vector top-8 plus one-hop graph expansion |
+| E | Every note (synthetic dataset only) |
+| F | Text-to-Cypher with the same model (stretch goal) |
+| G | RelatePack |
+| H | RelatePack plus the verifier gate |
+
+## Project status
+
+Compile, answer and verify work end to end on a small seed graph, and CI runs them on every push. The remaining verifier checks, the real datasets and the benchmark are next; [docs/PLAN.md](docs/PLAN.md) has every module, step and owner.
 
 ## How we built it
 
@@ -236,6 +175,7 @@ The team follows the rules in [CONTRIBUTING.md](CONTRIBUTING.md): documentation 
 ## Documentation
 
 - [docs/SPEC.md](docs/SPEC.md): the full technical specification, the source of truth.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works in detail, with diagrams.
 - [docs/PLAN.md](docs/PLAN.md): the build plan, owners and current status.
 - [docs/DECISIONS.md](docs/DECISIONS.md): decisions taken and open questions.
 - [docs/LESSONS.md](docs/LESSONS.md): lessons learned and how each is prevented.

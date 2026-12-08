@@ -30,3 +30,7 @@ wheels/
 *.rl.tmp.*
 *.wal
 !data/eng_vault.rl
+
+# Files written by the README commands
+/compilation.json
+/answer.txt

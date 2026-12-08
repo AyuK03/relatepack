@@ -1,6 +1,6 @@
 # Relate dialect findings
 
-What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07. Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (CONTRIBUTING.md, golden rule 3); for anything new, add a probe test first and record the result here.
+What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07 (probe 9 on 2026-12-08). Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (CONTRIBUTING.md, golden rule 3); for anything new, add a probe test first and record the result here.
 
 Sources: the installed `relate` agent skill, `relate agent-context`, `relate <command> --help`, and the Relate docs pages `reference/cypher/search.md`, `guides/cypher/full-text-and-hybrid-search.md` and `guides/storage/obsidian-vault.md` on relatedb.ai.
 
@@ -18,6 +18,8 @@ Sources: the installed `relate` agent skill, `relate agent-context`, `relate <co
 | 6 | Schema discovery | Works | `CALL db.labels()`, `CALL db.relationshipTypes()`, `CALL db.propertyKeys()`, `CALL db.schema.nodeTypeProperties()`, `CALL db.schema.relTypeProperties()`, `CALL db.schema.visualization()`, `SHOW CONSTRAINTS`, `SHOW INDEXES` | none |
 | 7 | Markdown vault to `.rl` | Works with alternative | Open: `relate query -d <vault> --snapshot-format markdown "..."`. Clone: `relate clone --to-snapshot-format parquet <vault> <store>.rl`. Inspect: `relate info --database <store>.rl --json` | Open without `--snapshot-format markdown`: `storage error: ambiguous legacy storage role at <path>; explicit offline migration required`. Plain `relate clone <vault> <store>.rl`: `semantic error: markdown body properties are set but the store's snapshot codec is parquet, not markdown; the configuration would be ignored`. Map-form type with no bare link: `markdown vault: <note>: 'DEPENDS_ON' holds map-form link entries but no file declares the relationship type with a bare wikilink; declare it or use a bare link` |
 | 8 | Determinism | Works | Same query with `ORDER BY src, rel, dst` twice gives identical rows; the hybrid query also repeats identically | none |
+| 9 | Predicates inside a quantified path pattern, with `SHORTEST` | Works: they restrict the search | `MATCH p = SHORTEST 1 (a:Entity {id: $a})((x)-[r:MODIFIED\|READS\|DEPENDS_ON\|AFFECTED\|CAUSED_BY]-(y WHERE NOT y:PR OR y.merged_at <= $t)){1,4}(b:Entity {id: $b}) RETURN p`; also `(y:Entity WHERE NOT y.id IN $blocked)`, a `WHERE` after the inner pattern that reads `startNode(r)`, `type(r)` and `endNode(r)`, and `SHORTEST k` | The same filter in a clause-level `WHERE` runs after the search and returns zero rows when the shortest path fails it |
+| 10 | Loading a graph from Python | Works with alternative: one statement per `execute()` | ``UNWIND $rows AS row CREATE (n:`Entity`:`Odd Label`) SET n = row.props``; quoted relationship types; `LIMIT $k` | Two statements in one `execute()`: `ProgrammingError: syntax error: parse error: unexpected token "CREATE"` |
 
 ## Details and gotchas
 
@@ -61,3 +63,14 @@ Sources: the installed `relate` agent skill, `relate agent-context`, `relate <co
 ### Determinism (probe 8)
 
 - Results of a sorted query are identical across runs. Vector search is an exact scan, so it is deterministic too.
+
+### Predicates inside path patterns (probe 9)
+
+- **Result:** the inline predicate decides which nodes the search may enter, so `SHORTEST` returns the longer valid path when the shortest one is invalid. The compiler uses this (D-018).
+- **Missing properties:** `y.merged_at <= $t` is null for a PR without `merged_at`, so the PR is excluded. Add `y.merged_at IS NULL OR` to keep it, or pass id lists.
+- **Text times:** the comparison is on text. It matches time order only if every value has the same ISO 8601 form and zone.
+- **Start node:** the predicate on `y` covers every node except the start, which needs its own check.
+- **`SHORTEST k`:** returns the k shortest paths that repeat no relationship, or all of them if there are fewer. Path lengths match an exhaustive search on 40 random graphs. Which of several equally long paths are kept is not documented, so the compiler breaks ties itself, and only when it has seen them all.
+- **Mixed directions:** one quantified pattern can follow some types forwards and others backwards: `((x)-[r]-(y) WHERE (type(r) IN $follow AND startNode(r).id = x.id) OR (type(r) IN $against AND endNode(r).id = x.id)){1,3}`. The verifier uses this.
+- **Comparison with the Python search:** `tests/test_compiler.py` compares all bridges, including ties and missing pairs, on 60 random graphs for each time rule, with k = 32 and k = 2.
+- **Cost:** the quantified expansion of probe 4 visits every path, not every node, so `{1,4}` around a hub is much slower than `{1,3}`. Measure it before using it on a large store.

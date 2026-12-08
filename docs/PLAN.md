@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | P3.1 CLI | P3.4 seed fixture, then P5.0 and the rest of MS1 | Nothing |
+| M1 | README for judges (`m1/readme`) | P6.1 full verifier checks, then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
 | M2 | P1.1 `open_store()` | P1.2 store build script | Needs access to the private GitHub repo (one collaborator on 8 Dec) |
 
 ## Milestones
@@ -33,7 +33,7 @@ Every step is built in full; milestones set the order, not a reduced scope. The 
 
 | ID | Milestone | Owner | Target | Status | Reached when |
 | --- | --- | --- | --- | --- | --- |
-| MS1 | Walking skeleton | M1 | Wed 9 evening | [ ] | Built on a Cypher seed fixture (P3.4), so it does not depend on M2. The fixture, `relatepack compile`, IR with hash, a stub or local-model answer, `relatepack verify` and printed verdicts work end to end, and run in CI. Needs Phase 2, P3.1, P3.4, P5.0, P6.0, P6.1, and the parts of P5.1 and P5.2 that run on the fixture; those two steps are finished on the built store for MS2 |
+| MS1 | Walking skeleton | M1 | Wed 9 evening | [x] 2026-12-08, CI passed on `34a9f62` | Built on a Cypher seed fixture (P3.4), so it does not depend on M2. The fixture, `relatepack compile`, IR with hash, a stub or local-model answer, `relatepack verify` and printed verdicts work end to end, and run in CI. Needs Phase 2, P3.1, P3.4, P5.0, P6.0 (verifier v0), and the parts of P5.1 and P5.2 that run on the fixture; those two steps are finished on the built store for MS2. P6.1's full checks come after MS1 |
 | MS2 | Real data end to end | Both | Thu 10 midday | [ ] | The same path works on D1 and D2 with the real anchor resolver, packer and verifier. Needs P4.1, P4.2, P5.1 to P5.3 and P6.1 |
 | MS3 | Measured | M2 | Thu 10 night | [ ] | Benchmark results are committed and the README tables are generated from them. Needs P8.2 and P8.3 |
 | MS4 | Judge-ready | Both | Fri 11 afternoon | [ ] | Explorer is live; `JUDGES.md`, demo and fresh-clone check are done; video is recorded. Needs P9.1 to P9.3, P10.1 and the video and fresh-clone parts of P10.2 |
@@ -46,15 +46,41 @@ Every step is built in full; milestones set the order, not a reduced scope. The 
 | 0. Foundation | Both | Mon 7 to Tue 8 | [x] |
 | 1. Data foundation | M2 | Tue 8 | [ ] |
 | 2. Packer core | M1 | Tue 8 to Wed 9 | [x] |
-| 3. CLI, doctor and MCP skeleton | M1; `doctor` M2 | Wed 9 | [ ] |
+| 3. CLI, doctor and MCP skeleton | M1; `doctor` M2 | Wed 9 | [~] |
 | 4. Datasets | M2 | Wed 9 | [ ] |
-| 5. Compiler integration | M1 | Wed 9 to Thu 10 | [ ] |
-| 6. Verifier and MCP tools | M1 | Thu 10 | [ ] |
+| 5. Compiler integration | M1 | Wed 9 to Thu 10 | [~] |
+| 6. Verifier and MCP tools | M1 | Thu 10 | [~] |
 | 7. Questions | M1; trap probes and map M2 | Wed 9 evening to Thu 10 morning | [ ] |
 | 8. Baselines and benchmark | M2; weights M1 | Thu 10 | [ ] |
 | 9. Judge experience | M2 explorer and `JUDGES.md`, M1 demo and README | Fri 11 | [ ] |
 | 10. Submission | Both | Fri 11 evening IST | [ ] |
 | 11. Stretch (P1) | Unassigned | Only when Phases 1 to 10 are done | [ ] |
+
+## Modules
+
+The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-modules).
+
+| # | Module | Priority | Status | Owner | Plan steps |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M2 | P4.4 |
+| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | In progress: exact anchors; works on the seed graph | M1 | P5.0 to P5.2 |
+| 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Done | M1 | P2.1 to P2.6 |
+| 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | In progress: v0 checks ids, relation types and direction | M1 | P6.0 to P6.2 |
+| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
+| 6 | Benchmark (`eval/`) | P0 | Planned | M2 (weights: M1) | P8.0, P8.2, P8.3 |
+| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | In progress: `compile` and `verify` | M1 (`doctor`: M2) | P3.1, P3.2, P9.2 |
+| 9 | Static explorer (`site/`) | P0 | Planned | M2 | P9.1 |
+| 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | Unassigned | P11.3 |
+| 11 | Relate extension (`extension/`) | P1 | Planned | Unassigned | P11.1 |
+| 12 | Re-compile loop | P1 | Planned | Unassigned | P11.2 |
+| 13 | Agent skill and MCP config | P1 | Planned | M1 (config), unassigned (skill) | P3.3, P11.4 |
+| 14 | Receipted model calls | P1 | Planned | Unassigned | P11.5 |
+| 15 | Agent A/B test | P1 | Planned | Unassigned | P11.6 |
+| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | Unassigned | After the hackathon |
+| 17 | React and FastAPI inspector | P2 | Planned | Unassigned | After the hackathon |
+| 18 | Snapshot diff | P2 | Planned | Unassigned | After the hackathon |
+| 19 | Browser runtime | P2 | Planned | Unassigned | After the hackathon |
 
 ## Phase 0: Foundation
 
@@ -92,10 +118,10 @@ Audited against the repo on 8 Dec 2026.
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P3.1 | M1 | None | `src/relatepack/cli.py` has `index`, `compile`, `verify`, `bench`, `report`, `doctor` and `demo`; unimplemented commands exit 2; the console script is `relatepack.cli:main` | [ ] | | |
+| P3.1 | M1 | None | `src/relatepack/cli.py` has `index`, `compile`, `verify`, `bench`, `report`, `doctor` and `demo`; unimplemented commands exit 2; the console script is `relatepack.cli:main` | [x] | m1/skeleton | 2026-12-08 |
 | P3.2 | M2 | P3.1, P1.2 | `doctor` prints a pass/warn/fail table for Python 3.11, the `relate-db` pin, the Relate CLI, the store and MANIFEST hash, and Ollama with `RELATEPACK_MODEL` (localhost only) | [ ] | | |
 | P3.3 | M1 | P1.1 | `src/relatepack/mcp_server.py` on MCP SDK 2.x, with names checked in the installed package: `compile_context` and `verify_citations` stubs, resources `relatepack://schema` and `relatepack://node/{id}`, in-memory client tests and `mcp_config.example.json` | [ ] | | |
-| P3.4 | M1 | None | `tests/fixtures/seed.cypher` is a small D1-schema graph (every label and relationship type, including `RESOLVED_BY`) that loads into an in-memory Relate database. MS1 runs on it, in CI, without the vault or the built store | [ ] | | |
+| P3.4 | M1 | None | `tests/fixtures/seed.cypher` is a small D1-schema graph (every label and relationship type, including `RESOLVED_BY`) that loads into an in-memory Relate database. MS1 runs on it, in CI, without the vault or the built store | [x] | m1/skeleton | 2026-12-08 |
 | P3.5 | Both | None | Ollama is installed on both machines, with the 3B and 8B models and `nomic-embed-text` pulled; exact tags and digests are recorded for P5.1 and P8.2 | [ ] | | |
 
 ## Phase 4: Datasets
@@ -111,17 +137,17 @@ Audited against the repo on 8 Dec 2026.
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P5.0 | M1 | P2.6, P3.4 | Relate-native constrained bridge search: the intent's edge types and time rule are applied inside the Cypher path search (max 4 hops, sorted), not after it. Every new form is probed first and recorded in `docs/relate-dialect-findings.md`. Tests compare it with the Python search on random graphs; which one the compiler uses is logged as a decision that updates D-010 | [ ] | | |
-| P5.1 | M1 | P1.1, P1.2, P3.5 | Anchor resolver: exact `:Entity(id)` and name match, then a hybrid-search fallback (`preview="hybrid-search"`) over node embeddings from `nomic-embed-text` via Ollama, pinned by tag and digest in `MANIFEST.json`; the decision is logged and Q-003 is closed. Without Ollama: exact match only, with a warning | [ ] | | |
-| P5.2 | M1 | P5.0, P5.1, P2.5, P2.6, P4.4 | The expander uses only verified Cypher forms, sorted before every `LIMIT`; load, classify, anchors, expand and pack are wired together; aliases are made from every id in the store; a single anchor with a target expands 4 hops, not 2, so that every candidate is in the graph; target labels are inferred from the store's labels via `db.labels()`; a store without a profile gets a default one (lookup, all edge types, no time filter) | [ ] | | |
+| P5.0 | M1 | P2.6, P3.4 | Relate-native constrained bridge search: the intent's edge types and time rule are applied inside the Cypher path search (max 4 hops, sorted), not after it. Every new form is probed first and recorded in `docs/relate-dialect-findings.md`. Tests compare it with the Python search on random graphs; which one the compiler uses is logged as a decision that updates D-010 | [x] | m1/skeleton | 2026-12-08 |
+| P5.1 | M1 | P1.1, P1.2, P3.5 | Anchor resolver: exact `:Entity(id)` and name match, then a hybrid-search fallback (`preview="hybrid-search"`) over node embeddings from `nomic-embed-text` via Ollama, pinned by tag and digest in `MANIFEST.json`; the decision is logged and Q-003 is closed. Without Ollama: exact match only, with a warning. Done on the fixture: exact id, name and key match | [~] | m1/skeleton | |
+| P5.2 | M1 | P5.0, P5.1, P2.5, P2.6, P4.4 | The expander uses only verified Cypher forms, sorted before every `LIMIT`; load, classify, anchors, expand and pack are wired together; aliases are made from every id in the store; a single anchor with a target expands 4 hops, not 2, so that every candidate is in the graph; target labels are inferred from the store's labels via `db.labels()`; a store without a profile gets a default one (lookup, all edge types, no time filter). Done on the fixture: everything except the adapter, the default profile and inferring new targets (a target the store lacks is dropped with a warning). The 4-hop expansion is slow around hubs (see the dialect findings, probe 9): measure it on D2 | [~] | m1/skeleton | |
 | P5.3 | M1 | P5.2, P3.1, P4.1, P4.2, P7.1 | `relatepack compile` works end to end on D1 and D2; a compile-twice hash test passes on real questions; compile time is measured | [ ] | | |
 
 ## Phase 6: Verifier and MCP tools
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P6.0 | M1 | P2.6 | The verifier works on per-compilation in-memory Relate graphs: the packed facts of each compilation are loaded into their own `:memory:` database, and the path, direction and supersession checks in P6.1 are Cypher queries on it. Compilations cannot affect each other. The "in-memory" wording in README.md and SPEC.md is updated to include this use | [ ] | | |
-| P6.1 | M1 | P2.4, P3.1, P6.0 | `src/relatepack/verifier.py` has the seven checks, verb classes in YAML, four verdicts, `grounding_score` and gate mode; `relatepack verify` works | [ ] | | |
+| P6.0 | M1 | P2.6 | The verifier works on per-compilation in-memory Relate graphs: the packed facts of each compilation are loaded into their own `:memory:` database, and the checks are Cypher queries on it. Verifier v0 (`src/relatepack/verifier.py`) checks that each cited alias exists and that a typed, correctly directed path joins the cited nodes, with a verdict per sentence; the supersession query comes with P6.1. Compilations cannot affect each other. The "in-memory" wording in README.md and SPEC.md is updated to include this use | [x] | m1/skeleton | 2026-12-08 |
+| P6.1 | M1 | P2.4, P3.1, P6.0 | `src/relatepack/verifier.py` has the seven checks (v0 from P6.0 has the id, relation and coverage checks, abstention, the four verdicts and the verb classes in YAML; time order, values and supersession remain), `grounding_score` and gate mode; `relatepack verify` works | [ ] | | |
 | P6.2 | M1 | P6.1, P4.1 | A test set of about 30 answers with planted errors of each type; detection rate reported per check | [ ] | | |
 | P6.3 | M1 | P3.3, P5.2, P6.1 | MCP `compile_context` and `verify_citations` are implemented and tested | [ ] | | |
 
@@ -196,4 +222,6 @@ Cut from the top first:
 | 2026-12-08 | P2.4 | `f9e8068` | Scored fill, text IR, TOON form, citation aliases and `PackResult` added; offline token counts; D-011, D-012 and L-013 logged. |
 | 2026-12-08 | P2.5, P2.6 | `79e1998` | Question intent and target, intent-scoped time rule and edge types, target candidates, graph-relative recency and store-wide aliases added, with the combined packer test suite; D-013 to D-017 logged. |
 | 2026-12-08 | MS1, P3.4, P3.5, P5.0, P6.0, P7.3, P7.4, P8.0 | `79e1998` | Steps added. MS1 now runs on a Cypher seed fixture and does not depend on M2. `RESOLVED_BY` added to the D1 schema and noted under P4.1. |
-| 2026-12-08 | P3.2, P5.2, P9.2, P9.3 | pending | `doctor` (P3.2) and `JUDGES.md` (now P9.3) moved to M2; target labels from `db.labels()` and a default profile noted under P5.2; L-014 logged. |
+| 2026-12-08 | P3.2, P5.2, P9.2, P9.3 | `21d9cfe` | `doctor` (P3.2) and `JUDGES.md` (now P9.3) moved to M2; target labels from `db.labels()` and a default profile noted under P5.2; L-014 logged. |
+| 2026-12-08 | MS1, P3.1, P3.4, P5.0, P5.1, P5.2, P6.0 | `34a9f62` | Walking skeleton on the seed fixture: bridge search in Relate, compiler, stub and Ollama answerers, verifier v0, `compile` and `verify` commands, end-to-end tests and a CI step; D-018 to D-020 and L-015 logged. MS1 uses verifier v0; P6.1 comes after it. Agents no longer commit. |
+| 2026-12-09 | MS1, README | pending | MS1 reached: CI passed. README shortened for judges; detailed diagrams and the correctness checks moved to `docs/ARCHITECTURE.md`, and the module table to this file; D-021 logged. |
