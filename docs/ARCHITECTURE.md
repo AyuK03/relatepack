@@ -98,24 +98,26 @@ flowchart TD
   C -->|"no"| A{"Rightly abstains?"}
   A -->|"yes"| SUP["SUPPORTED"]
   A -->|"no"| UND["UNDETERMINED"]
+  A -->|"claims anyway"| UNS["UNSUPPORTED"]
   C -->|"yes"| I{"Citations in prompt?"}
   I -->|"no"| CON["CONTRADICTED"]
   I -->|"yes"| P{"Stated path exists?"}
   P -->|"claim unclear"| UND
-  P -->|"no"| UNS["UNSUPPORTED"]
-  P -->|"yes"| T{"Time order holds?<br/>(planned)"}
+  P -->|"no"| UNS
+  P -->|"yes"| T{"Time order holds?"}
   T -->|"no"| CON
-  T -->|"yes"| V{"Values match?<br/>(planned)"}
+  T -->|"yes"| V{"Values match?"}
   V -->|"no"| CON
-  V -->|"yes"| U{"Still current?<br/>(planned)"}
+  V -->|"yes"| U{"Still current?"}
   U -->|"no"| CON
   U -->|"yes"| SUP
   classDef relate stroke-width:3px;
-  class I,P relate;
+  class I,P,U relate;
 ```
 
-- **Abstaining** is right only when the prompt says `NO_GROUNDED_PATH`. Such a prompt holds no facts, so a cited claim about it is UNSUPPORTED.
-- **Unclear claims** are negated sentences, sentences with no known verb, and relationships with only one cited side.
+- **Abstaining** is right only when the prompt says `NO_GROUNDED_PATH`. Such a prompt holds no facts, so any claim made from it is UNSUPPORTED.
+- **Unclear claims** are negated sentences, questions and suppositions, sentences with no known verb, and relationships with only one cited side.
+- **One node's value or date**, such as "jwt_ttl is 900s", needs no path.
 
 The rules for each check are in [Typed verifier](SPEC.md#typed-verifier).
 
@@ -150,5 +152,6 @@ Each path search is checked against an independent one, on seeded random graphs,
 | Relate's `SHORTEST k` on its own | An exhaustive search | `tests/test_relate_dialect.py` |
 
 - **Same prompt every time:** the end-to-end tests compile each question twice and compare the files byte for byte, also from a new process and from a store on disk.
+- **Packer and verifier agree:** every proof path that the packer finds on random graphs is put into words, and the verifier must accept it (`tests/test_verifier_invariant.py`).
 - **Same facts:** before checking an answer, the verifier renders the facts again and compares the prompt and hash.
 - **What this does not show:** how well a model answers. That is what the benchmark measures, and it has not run yet.

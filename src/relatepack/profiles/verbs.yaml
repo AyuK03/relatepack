@@ -1,12 +1,15 @@
 # How an answer may state a relationship, for the D1 schema. src/relatepack/verifier.py reads it.
 #
-# forward: phrases where the first entity is the start of the walk ("INC-88 was caused by pr-412").
-# reverse: phrases where it is the end ("pr-412 caused INC-88").
-# follow:  relationship types walked along their arrow, from the start.
-# against: relationship types walked against their arrow.
-# last:    types the walk may end with; the default is any of the above.
-# max_hops: longest walk; the default is 1.
+# relations:
+#   forward: phrases where the first entity is the start of the walk ("INC-88 was caused by pr-412").
+#   reverse: phrases where it is the end ("pr-412 caused INC-88").
+#   follow:  relationship types walked along their arrow, from the start.
+#   against: relationship types walked against their arrow.
+#   last:    types the walk may end with; the default is any of the above.
+#   max_hops: longest walk; the default is 1. "proof" means as far as the packer may prove a path.
+#   time:    the rule for the two ends, as in intent.yaml. The change is at the end of the walk.
 #
+# A phrase that ends in "of" or "for" also works the other way round: "the root cause of X is Y".
 # A relationship type written out in capitals, such as DEPENDS_ON, always works as a forward phrase.
 
 relations:
@@ -14,18 +17,42 @@ relations:
   # points at the services it affected, and those are not its cause.
   causal:
     forward: [caused by, because of, because, due to, triggered by, broken by, result of]
-    reverse: [caused, causes, triggered, led to, broke, cause of, responsible for]
+    reverse: [caused, causes, triggered, led to, broke, root cause of, cause of, responsible for]
     follow: [CAUSED_BY, AFFECTED, DEPENDS_ON, READS]
     against: [MODIFIED]
     last: [CAUSED_BY, READS, MODIFIED]
-    max_hops: 3
+    max_hops: proof
+    time: cause_not_after_incident
   resolution:
     forward: [resolved by, fixed by, mitigated by]
-    reverse: [resolved, resolves, fixed, fixes, mitigated]
+    reverse: [resolved, resolves, fixed, fixes, mitigated, fix for]
     follow: [RESOLVED_BY]
+    time: fix_not_before_incident
+  # "X was set to V by Y" is read as the passive, with or without "by" right after the verb.
   change:
-    forward: [modified, modifies, changed, changes, updated]
-    reverse: [modified by, changed by, updated by]
+    forward:
+      - modified
+      - modifies
+      - changed
+      - changes
+      - updated
+      - set
+      - sets
+      - reduced
+      - lowered
+      - decreased
+      - cut
+      - raised
+      - increased
+      - by modifying
+      - by changing
+      - by updating
+      - by setting
+      - by reducing
+      - by lowering
+      - by raising
+      - by increasing
+    reverse: [modified by, changed by, updated by, set by]
     follow: [MODIFIED]
   impact:
     forward: [affected, affects, impacted]
@@ -40,7 +67,7 @@ relations:
     reverse: [read by]
     follow: [READS]
   policy:
-    forward: [governs, govern]
+    forward: [governs, govern, governed, rule for, policy for]
     reverse: [governed by]
     follow: [GOVERNS]
   supersession:
@@ -48,6 +75,19 @@ relations:
     reverse: [superseded by, replaced by]
     follow: [SUPERSEDES]
   ownership:
-    forward: [owns, own, maintains]
+    forward: [owns, own, maintains, owner of]
     reverse: [owned by, maintained by]
     follow: [OWNS]
+
+# Change verbs that also say which way a value went.
+up: [raised, increased, by raising, by increasing]
+down: [reduced, lowered, decreased, cut, by reducing, by lowering]
+
+# Words that date a node, and the property that holds the date.
+events:
+  merged: merged_at
+  occurred: occurred_at
+  happened: occurred_at
+  started: occurred_at
+  decided: decided_at
+  updated: updated_at
