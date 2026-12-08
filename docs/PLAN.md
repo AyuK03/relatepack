@@ -27,13 +27,15 @@
 | M1 | Merge `m1/verifier` | Decide Q-009 (direction of causal candidates), then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
 | M2 | P12.1 causal direction | P1.1 `open_store()`, P1.2 store build script, then P12.2 probes | Nothing |
 
+Member 2's clone was reset to the new history on 9 Dec (D-023).
+
 ## Milestones
 
 Every step is built in full; milestones set the order, not a reduced scope. The quality bar is in [AGENTS.md](../AGENTS.md#mission-and-quality-bar).
 
 | ID | Milestone | Owner | Status | Reached when |
 | --- | --- | --- | --- | --- |
-| MS1 | Walking skeleton | M1 | [x] 2026-12-08, CI passed on `34a9f62` | Built on a Cypher seed fixture (P3.4), so it does not depend on M2. The fixture, `relatepack compile`, IR with hash, a stub or local-model answer, `relatepack verify` and printed verdicts work end to end, and run in CI. Needs Phase 2, P3.1, P3.4, P5.0, P6.0 (verifier v0), and the parts of P5.1 and P5.2 that run on the fixture; those two steps are finished on the built store for MS2. P6.1's full checks come after MS1 |
+| MS1 | Walking skeleton | M1 | [x] 2026-12-08, CI passed on `a86711b` | Built on a Cypher seed fixture (P3.4), so it does not depend on M2. The fixture, `relatepack compile`, IR with hash, a stub or local-model answer, `relatepack verify` and printed verdicts work end to end, and run in CI. Needs Phase 2, P3.1, P3.4, P5.0, P6.0 (verifier v0), and the parts of P5.1 and P5.2 that run on the fixture; those two steps are finished on the built store for MS2. P6.1's full checks come after MS1 |
 | MS2 | Real data end to end | Both | [ ] | The same path works on D1 and D2 with the real anchor resolver, packer and verifier. Needs P4.1, P4.2, P5.1 to P5.3 and P6.1 |
 | MS3 | Measured | M2 | [ ] | Benchmark results are committed and the README tables are generated from them. Needs P12.3 to P12.6, a keep-or-drop decision on P12.7 and P12.8, P8.2 and P8.3 |
 | MS4 | Judge-ready | Both | [ ] | Explorer is live; `JUDGES.md`, demo and fresh-clone check are done; video is recorded. Needs P9.1 to P9.3, P10.1 and the video and fresh-clone parts of P10.2 |
@@ -96,10 +98,10 @@ Audited against the repo on 8 Dec 2026.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0.1 | Both | None | Repo, licence, uv project, Python 3.11, `relate-db` 1.5.0 pinned; GitHub topics set | [x] | main | 2026-12-07 | `LICENSE` (MIT), `pyproject.toml`, `uv.lock`, `.python-version`; commits `58e12ed`, `e2e25bf`. Topics set manually; `relate` and `relate-neo4j-hackathon` confirmed on GitHub on 8 Dec. |
-| P0.2 | Both | P0.1 | Spec, agent rules, README with diagrams, decision log and CI workflow | [x] | main | 2026-12-07 | `docs/SPEC.md`, `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/docs-sync.mdc`, `.cursor/rules/relate-cypher.mdc`, `README.md` (six diagrams), `docs/DECISIONS.md`, `.github/workflows/ci.yml`; commit `e2e25bf`. CI passed on `dd0d2d7`. |
+| P0.2 | Both | P0.1 | Spec, agent rules, README with diagrams, decision log and CI workflow | [x] | main | 2026-12-07 | `docs/SPEC.md`, `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/docs-sync.mdc`, `.cursor/rules/relate-cypher.mdc`, `README.md` (six diagrams), `docs/DECISIONS.md`, `.github/workflows/ci.yml`; commit `e2e25bf`. CI passed on `64615ec`. |
 | P0.3 | Both | P0.1 | Dialect probes pass and findings are recorded | [x] | main | 2026-12-07 | `tests/test_relate_dialect.py`, `docs/relate-dialect-findings.md`; commit `99fc66a`. All pass locally. CI skips the three vault probes because it has no Relate CLI. |
-| P0.4 | Both | P0.2 | Tagline in README, SPEC and AGENTS.md | [x] | main | 2026-12-08 | `README.md`, `docs/SPEC.md` (title and Positioning), `AGENTS.md`; commit `dd0d2d7`, D-009. |
-| P0.5 | Both | P0.2 | Lessons log, query lint, "How we built it" and the pre-public review item | [x] | main | 2026-12-08 | `docs/LESSONS.md` (L-001 to L-012), `tests/test_query_lint.py`, `README.md`, `docs/SPEC.md` (compliance checklist). Commit `b90ec71`. |
+| P0.4 | Both | P0.2 | Tagline in README, SPEC and AGENTS.md | [x] | main | 2026-12-08 | `README.md`, `docs/SPEC.md` (title and Positioning), `AGENTS.md`; commit `64615ec`, D-009. |
+| P0.5 | Both | P0.2 | Lessons log, query lint, "How we built it" and the pre-public review item | [x] | main | 2026-12-08 | `docs/LESSONS.md` (L-001 to L-012), `tests/test_query_lint.py`, `README.md`, `docs/SPEC.md` (compliance checklist). Commit `3bb9868`. |
 
 ## Phase 1: Data foundation
 
@@ -237,20 +239,23 @@ Cut from the top first:
 
 | Date | Step | Commit | What changed |
 | --- | --- | --- | --- |
-| 2026-12-08 | P0.1 to P0.5 | `76abdbf` | Plan created; Phase 0 audited against the repo and marked done. |
-| 2026-12-08 | P2.1 | `0e23c1b` | Graph model added: `Node`, `Edge` and `Subgraph` with a fixed order, and tests. |
-| 2026-12-08 | MS1 to MS5 | `8c943ea` | Milestones added. |
-| 2026-12-08 | P2.2 | `5cff404` | Time-order rule and bridge search added, checked against brute force and Relate; D-010 logged, Q-002 closed. |
-| 2026-12-08 | P2.3 | `ad28593` | Minimal proof core, `NO_GROUNDED_PATH` with a gaps report, and the budget-floor rule added. |
-| 2026-12-08 | P2.4 | `f9e8068` | Scored fill, text IR, TOON form, citation aliases and `PackResult` added; offline token counts; D-011, D-012 and L-013 logged. |
-| 2026-12-08 | P2.5, P2.6 | `79e1998` | Question intent and target, intent-scoped time rule and edge types, target candidates, graph-relative recency and store-wide aliases added, with the combined packer test suite; D-013 to D-017 logged. |
-| 2026-12-08 | MS1, P3.4, P3.5, P5.0, P6.0, P7.3, P7.4, P8.0 | `79e1998` | Steps added. MS1 now runs on a Cypher seed fixture and does not depend on M2. `RESOLVED_BY` added to the D1 schema and noted under P4.1. |
-| 2026-12-08 | P3.2, P5.2, P9.2, P9.3 | `21d9cfe` | `doctor` (P3.2) and `JUDGES.md` (now P9.3) moved to M2; target labels from `db.labels()` and a default profile noted under P5.2; L-014 logged. |
-| 2026-12-08 | MS1, P3.1, P3.4, P5.0, P5.1, P5.2, P6.0 | `34a9f62` | Walking skeleton on the seed fixture: bridge search in Relate, compiler, stub and Ollama answerers, verifier v0, `compile` and `verify` commands, end-to-end tests and a CI step; D-018 to D-020 and L-015 logged. MS1 uses verifier v0; P6.1 comes after it. Agents no longer commit. |
-| 2026-12-09 | MS1, README | `a42bcd1` | MS1 reached: CI passed. README shortened for judges; detailed diagrams and the correctness checks moved to `docs/ARCHITECTURE.md`, and the module table to this file; D-021 logged. |
-| 2026-12-09 | P6.1, P6.2 | `7785ad2` | Verifier completed: time order, values, supersession, grounding score and gate. A causal claim may now be as long as the packer may prove. Answer set, generated results table and the packer-verifier invariant test added; D-022, Q-009 and L-016 logged. P6.2 runs on the seed graph, so it no longer waits for P4.1. |
-| 2026-12-09 | P3.5, P3.6, P5.0, P5.1, P11.2, Phase 12 | `83dac0e` | New direction (D-023 to D-029): Phase 12 and P3.6 added; anchors use full-text search; P11.2 is now one retry; dates removed after the deadline was extended. Additions noted for M2 under P1.4, P4.1 and P8.2. `data/traps/*` is ignored. L-018 to L-020 logged. |
-| 2026-12-09 | P3.6, P11.2, Phase 12 | `83dac0e` | Assigned to M2, with dev checks by M1 (D-030). |
-| 2026-12-09 | P3.2, P4.2, P4.3, P4.4, P9.3 | `83dac0e` | Moved from M2 to M1 so that the open steps are split equally. |
-| 2026-12-09 | P3.2, P4.3, P9.3 | `83dac0e` | Moved back to M2, because M1 has already done the six steps of Phase 2 (D-031). |
-| 2026-12-09 | P3.6, P12.1, modules | `83dac0e` | Merged main. M2's decisions are now D-023 to D-031 and lessons L-018 to L-020. P3.6 is reduced to what `answer.py` lacks. |
+| 2026-12-08 | P0.1 to P0.5 | `f1ba380` | Plan created; Phase 0 audited against the repo and marked done. |
+| 2026-12-08 | P2.1 | `4a46332` | Graph model added: `Node`, `Edge` and `Subgraph` with a fixed order, and tests. |
+| 2026-12-08 | MS1 to MS5 | `1230682` | Milestones added. |
+| 2026-12-08 | P2.2 | `03af31f` | Time-order rule and bridge search added, checked against brute force and Relate; D-010 logged, Q-002 closed. |
+| 2026-12-08 | P2.3 | `4ac408a` | Minimal proof core, `NO_GROUNDED_PATH` with a gaps report, and the budget-floor rule added. |
+| 2026-12-08 | P2.4 | `51e7323` | Scored fill, text IR, TOON form, citation aliases and `PackResult` added; offline token counts; D-011, D-012 and L-013 logged. |
+| 2026-12-08 | P2.5, P2.6 | `ca6fda5` | Question intent and target, intent-scoped time rule and edge types, target candidates, graph-relative recency and store-wide aliases added, with the combined packer test suite; D-013 to D-017 logged. |
+| 2026-12-08 | MS1, P3.4, P3.5, P5.0, P6.0, P7.3, P7.4, P8.0 | `ca6fda5` | Steps added. MS1 now runs on a Cypher seed fixture and does not depend on M2. `RESOLVED_BY` added to the D1 schema and noted under P4.1. |
+| 2026-12-08 | P3.2, P5.2, P9.2, P9.3 | `778ca7a` | `doctor` (P3.2) and `JUDGES.md` (now P9.3) moved to M2; target labels from `db.labels()` and a default profile noted under P5.2; L-014 logged. |
+| 2026-12-08 | MS1, P3.1, P3.4, P5.0, P5.1, P5.2, P6.0 | `a86711b` | Walking skeleton on the seed fixture: bridge search in Relate, compiler, stub and Ollama answerers, verifier v0, `compile` and `verify` commands, end-to-end tests and a CI step; D-018 to D-020 and L-015 logged. MS1 uses verifier v0; P6.1 comes after it. Agents no longer commit. |
+| 2026-12-09 | MS1, README | `41ea808` | MS1 reached: CI passed. README shortened for judges; detailed diagrams and the correctness checks moved to `docs/ARCHITECTURE.md`, and the module table to this file; D-021 logged. |
+| 2026-12-09 | P6.1, P6.2 | `ca3c9a2` | Verifier completed: time order, values, supersession, grounding score and gate. A causal claim may now be as long as the packer may prove. Answer set, generated results table and the packer-verifier invariant test added; D-022, Q-009 and L-016 logged. P6.2 runs on the seed graph, so it no longer waits for P4.1. |
+| 2026-12-09 | History | `dd23b4c` | Attribution lines removed from the whole history and commit hashes in this file updated; commit-msg hook and Claude Code setting added; D-023 logged, L-017 updated. |
+| 2026-12-09 | Plan | `fbf1f1c` | Note for Member 2 on re-cloning after the history rewrite. |
+| 2026-12-09 | P3.5, P3.6, P5.0, P5.1, P11.2, Phase 12 | `61531b3` | New direction (D-024 to D-029 and D-032): Phase 12 and P3.6 added; anchors use full-text search; P11.2 is now one retry; dates removed after the deadline was extended. Additions noted for M2 under P1.4, P4.1 and P8.2. `data/traps/*` is ignored. L-018 to L-020 logged. |
+| 2026-12-09 | P3.6, P11.2, Phase 12 | `61531b3` | Assigned to M2, with dev checks by M1 (D-030). |
+| 2026-12-09 | P3.2, P4.2, P4.3, P4.4, P9.3 | `61531b3` | Moved from M2 to M1 so that the open steps are split equally. |
+| 2026-12-09 | P3.2, P4.3, P9.3 | `61531b3` | Moved back to M2, because M1 has already done the six steps of Phase 2 (D-031). |
+| 2026-12-09 | P3.6, P12.1, modules | `61531b3` | Merged main. M2's decisions are now D-024 to D-032 and lessons L-018 to L-020. P3.6 is reduced to what `answer.py` lacks. |
+| 2026-12-09 | Plan | pending | Merged main after the history rewrite. M2's headline decision is now D-032, because main uses D-023. M2's clone was reset to the new history. |

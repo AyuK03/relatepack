@@ -57,6 +57,7 @@ domain, not the product.
 ## Commands
 
 ```bash
+git config core.hooksPath .githooks  # once after cloning: turns on the commit-msg hook
 uv sync                          # install dependencies (Python 3.11)
 uv run pytest                    # run tests
 uv run ruff check .              # lint
@@ -116,7 +117,8 @@ summarise or quote anything in `data/traps/`.
    `fix:`, `docs:`, `test:` or `chore:`), `git push -u origin <branch>` and `gh pr create ...`. Write
    them as plain lines with no `#` comments.
    Commit messages and pull request descriptions never include `Co-Authored-By` lines or
-   "Generated with" notes, even if the agent's own defaults add them.
+   "Generated with" notes, even if the agent's own defaults add them. `.claude/settings.json` turns
+   them off, and `.githooks/commit-msg` rejects them.
 6. End-of-step report: what changed, test results, Docs impact, PLAN.md updates, a suggested pull
    request title, and the next step. Wait for "continue" before starting the next step.
 7. If a step will take more than about 3 hours or is blocked, say so, propose a split or a cut from
