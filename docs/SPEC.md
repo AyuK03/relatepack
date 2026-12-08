@@ -178,7 +178,7 @@ return ir, sha256(ir), stats
 
 #### Intent and target
 
-`src/relatepack/intent.py` classifies the question with the phrases in `src/relatepack/profiles/intent.yaml`. The earliest matching phrase wins, then the longest; weak words such as "why" count only when nothing clearer matches. The target is the label of the node that would answer the question, from phrases such as "which PR" or "who owns": `PR`, `Config`, `ADR`, `Team`, `Service` or `Incident`. A question that matches nothing is a lookup with no target. The bundled profile fits the D1 schema; another schema passes its own file, because a path can use only the edge types its profile lists.
+`src/relatepack/intent.py` classifies the question with the phrases in `src/relatepack/profiles/intent.yaml`. The earliest matching phrase wins, then the longest; weak words such as "why" count only when nothing clearer matches. The target is the label of the node that would answer the question, from phrases such as "which PR" or "who owns": `PR`, `Config`, `ADR`, `Team`, `Service` or `Incident`. A question that matches nothing is a lookup with no target. The bundled profile fits the D1 schema, and a path can use only the edge types its profile lists. Another schema passes its own file. Planned in P5.2: a store without a profile gets a default one (lookup, all edge types, no time filter), with target labels inferred from `db.labels()`.
 
 | Intent | Example | Time rule | Edge types that bridges and candidate paths may use |
 | --- | --- | --- | --- |
@@ -265,13 +265,15 @@ A check that a path exists between cited nodes is too weak: in a connected graph
 | --- | --- | --- |
 | ID exists | Every cited `[Nxx]` is in the compiled IR | CONTRADICTED (hallucinated ID) |
 | Relation type and direction | The sentence's verb class maps to allowed edge types; a path of those types, in the right direction, of at most three hops, joins the cited nodes | UNSUPPORTED |
-| Time order | For causal claims, the cause's timestamp is not after the effect's | CONTRADICTED |
+| Time order | For causal claims, the change event the sentence cites (a PR's `merged_at` and its `MODIFIED` diff) is not after the effect | CONTRADICTED |
 | Values and numbers | Numbers and units in the sentence match the cited nodes' properties after unit normalisation | CONTRADICTED |
 | Supersession | A cited ADR or config with a newer `SUPERSEDES` node is not described as current | CONTRADICTED (stale) |
 | Coverage | A factual sentence has no citation | UNDETERMINED (uncited) |
 | Abstention | The IR says `NO_GROUNDED_PATH` but the answer asserts a cause | UNSUPPORTED |
 
 A sentence that passes every check that applies to it is SUPPORTED.
+
+The time-order check judges the specific change event that a sentence cites, not the config node's current timestamp. `updated_at` is only the latest update, so a later fix must not make a true statement about the earlier change look false.
 
 Verb classes live in an editable YAML file per profile:
 
