@@ -15,7 +15,15 @@ import relate
 
 from relatepack.cypher import read_graph, to_edge, type_filter
 from relatepack.graph import Edge, Subgraph
-from relatepack.intent import Profile, Query, TimeRule, classify, default_profile
+from relatepack.intent import (
+    Intent,
+    IntentRules,
+    Profile,
+    Query,
+    TimeRule,
+    classify,
+    default_profile,
+)
 from relatepack.packer import MAX_HOPS, Bridges, PackResult, Path, pack, shortest_bridge
 from relatepack.render import make_aliases
 from relatepack.time_order import CHANGED_BY, CLAIM, CONFIGS, INCIDENTS, PRS, PathRule
@@ -29,6 +37,105 @@ SHORTEST_K = 32  # paths Relate returns per anchor pair
 PHRASE_WORDS = 5  # longest entity name looked up, in words
 
 _WORD = re.compile(r"\w(?:[\w./:#-]*\w)?")
+TEXT_FIELDS = ("name", "title", "summary", "key")  # what the full-text index covers
+TEXT_HITS = 5  # full-text results compared
+TEXT_WORDS = 2  # words a full-text match must share with the question
+TEXT_LEAD = 1.5  # how far the best score must be ahead of the next
+# Words written like a name: joined with - _ . or /, or letters with digits ("v2"). Plain numbers and
+# plurals such as "504s" are ordinary words.
+_NAME_LIKE = re.compile(r"\w+(?:[-_./]\w+)+|(?=\w*[a-z])(?=\w*\d)(?!\d+s\b)\w+", re.IGNORECASE)
+STOP_WORDS = frozenset(
+    [
+        "a",
+        "about",
+        "after",
+        "again",
+        "all",
+        "also",
+        "an",
+        "and",
+        "any",
+        "are",
+        "as",
+        "at",
+        "be",
+        "because",
+        "been",
+        "before",
+        "being",
+        "between",
+        "both",
+        "but",
+        "by",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "doing",
+        "done",
+        "during",
+        "each",
+        "for",
+        "from",
+        "had",
+        "has",
+        "have",
+        "how",
+        "i",
+        "if",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "me",
+        "more",
+        "most",
+        "my",
+        "no",
+        "not",
+        "of",
+        "on",
+        "or",
+        "our",
+        "out",
+        "over",
+        "so",
+        "some",
+        "than",
+        "that",
+        "the",
+        "their",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "to",
+        "under",
+        "until",
+        "up",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "whom",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+        "your",
+    ]
+)
 
 
 @dataclass
@@ -42,6 +149,16 @@ class Stats:
     relate_bridges: int = 0  # bridges found by Relate's SHORTEST
     python_fallbacks: int = 0  # pairs where Relate's k paths did not settle the answer
     truncated_expansions: int = 0  # expansions that reached CANDIDATE_LIMIT
+    default_profile: bool = False  # the store shares no relationship type with the profile
+
+
+@dataclass(frozen=True)
+class AnchorMatch:
+    """How an anchor was found: by "id", "name" (or key), or "full_text" with the shared words."""
+
+    id: str
+    by: str
+    words: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -50,6 +167,7 @@ class Compilation:
     result: PackResult
     stats: Stats
     warnings: tuple[str, ...] = ()
+    matches: tuple[AnchorMatch, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         """Return everything the verifier needs, so an answer can be checked without the store."""
@@ -71,6 +189,7 @@ class Compilation:
             "intent": str(r.query.intent),
             "target": r.query.target,
             "anchors": list(r.anchors),
+            "anchor_matches": [{**asdict(m), "words": list(m.words)} for m in self.matches],
             "sha256": r.sha256,
             "budget": r.budget,
             "used": r.used,
@@ -121,13 +240,25 @@ def _phrases(question: str) -> dict[tuple[int, int], str]:
 
 
 def resolve_anchors(
-    db: relate.Connection, question: str
+    db: relate.Connection, question: str, profile: Profile | None = None
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Find up to MAX_ANCHORS entities named in the question. Return their ids and any warnings.
+    """Return the ids of the anchors, sorted, and any warnings (see match_anchors)."""
+    matches, warnings = match_anchors(db, question, profile)
+    return tuple(sorted(m.id for m in matches)), warnings
 
-    Matches are exact: an id, in the case written or in lower or upper case, where "PR 412" also
-    reads as "pr-412"; or else a name or key, in any case. The longest match at a position wins, so
-    "session-cache-v2" is never taken for "session-cache".
+
+def match_anchors(
+    db: relate.Connection, question: str, profile: Profile | None = None
+) -> tuple[tuple[AnchorMatch, ...], tuple[str, ...]]:
+    """Find up to MAX_ANCHORS entities in the question. Return how each was found, and warnings.
+
+    1. Exact: an id, in the case written or in lower or upper case, where "PR 412" also reads as
+       "pr-412"; or else a name or key, in any case. The longest match at a position wins, so
+       "session-cache-v2" is never taken for "session-cache".
+    2. Full text, over the words that no exact match used: one more anchor, but only if it shares at
+       least TEXT_WORDS words with the question and its score is TEXT_LEAD times the next one. A weak
+       or tied result is reported in a warning, never guessed. Words of the profile's own phrases,
+       such as "caused", describe the question, not an entity, and are left out.
     """
     phrases = _phrases(question)
 
@@ -153,18 +284,110 @@ def resolve_anchors(
     warnings: list[str] = []
     taken: list[tuple[int, int, str]] = []
     for (start, end), phrase in sorted(phrases.items(), key=lambda x: (x[0][0] - x[0][1], x[0])):
-        if any(start < e and s < end for s, e, _ in taken):
+        if any(start < e and s < end for s, e, *_ in taken):
             continue
         found = [form for form in id_forms(phrase) if form in ids] or names.get(phrase.lower(), [])
         if found:
-            taken.append((start, end, found[0]))
+            how = "id" if found[0] in ids else "name"
+            taken.append((start, end, found[0], how))
             if len(found) > 1:
                 warnings.append(f"{phrase!r} matches {', '.join(found)}; used {found[0]}")
-    anchors = list(dict.fromkeys(node_id for _, _, node_id in sorted(taken)))
-    if len(anchors) > MAX_ANCHORS:
-        dropped = ", ".join(anchors[MAX_ANCHORS:])
+    found_in_order = {node_id: how for *_, node_id, how in sorted(taken)}
+    matches = [AnchorMatch(node_id, how) for node_id, how in found_in_order.items()]
+    if len(matches) > MAX_ANCHORS:
+        dropped = ", ".join(m.id for m in matches[MAX_ANCHORS:])
         warnings.append(f"more than {MAX_ANCHORS} entities in the question; ignored {dropped}")
-    return tuple(sorted(anchors[:MAX_ANCHORS])), tuple(warnings)
+        matches = matches[:MAX_ANCHORS]
+    if len(matches) < MAX_ANCHORS:
+        rest = question
+        for start, end, *_ in taken:
+            rest = rest[:start] + " " * (end - start) + rest[end:]
+        # A name that is not in the store is not looked for by its parts: "session-cache-v2" must
+        # never become session-cache.
+        unknown = [m for m in _NAME_LIKE.finditer(rest) if m[0].lower() not in STOP_WORDS]
+        for m in unknown:
+            rest = rest[: m.start()] + " " * len(m[0]) + rest[m.end() :]
+        if unknown:
+            names = ", ".join(dict.fromkeys(m[0] for m in unknown))
+            warnings.append(f"not found in the store: {names}")
+        text, notes = match_text(db, rest, profile, {m.id for m in matches}, quiet=bool(matches))
+        matches += [text] if text else []
+        warnings += notes
+    if not matches and not warnings:
+        warnings.append("no entity in the question was found; name one by its id or name")
+    return tuple(matches), tuple(warnings)
+
+
+def _words(text: str) -> list[str]:
+    """Lower-case words; a plural "s" is dropped, so "504s" and "504" are the same word."""
+    found = re.findall(r"[a-z0-9]+", text.lower())
+    return [w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in found]
+
+
+def text_index(db: relate.Connection) -> str | None:
+    """Return the name of a full-text index on :Entity, or None."""
+    rows = db.execute(
+        "SHOW INDEXES YIELD name, type, labelsOrTypes RETURN name, type, labelsOrTypes ORDER BY name"
+    ).fetchall()
+    for row in rows:
+        on_entity = row["type"] == "FULLTEXT" and "Entity" in (row["labelsOrTypes"] or ())
+        if on_entity and re.fullmatch(r"\w+", row["name"]):
+            return row["name"]
+    return None
+
+
+def match_text(
+    db: relate.Connection,
+    text: str,
+    profile: Profile | None = None,
+    exclude: set[str] | frozenset[str] = frozenset(),
+    *,
+    quiet: bool = False,
+) -> tuple[AnchorMatch | None, tuple[str, ...]]:
+    """Find one entity that the text describes, with Relate's full-text index (see match_anchors).
+
+    Return the match and warnings. With quiet, a weak result gives no warning, because other
+    anchors were found.
+    """
+    profile = profile or default_profile()
+    phrase_words = {
+        w
+        for rules in profile.intents.values()
+        for phrase in (*rules.phrases, *rules.weak_phrases)
+        for w in _words(phrase)
+    } | {w for phrases in profile.targets.values() for phrase in phrases for w in _words(phrase)}
+    words = [w for w in dict.fromkeys(_words(text)) if w not in STOP_WORDS | phrase_words]
+    if len(words) < TEXT_WORDS:
+        return None, ()
+    index = text_index(db)
+    if index is None:
+        note = "the store has no full-text index on :Entity, so only exact names were matched"
+        return None, (() if quiet else (note,))
+    fields = ", ".join(f"n.{f} AS {f}" for f in TEXT_FIELDS)
+    rows = db.execute(
+        f"MATCH (n:Entity) SEARCH n IN (FULLTEXT INDEX {index} FOR $text LIMIT $k) SCORE AS score "
+        f"RETURN n.id AS id, score, {fields} ORDER BY score DESC, id",
+        {"text": " ".join(words), "k": TEXT_HITS + len(exclude)},
+    ).fetchall()
+    hits = [row for row in rows if row["id"] not in exclude]
+    if not hits:
+        return None, ()
+
+    def shared(row: Any) -> tuple[str, ...]:
+        own = set(_words(" ".join(str(row[f]) for f in TEXT_FIELDS if row[f] is not None)))
+        return tuple(w for w in words if w in own)
+
+    best = hits[0]
+    clear = len(hits) == 1 or best["score"] >= TEXT_LEAD * hits[1]["score"]
+    if clear and len(shared(best)) >= TEXT_WORDS:
+        return AnchorMatch(best["id"], "full_text", shared(best)), (
+            f"{best['id']} was found by its text ({', '.join(shared(best))}), not by its name",
+        )
+    if quiet and len(shared(best)) < TEXT_WORDS:
+        return None, ()
+    names = ", ".join(row["id"] for row in hits[:3])
+    why = "several match about equally" if not clear else "the best match shares too few words"
+    return None, (f"no clear entity in the question ({why}): {names}; name one exactly",)
 
 
 def read_timeline(db: relate.Connection) -> Subgraph:
@@ -278,6 +501,25 @@ class BridgeSearch:
         return Bridges(tuple(paths), tuple(missing))
 
 
+def profile_for_store(db: relate.Connection, profile: Profile) -> tuple[Profile, bool]:
+    """Return the profile, or a generic one if the store has none of its relationship types.
+
+    The generic profile treats every question as a lookup over all relationship types, with no time
+    rule, and its targets are the store's own labels: "which page" asks for a node labelled Page.
+    """
+    named = {t for rules in profile.intents.values() for t in rules.edge_types or ()}
+    rows = db.execute("CALL db.relationshipTypes()").fetchall()
+    if not named or named & {row["relationshipType"] for row in rows}:
+        return profile, False
+    labels = [row["label"] for row in db.execute("CALL db.labels()").fetchall()]
+    targets = {}
+    for label in sorted(set(labels) - {"Entity"}):
+        noun = " ".join(re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", label)).lower() or label
+        targets[label] = tuple(f"{q} {n}" for q in ("which", "what") for n in (noun, noun + "s"))
+    lookup = IntentRules(TimeRule.NONE, None)
+    return Profile({intent: lookup for intent in Intent}, targets), True
+
+
 def store_aliases(db: relate.Connection) -> Mapping[str, str]:
     """Return an alias for every node in the store, so a citation means the same in every prompt."""
     rows = db.execute("MATCH (n:Entity) RETURN n.id AS id ORDER BY id").fetchall()
@@ -296,14 +538,19 @@ def compile_question(
 
     Raises ValueError if the store has no :Entity nodes.
     """
-    profile, stats = profile or default_profile(), Stats()
+    stats = Stats()
+    if profile is None:
+        profile, stats.default_profile = profile_for_store(db, default_profile())
     aliases = store_aliases(db)
     if not aliases:
         raise ValueError("the store has no :Entity nodes with an id")
     stats.store_nodes = len(aliases)
     query, warnings = resolve_query(db, question, profile)
-    anchors, notes = resolve_anchors(db, question)
+    matches, notes = match_anchors(db, question, profile)
+    anchors = tuple(sorted(m.id for m in matches))
     warnings += notes
+    if stats.default_profile:
+        warnings += ("the store has none of the profile's relationship types: generic profile",)
 
     rules = profile.intents[query.intent]
     rows = db.execute("CALL db.relationshipTypes()").fetchall()
@@ -340,4 +587,4 @@ def compile_question(
         rule=rule,
         bridges=bridges,
     )
-    return Compilation(question, result, stats, warnings + result.warnings)
+    return Compilation(question, result, stats, warnings + result.warnings, matches)
