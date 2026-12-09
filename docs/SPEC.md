@@ -1,14 +1,26 @@
 # RelatePack: Technical Documentation
 
-**A tenth of the prompt. Every claim checked.**
+**Checked explanations and prevention points from a small local model.**
 
-7 Dec 2026
+9 Dec 2026
 
-RelatePack compiles a question into a small, cited, deterministic prompt from a local Relate graph, so the same 3B–8B local model can answer multi-hop questions from about 500 tokens instead of about 5,000. It then checks every claim in the answer against the graph, with no second LLM call. All performance figures in this document are targets until the benchmark measures them.
+RelatePack lets a small local model (3B default, 8B main) explain why something happened and what would have prevented it. A local Relate graph does the reasoning, the model writes the answer from a small, cited, deterministic prompt, and every claim is checked against the graph without another model. Compression is the measured evidence: about 500 prompt tokens instead of about 5,000. All performance figures in this document are targets until the benchmark measures them.
 
 > RelatePack is an independent project built on Relate by Neo4j; it is not affiliated with or endorsed by Neo4j.
 
-Version 1.1, revised 7 Dec 2026 from the v1.0 specification. Intended to be committed as `docs/SPEC.md`.
+Version 1.2, revised 9 Dec 2026.
+
+## What changed in v1.2
+
+| Area | v1.1 | v1.2 | Decision |
+| --- | --- | --- | --- |
+| Lead message | Prompt compression | Checked explanations and prevention points; compression is the evidence; incidents are the demo domain | D-032 |
+| Anchors | Exact match, then hybrid search | Exact match, then full-text search; embeddings only in baselines | D-024 |
+| Model calls | One, with an optional re-compile loop | One model, with at most one retry when the verifier fails | D-025 |
+| Reasoning | Shortest valid paths, walked in either direction | Directed causal paths, time-valid facts, prevention points, a graph-drafted answer and constrained output | D-026 to D-028 |
+| Ranking | Fixed weights | The same, plus spreading activation and pattern memory if dev results improve | D-029 |
+
+The new reasoning is specified in [Reasoning features](#reasoning-features-planned) and is not built yet.
 
 ## What changed from v1.0
 
@@ -18,7 +30,7 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 | --- | --- | --- |
 | Lead message | Compiler plus citations | Compression first: same small model, a tenth of the prompt, more right answers. Citations support that claim. |
 | Packing | Edges scored independently, then sorted | Bridge-first connected packing: a deletion-minimal proof core is pinned, then the budget is filled only with edges that touch what is already packed. No disconnected fragments. |
-| Determinism | Claimed | Provable: sort before every `LIMIT`, an indexed `:Entity(id)`, a pinned embedding model, stable tie-breaks, a SHA-256 hash of every prompt, and a compile-twice hash test |
+| Determinism | Claimed | Provable: sort before every `LIMIT`, an indexed `:Entity(id)`, stable tie-breaks, a SHA-256 hash of every prompt, and a compile-twice hash test |
 | Verifier | Cited IDs exist; a path joins cited nodes | Typed checks (relation type and direction, time order, values, supersession, coverage, abstention) with four verdicts |
 | Abstention | Negative benchmark questions only | `NO_GROUNDED_PATH` plus a context-gaps report when anchors do not connect |
 | Ingestion | Custom Markdown parser | Relate's native markdown-vault store, turned into one `.rl` file with `relate clone`; a generic Obsidian adapter; any `.rl` store |
@@ -33,19 +45,19 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 
 ## Positioning
 
-**Tagline:** A tenth of the prompt. Every claim checked.
+**Tagline:** Checked explanations and prevention points from a small local model.
 
-**One line:** Same 8B model on a laptop, a tenth of the prompt, more right answers, and every claim checked against the graph, on any Relate store.
+**One line:** A small model on a laptop explains what happened and what would have prevented it, with every claim checked against the graph.
 
-**What RelatePack is:** prompt compression with a knowledge graph. An embedded, local-first context compiler built on Relate turns a question into a small, cited, deterministic prompt, and a claim verifier checks the model's answer against the same graph with no second LLM call.
+**What RelatePack is:** a local reasoning layer on a knowledge graph. An embedded compiler built on Relate finds the chain that explains an outcome and the links whose removal would have prevented it. A small model writes the answer, and a verifier checks each claim against the same graph without another model. Compression is the measured evidence that a small model is enough.
 
-**What RelatePack is not:** another tool whose answers cite a path, another blast-radius tool, or an incident investigator. Those exist many times over in this hackathon. The compiler, its token budget and its measured effect on small local models are the product. The engineering incident data is one demo profile, not the subject.
+**What RelatePack is not:** an incident tool, a blast-radius tool, or another tool whose answers only cite a path. Engineering incidents are the demo domain, because they have causes, times and policies to check. The product is the checked explanation, the prevention points and their measured effect on small local models.
 
-**Elevator pitch (video and Devpost):** Local models are cheap, private and fast, but they fail on multi-hop questions because vector search feeds them thousands of tokens of loosely related text. RelatePack compiles a prompt of about 500 tokens from the graph paths that actually connect the question's entities, cites every fact, and checks every claim the model makes. On the same 8B model we measured \[X\]% fewer prompt tokens, \[Y\] points higher multi-hop accuracy and \[Z\]× faster time to first token. Fill X, Y and Z only from committed results.
+**Elevator pitch (video and Devpost):** Local models are cheap, private and fast, but they fail on questions that need several facts joined together. RelatePack lets the graph do that reasoning: it finds the chain that explains what happened, works out which links would have prevented it, and checks every claim the model makes. The model reads about 500 tokens. On the same 8B model we measured \[X\]% fewer prompt tokens, \[Y\] points higher multi-hop accuracy and \[Z\]× faster time to first token. Fill X, Y and Z only from committed results, and mention prevention points only once they are built.
 
 ## Competitive edge
 
-No other entry measures prompt size or targets small local models; that is where RelatePack leads, and it borrows proven ideas from the strongest neighbours for everything else.
+Of the entries read on 7 Dec 2026, none measures prompt size or targets small local models. RelatePack leads with checked explanations and prevention points on those models, uses that measurement as evidence, and borrows proven ideas from the strongest neighbours for everything else. Whether another entry computes prevention points is not checked.
 
 ### Closest hackathon entries
 
@@ -57,11 +69,11 @@ Read from their READMEs on 7 Dec 2026. In the submission, name them with respect
 | TraceWeaver | Incident investigation over verified paths; explicit uncertainty states; a hosted demo that needs no model | Four verdict states; a no-model demo | Works on any Relate store, not one incident schema; token budgets; measured on small models; a static demo that never sleeps |
 | Crosswalk | Three-arm result table (9/20 vs 19/20); 14 planted traps, 0 fallen for; cold-start CI | Planted traps; a graph-plus-verifier arm; a cold-start CI badge | Token and latency in the same table; more baselines; real datasets beside the synthetic one |
 | Witness | Deletion-minimal evidence (57,645 relationships down to 22) | A deletion-minimal proof core in every prompt | Minimality for free-text LLM questions under a token budget |
-| Groundwork | Real data at scale; 703 held-out tickets; an agent A/B test; Relate hybrid search | Real Neo4j-published data; held-out questions; hybrid search as baseline and anchor fallback | Small local models and prompt size as the target metric |
+| Groundwork | Real data at scale; 703 held-out tickets; an agent A/B test; Relate hybrid search | Real Neo4j-published data; held-out questions; hybrid search as a baseline | Small local models and prompt size as the target metric |
 | Claim Graph | Deterministic number checks (74.2% vs 73.9%); superseded experiments | Value and supersession checks | Typed relation, direction and time checks too |
 | TraceLens | A 60-second judge tour; on-screen figures read from committed result files | The tour; generated README numbers; receipted model calls | Same practice applied to a compression benchmark |
 
-The overlap is real and is presented as support, not headline: about 40 entries do some form of citation or claim checking, about 40 are code-impact tools, and TraceWeaver, decisis, Precedent and RippleGraph use the same kind of incident, PR, config and ADR data. ContextLoom, Loom and GraphMemo build graph context for LLMs, none with a token budget.
+The overlap is real: about 40 entries do some form of citation or claim checking, about 40 are code-impact tools, and TraceWeaver, decisis, Precedent and RippleGraph use the same kind of incident, PR, config and ADR data. ContextLoom, Loom and GraphMemo build graph context for LLMs, none with a token budget.
 
 ### Prior art outside the hackathon
 
@@ -107,6 +119,7 @@ v1.1 succeeds when RelatePack beats the best baseline, not just vector top-8, on
 | Multi-hop accuracy, real datasets (D2, D3) | Best of the baselines, same model | Higher, at a fraction of the tokens |
 | Accuracy at equal token budget | Naive two-hop dump and hybrid search at the same budget | Higher at every budget from 150 to 1,200 tokens |
 | Planted traps fallen for, with verifier gate | Vector top-8 | At most 1 in 15 |
+| Prevention points, D1 test split | Gold prevention links, with and without the model | Reported as measured |
 | Citation validity | Not checked by baselines | 100% of citations checked programmatically |
 | Time to first token, local 8B model | Vector top-8 | At least 4× faster |
 | Compile time, stages 1–5 | None | Under 200 ms on D1, D2 and D3 |
@@ -122,7 +135,7 @@ Six stages turn a question into a cited, budgeted prompt; stages 1–5 run in on
 flowchart TD
   V["Relate markdown vault<br/>data/vault/, one note per node"] -->|relate clone| S["Relate store<br/>data/eng_vault.rl"]
   S --> L["1. Load<br/>.rl, markdown vault or Obsidian vault"]
-  L --> A["2. Resolve anchors<br/>:Entity(id) match, then hybrid search"]
+  L --> A["2. Resolve anchors<br/>:Entity(id) match, then full-text search"]
   A --> E["3. Find bridges and expand<br/>SHORTEST k between anchors, sorted neighbourhood of each"]
   E --> P["4. Pack to a token budget<br/>intent-scoped bridges or candidates, proof core, connected fill, SHA-256 hash"]
   P --> G{"5. Check gaps<br/>valid paths within 4 hops?"}
@@ -134,11 +147,11 @@ flowchart TD
 | Stage | Module | What it does |
 | --- | --- | --- |
 | 1. Load | `src/relatepack/adapters/` | Opens a `.rl` store, a Relate markdown-vault store or a generic Obsidian vault |
-| 2. Resolve anchors | `src/relatepack/compiler.py` | Exact ID or name match first; Relate hybrid search (full-text plus vector) as fallback; 1 to 3 anchors, sorted |
+| 2. Resolve anchors | `src/relatepack/compiler.py` | Exact ID or name match first; Relate full-text search as fallback (planned), with no embeddings; 1 to 3 anchors, sorted |
 | 3. Find bridges and expand | `src/relatepack/compiler.py` | Parameterised Cypher: the shortest valid bridge between every anchor pair, a bounded neighbourhood of every anchor and the edges among those nodes, always sorted |
 | 4. Pack | `src/relatepack/intent.py`, `src/relatepack/packer.py` | Classifies the question; takes the bridges between anchors, or finds the best candidates for a single anchor; then proof core and connected budget fill; emits the prompt IR and its hash |
 | 5. Check gaps | `src/relatepack/packer.py` | Returns `NO_GROUNDED_PATH` and a context-gaps report when anchors do not connect, or no node with the target label has a valid path |
-| 6. Answer and verify | `src/relatepack/answer.py`, `src/relatepack/verifier.py` | The model, or a stub without one, answers from the IR; the typed verifier checks every sentence with no LLM |
+| 6. Answer and verify | `src/relatepack/answer.py`, `src/relatepack/verifier.py` | The model, or a stub without one, answers from the IR; the typed verifier checks every sentence with no LLM. If the answer fails, the same model gets at most one retry (planned) |
 
 ### Packing algorithm
 
@@ -188,6 +201,8 @@ return ir, sha256(ir), stats
 | `ownership` | "Who owns checkout-api?" | None | The remediation types and `OWNS` |
 | `lookup` | Anything else | None | All |
 
+**Known problem:** the search walks edges in both directions and checks only type and time. A PR to a service that depends on the failing one is therefore accepted as a cause. P12.1 adds a causal direction per edge type (D-027).
+
 Hub edges are left out where they prove nothing: two services with the same owner are two `OWNS` hops apart, which would otherwise beat a real causal chain. Edge types do not limit the fill, where an owner or a policy next to the proof is useful context.
 
 #### Time rule
@@ -228,7 +243,7 @@ Tests compare the Python search with an exhaustive one, and Relate's bridges wit
 
 #### Anchors
 
-`resolve_anchors` looks up every run of up to five words from the question: as an id, in the case written or in lower or upper case, with "PR 412" also read as `pr-412`; then as a `name` or `key`, in any case. The longest match wins, so `session-cache-v2` is never taken for `session-cache`. At most three anchors are used, in question order. An ambiguous name or a dropped anchor gives a warning. The hybrid-search fallback is planned in P5.1.
+`resolve_anchors` looks up every run of up to five words from the question: as an id, in the case written or in lower or upper case, with "PR 412" also read as `pr-412`; then as a `name` or `key`, in any case. The longest match wins, so `session-cache-v2` is never taken for `session-cache`. At most three anchors are used, in question order. An ambiguous name or a dropped anchor gives a warning. The full-text fallback is planned in P5.1.
 
 #### Fill score
 
@@ -246,7 +261,7 @@ score(e) = 3.0 * on_bridge_path(e) + 1.5 / hop_distance(e) + 1.0 * recency_norm(
 - **Proof core:** "joined" means a path that the rule allows within 4 hops, not plain connectivity, so dropping an edge never leaves a pair joined only by an invalid path. Every edge left in the core is needed.
 - **Gaps report:** returned with `NO_GROUNDED_PATH` when any anchor pair has no valid path, or when a single anchor has no valid path to any node with the target label. For each gap it gives the reason (`time_order`, `too_far`, `edge_types` when the only paths use edge types the intent does not allow, or `disconnected`), the shortest rejected path if there is one, and up to five link types already used in the graph, and allowed for the intent, that could join the two sides (none when time order is the reason). It also lists the pairs that do connect and the five nearest reachable nodes of each anchor. With no anchors, nothing is grounded; a single anchor without a target is grounded by itself.
 - **Budget-floor rule:** if the proof core alone exceeds the budget, RelatePack returns the whole proof core with a warning instead of truncating it silently.
-- **Determinism:** every query sorts before it limits, anchors resolve through a unique `:Entity(id)`, the embedding model for the anchor fallback is pinned by name and file hash in `data/MANIFEST.json`, and ties break on `(src_id, rel_type, dst_id)`. Parallel edges that share all three are ordered by their properties, serialised with sorted keys. A test compiles each benchmark question twice and compares hashes.
+- **Determinism:** every query sorts before it limits, anchors resolve through a unique `:Entity(id)`, the full-text anchor fallback sorts by score and then id, and ties break on `(src_id, rel_type, dst_id)`. Parallel edges that share all three are ordered by their properties, serialised with sorted keys. A test compiles each benchmark question twice and compares hashes.
 
 ### Prompt IR
 
@@ -319,6 +334,41 @@ The phrases are in `src/relatepack/profiles/verbs.yaml`:
 
 **Measured.** `eval/verifier_eval.py` checks the correct and wrong answers in `eval/verifier_cases.yaml` on the seed graph. It writes detection and false-rejection rates per check to `eval/results/verifier_seed.json`, and the README table from them.
 
+### Reasoning features (planned)
+
+None of this is built yet. The steps are in Phase 12 of [PLAN.md](PLAN.md).
+
+**Causal direction (P12.1).** `intent.yaml` gives each causal edge type the direction in which an effect spreads. `_search`, `edge_ok` and the compiler's `SHORTEST` pattern enforce it on causal paths, which may only run one way. It must match the direction the verifier uses for causal claims.
+
+| Edge as stored | An effect spreads |
+| --- | --- |
+| `(PR)-[:MODIFIED]->(Config or Service)` | From the PR to what it changed |
+| `(Service)-[:READS]->(Config)` | From the config to the service |
+| `(Service)-[:DEPENDS_ON]->(Service)` | From the dependency to the service that depends on it |
+| `(Incident)-[:AFFECTED]->(Service)` | From the service to the incident |
+| `(Incident)-[:CAUSED_BY]->(PR or Config)` | From the cause to the incident |
+
+**Time-valid facts (P12.3).** An edge holds from `valid_from` (included) to `valid_to` (excluded); a missing end is open. A causal question is compiled as of the incident time, which appears in the header and the hash. The prompt shows the value that was set at that time, not the current one. Remediation questions still see later fixes.
+
+**Prevention points (P12.4).** For a cause and an effect, a link is a prevention point if no valid route of at most N hops remains without it.
+
+- It is computed on the full time-valid graph, not on the proof core. The core is deletion-minimal, so every link in it would qualify.
+- `CAUSED_BY` is excluded: it records the conclusion, not a mechanism.
+- If another route remains whichever link is removed, the answer is "no single prevention point".
+- The claim is limited to this graph and N hops. It is not a claim about the real system.
+
+**Graph-drafted answer (P12.5).** The graph fills CAUSE, VIA, EFFECT, RULE and PREVENTION, each with citations. A slot without a supporting fact says "unknown". The model turns the draft into two or three sentences, and the draft is the answer when there is no model.
+
+**Constrained output (P12.6).** The answer follows a JSON schema, passed in Ollama's `format` field, whose enums hold the step ids and entities of this pack and an "insufficient evidence" choice. This prevents unknown ids, not false sentences, so the verifier still checks the text.
+
+**One retry (P11.2).** If the verifier fails the first answer, the same model is called once more with the failed checks. If that fails too, the graph draft is returned. Both calls count in tokens and time.
+
+**Spreading activation (P12.7).** Personalised PageRank from the anchors, in Python with fixed iterations and order, as a term in the fill score. Kept only if dev results improve.
+
+**Pattern memory (P12.8).** The chain's labels and edge types are matched with those of incidents already resolved when this one occurred. Kept only if dev results improve.
+
+Not planned: a learned reranker, graph neural networks, KV-cache techniques, multi-agent loops and model-written Cypher in the product. The optional text-to-Cypher arm is only a baseline.
+
 ## Data and schema
 
 One synthetic dataset tells the story and carries planted traps; two datasets that Neo4j itself publishes answer the "rigged dataset" objection.
@@ -358,6 +408,12 @@ Relationships:
 - `(ADR)-[:SUPERSEDES]->(ADR)` (new: lets the verifier catch stale policy)
 - `(Team)-[:OWNS]->(Service)`
 
+Planned for the reasoning features (P4.1):
+
+- `valid_from` and `valid_to` on `MODIFIED`, `READS`, `DEPENDS_ON`, `GOVERNS` and `OWNS`, as UTC times in one format, and the value that each `MODIFIED` edge set.
+- Resolved past incidents with `CAUSED_BY` and `RESOLVED_BY`, covering several kinds of chain.
+- No `CAUSED_BY` on an incident used in a root-cause question, because the answer would then be one hop away.
+
 ### Planted traps in D1
 
 At least 15 traps, each with at least one question aimed at it. The trap list is written before the questions and kept private from whoever writes the questions.
@@ -382,12 +438,12 @@ D1 is written as a Relate markdown-vault store: one folder per label, one note p
 
 ## Feature modules
 
-Nine P0 modules make up the hackathon submission; P1 goes in if time allows; P2 comes after the deadline.
+The P0 modules make up the hackathon submission; P1 goes in if time allows; P2 comes after the deadline.
 
 | # | Module | Priority | Summary |
 | --- | --- | --- | --- |
 | 1 | Adapters (`src/relatepack/adapters/`) | P0 | `RelateStoreAdapter` (any `.rl`, schema found with Relate's schema procedures), `RelateVaultAdapter` (native markdown-vault store), `ObsidianAdapter` (any vault: untyped `[[links]]`, tags and headings become `LINKS_TO`, `TAGGED`, `IN_SECTION`) |
-| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Exact match on `:Entity(id)` or name, then Relate hybrid search; parameterised, tested Cypher with stable ordering |
+| 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | Exact match on `:Entity(id)` or name, then Relate full-text search; parameterised, tested Cypher with stable ordering |
 | 3 | Packer (`src/relatepack/packer.py`) | P0 | Question intent and target, proof core or target candidates, connected budget fill, intent-scoped time rule, budget-floor rule, IR plus TOON, SHA-256 hash, gaps report |
 | 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | The seven checks, four verdicts, gate mode |
 | 5 | Baselines (`src/relatepack/baselines/`) | P0 | Arms A–E: vector top-8, Relate hybrid search, naive two-hop dump, vector plus one hop, full context |
@@ -397,7 +453,7 @@ Nine P0 modules make up the hackathon submission; P1 goes in if time allows; P2 
 | 9 | Static explorer (`site/`) | P0 | GitHub Pages page with precomputed compilations for 10 questions: flat chunks against the IR, token counts, a graph view, and the verifier on answers with planted errors. Plain JavaScript, no model. |
 | 10 | Text-to-Cypher baseline (arm F) | P1 | Same model writes Cypher; answers from the result |
 | 11 | Relate extension (`extension/`) | P1 | `relate run pack -d ./store.rl --question "..."`, read-only, built on Relate's Python extension support |
-| 12 | Re-compile loop | P1 | If grounding is below a threshold or the model says it lacks context, recompile with a larger budget or the next anchor; measured with and without |
+| 12 | One retry when the verifier fails | P1 | The same model is called at most once more, with the failed checks; measured with and without |
 | 13 | Agent skill and MCP config | P1 | `SKILL.md` telling coding agents when to call `compile_context`; `mcp_config.example.json` |
 | 14 | Receipted model calls | P1 | Every benchmark call logged with model, parameters, and prompt and response hashes |
 | 15 | Agent A/B test | P1 | 10–20 incident questions in a coding assistant with and without the RelatePack MCP tool; tokens used and correctness |
@@ -405,6 +461,12 @@ Nine P0 modules make up the hackathon submission; P1 goes in if time allows; P2 
 | 17 | React and FastAPI inspector | P2 | Budget slider, RAG diff, Cypher drawer, verifier playground |
 | 18 | Snapshot diff | P2 | `relatepack diff base.rl head.rl` for PR review agents |
 | 19 | Browser runtime | P2 | The explorer runs live on Relate's WebAssembly build with OPFS storage |
+| 20 | Time-valid facts | P0 | Validity intervals; causal questions compiled as of the incident |
+| 21 | Prevention points | P0 | Links whose removal leaves no valid route from cause to effect |
+| 22 | Graph-drafted answer | P0 | CAUSE, VIA, EFFECT, RULE and PREVENTION filled from the graph |
+| 23 | Constrained output | P0 | JSON schema with the allowed steps and entities |
+| 24 | Spreading activation | If dev results improve | Personalised PageRank as a fill-score term |
+| 25 | Pattern memory | If dev results improve | Matches a chain with those of past incidents |
 
 ### Cypher templates
 
@@ -442,7 +504,13 @@ WHERE u.id IN $ids AND v.id IN $ids
 RETURN u.id AS src, type(r) AS rel, v.id AS dst, properties(r) AS props
 ORDER BY src, rel, dst;
 
-// Hybrid search for the anchor fallback and arm B (verified; needs the
+// Full-text search for the anchor fallback (form verified in probe 5a)
+MATCH (n:Entity)
+SEARCH n IN (FULLTEXT INDEX entity_text FOR $text LIMIT $k) SCORE AS score
+RETURN n.id AS id, score
+ORDER BY score DESC, id;
+
+// Hybrid search for arm B only (verified; needs the
 // hybrid-search preview: relate.connect(path, preview="hybrid-search"))
 MATCH (n:Entity)
 SEARCH n IN (COMBINE (
@@ -472,6 +540,8 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 | F | Text-to-Cypher with the same model | P1 |
 | G | RelatePack | P0 |
 | H | RelatePack plus verifier gate | P0 |
+| I | Graph draft with no model, to separate the graph's accuracy from the model's | P0 |
+| J | RelatePack without constrained output | P0 |
 
 ### Questions
 
@@ -489,7 +559,7 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 
 ### Scoring without an LLM judge
 
-Each question has gold node IDs (the cause, the policy, the owner). An answer is correct when it names the gold entities and, for arms that cite, cites them. Negative questions are correct only when the answer abstains. No LLM-as-judge is used anywhere in scoring.
+Each question has gold node IDs (the cause, the policy, the owner) and, where they apply, the gold chain, prevention links and as-of time. An answer is correct when it names the gold entities and, for arms that cite, cites them. Negative questions are correct only when the answer abstains. No LLM-as-judge is used anywhere in scoring.
 
 ### Metrics
 
@@ -525,7 +595,7 @@ A judge should see the result in 60 seconds without installing anything, and rep
 
 - **`JUDGES.md`:** copy-paste commands for Windows PowerShell, macOS and Linux, with the expected output of each.
 - **`relatepack doctor`:** checks Python, the pinned `relate-db` version, the store hash against `data/MANIFEST.json`, and whether Ollama is present.
-- **`data/MANIFEST.json`:** node and relationship counts, schema, SHA-256 of `eng_vault.rl`, the `relate-db` version and the pinned embedding model, built with `relate info`.
+- **`data/MANIFEST.json`:** node and relationship counts, schema, SHA-256 of `eng_vault.rl`, the `relate-db` version and the baselines' pinned embedding model, built with `relate info`.
 - **Cold-start CI:** a workflow that does a fresh clone with no keys, `uv sync`, compile, verify and `pytest`, with a badge in the README.
 - **Precomputed answers:** committed model outputs, so `verify`, `report` and the explorer work without any model.
 - **Static hosting:** GitHub Pages, not a free server tier that sleeps.
@@ -543,8 +613,9 @@ Relate is the engine of every stage, not just storage: the compiler, baselines a
 | In-memory engine (`:memory:`) | One database per compilation in the verifier; the seed graph, unit tests and ablations | Verified |
 | Constraints | Unique `:Entity(id)` for indexed anchor lookups | Verified, exact syntax tested |
 | Cypher 25 path selectors and quantified paths | Bridge search with `SHORTEST k` and inline predicates; bounded multi-hop expansion; directed claim checks in the verifier | Verified, all forms tested |
-| Hybrid search (full-text plus vector) | Anchor fallback and baseline arm B | Verified, syntax tested; needs the `hybrid-search` preview |
-| Exact vector search | Deterministic anchor fallback (Relate's vector index is an exact scan) | Verified |
+| Hybrid search (full-text plus vector) | Baseline arm B | Verified, syntax tested; needs the `hybrid-search` preview |
+| Full-text search | Anchor fallback | Verified, syntax tested |
+| Exact vector search | Baseline arms A and D (Relate's vector index is an exact scan) | Verified |
 | Schema procedures | Schema discovery for any `.rl` store | Verified |
 | `relate info` | Store manifest and `doctor` | Verified |
 | Read-only MCP (`relate serve --mcp stdio --read-only`) | Direct Cypher next to the RelatePack MCP server | Verified |
@@ -604,7 +675,7 @@ relatepack/
 ├── data/
 │   ├── vault/                # D1 as a Relate markdown-vault store
 │   ├── eng_vault.rl          # committed single-file store
-│   ├── MANIFEST.json         # counts, content sha256, relate-db and CLI versions
+│   ├── MANIFEST.json         # counts, content sha256, relate-db and CLI versions, baseline embedding model
 │   ├── traps/                # local only, except its README
 │   └── external/             # fetch scripts for D2, D3, D4
 ├── queries/                  # tested Cypher templates
@@ -651,19 +722,9 @@ relatepack/
 
 ## Hackathon cut and day plan
 
-**The current schedule, owners and cut order are in [PLAN.md](PLAN.md), written for a team of two.** Where the original four-person plan below differs, PLAN.md applies.
+**The current order, owners and cut order are in [PLAN.md](PLAN.md), written for a team of two.** The original day plan was removed when the deadline was extended. Where the four-person split below differs, PLAN.md applies.
 
 The submission includes the benchmark and a two-tool MCP server, because the pitch depends on both; everything not marked P0 waits.
-
-```mermaid
-flowchart TD
-  D1["Mon 7 night and Tue 8: foundation and data<br/>pinned relate-db, Cypher tests, D1 vault cloned to .rl, D2 and D3 loaded, questions frozen"]
-  D2["Wed 9: packer and verifier<br/>proof core, connected fill, hash, gaps report, typed verifier, determinism test"]
-  D3["Thu 10: baselines and benchmark<br/>arms A to E, 3B then 8B runs, results JSON, report script, budget curve"]
-  D4["Fri 11: judge experience and submission<br/>MCP with two tools, static explorer, JUDGES.md, doctor, CI, README, video, submit"]
-  D5["Sat 12 before 7:30 AM IST: buffer only<br/>fixes, no new features"]
-  D1 --> D2 --> D3 --> D4 --> D5
-```
 
 The React and FastAPI inspector moves to P2. A static GitHub Pages explorer with precomputed compilations and verifier results replaces it for judges, and needs no model.
 
@@ -683,18 +744,16 @@ Person 4 writes the questions because they did not build the data.
 1. Text-to-Cypher arm (F).
 2. D3, the relate-ideas vault.
 3. The `relate run pack` extension.
-4. The re-compile loop.
+4. The verifier retry.
 5. The live graph view in the explorer (keep the side-by-side tables).
-
-Nothing new is started after Friday evening IST.
 
 ## Demo video script
 
-The first 15 seconds carry the whole claim: same model, same laptop, a tenth of the prompt, the right answer. Every number on screen comes from committed results.
+The first 15 seconds carry the whole claim: a small model on a laptop gives the right explanation and what would have prevented it, and both are checked. Every number on screen comes from committed results.
 
 | Time | Content |
 | --- | --- |
-| 0:00–0:15 | Split screen, same 8B model, same laptop. Left: vector RAG, \[measured\] tokens, \[measured\] seconds to first token, blames the red-herring PR. Right: RelatePack, \[measured\] tokens, \[measured\] seconds, names PR 412 through `jwt_ttl` with citations. |
+| 0:00–0:15 | Split screen, same 8B model, same laptop. Left: vector RAG, \[measured\] tokens, \[measured\] seconds to first token, blames the red-herring PR. Right: RelatePack, \[measured\] tokens, \[measured\] seconds, names PR 412 through `jwt_ttl` with citations, and the link that would have prevented it. |
 | 0:15–0:35 | The compiled prompt: proof core highlighted, the hash, the budget. `relate query -d data/eng_vault.rl --read-only` shows Relate running on the committed store. |
 | 0:35–0:55 | The verifier catches two planted errors: a causal claim in the wrong direction, and a PR merged after the incident. Verdicts shown per sentence. |
 | 0:55–1:15 | The same command on the Relate docs graph (D2), then an MCP call to `compile_context` from a coding assistant. |
@@ -707,7 +766,7 @@ After the deadline, the P1 and P2 modules and the v1.0 expansion ideas continue 
 
 | Phase | Adds |
 | --- | --- |
-| P1 completion | Text-to-Cypher arm, `relate run pack` extension, re-compile loop, agent skill, receipted calls, agent A/B test in a coding assistant |
+| P1 completion | Text-to-Cypher arm, `relate run pack` extension, verifier retry, agent skill, receipted calls, agent A/B test in a coding assistant |
 | Hardening | React inspector, `compare_baseline` and `simulate_ablation` tools, Streamable HTTP transport, OpenTelemetry tracing |
 | Adapters | Git co-change through Relate's git-to-graph, Kubernetes RBAC, Tree-sitter code slices, CBT thought records |
 | Snapshot diff | `relatepack diff main.rl pr.rl` compiles only new paths that break ADR or security rules, for PR review agents |
@@ -717,15 +776,16 @@ After the deadline, the P1 and P2 modules and the v1.0 expansion ideas continue 
 
 ## Risks
 
-The two highest risks are looking like existing entries and a benchmark that looks rigged; both are answered by leading with measured compression on real, independently written questions.
+The two highest risks are looking like existing entries and a benchmark that looks rigged; both are answered by checked prevention points, and by measurements on real, independently written questions.
 
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
-| Looks like existing path-citing, context-pack and incident tools | High | High | Lead with the compiler and measured token and accuracy numbers; name the closest entries and the differences |
+| Looks like existing path-citing, context-pack and incident tools | High | High | Accepted in D-032. Lead with checked explanations and prevention points, backed by measured token and accuracy numbers on small models; name the closest entries and the differences |
 | Benchmark seen as rigged | High | High | Real Neo4j-published datasets, questions by a non-author frozen before tuning, a dev/test split, five to six baselines, misses reported |
 | Gap over the best baseline is small on real data | Medium | High | Report it honestly; fallback claim: equal accuracy at a fraction of the tokens and latency |
 | Judge has no Ollama | High | Medium | Precomputed answers; explorer, `verify` and `report` run with no model; 3B default for those who do |
-| Scope slips past the deadline | Medium | High | Cut order above; nothing new after Friday evening IST; Saturday is buffer only |
+| Scope slips past the deadline | Medium | High | Cut order in PLAN.md; a working path from question to verdict before new features |
+| The graph answers and the model adds little | Medium | High | Arm I reports the graph draft without a model |
 | Cypher dialect mismatch | Medium | High | Pin `relate-db` 1.5.0 on day 1; every template in `pytest` on every commit |
 | Packer misses the answer at small budgets | Medium | Medium | Proof core is always kept; the budget-floor warning makes it visible |
 | Local model citation drift | Medium | Medium | Strict few-shot `[Nxx]` instructions; verifier gate; grounding scores reported as measured |
@@ -763,7 +823,7 @@ Tested against `relate-db` 1.5.0 and the Relate CLI v1.5.0 in `tests/test_relate
 
 ## Compliance and Devpost submission
 
-Everything here must be true before Sat 12 Dec 2026, 7:30 AM IST (Fri 11 Dec, 6:00 PM PST).
+Everything here must be true before the extended deadline (about two weeks after 11 Dec 2026; exact time to be confirmed on Devpost).
 
 ### Hackathon compliance checklist
 
@@ -799,14 +859,14 @@ Confirm before ticking the Devpost box:
 
 ### How we differ (for the submission)
 
-Several entries in this hackathon build context packs or cite graph paths, among them ContextLoom, TraceWeaver, Crosswalk and Witness, and we learned from them. RelatePack treats context as a compiled artifact for small local models: a hard token budget, a deletion-minimal proof core, a hash that proves the same graph gives the same prompt, and a typed verifier that checks relation type, direction, time order and values with no second LLM call. We measured it against \[n\] baselines, including a naive neighbourhood dump and Relate's own hybrid search, on two datasets Neo4j publishes as well as our own.
+Several entries in this hackathon build context packs or cite graph paths, among them ContextLoom, TraceWeaver, Crosswalk and Witness, and we learned from them. RelatePack gives checked explanations and prevention points from a small local model (claim prevention points only once built). Its context is a compiled artifact: a hard token budget, a deletion-minimal proof core, a hash that proves the same graph gives the same prompt, and a typed verifier that checks relation type, direction, time order and values with no second LLM call. We measured it against \[n\] baselines, including a naive neighbourhood dump and Relate's own hybrid search, on two datasets Neo4j publishes as well as our own.
 
 ## Open questions for the team
 
-- [ ] **Direction of causal candidates.** Should "Which PR caused X?" rank paths that run from effect to cause first (Q-009)?
+- [ ] **Direction of causal candidates.** Should "Which PR caused X?" rank paths that run from effect to cause first (Q-009)? Proposed answer: allow only those (D-027).
 - [ ] **Baseline count in the pitch.** P0 has five baselines (A–E); text-to-Cypher (F) is P1. Say "five baselines" unless F ships, and fill \[n\] in "How we differ" from what actually ran.
 - [x] **Time-order rule inside shortest paths.** Inline predicates in Relate's `SHORTEST k`, with a Python search as the fallback; see "Where the search runs" (D-018, which updates D-010; closes Q-002). The rule itself now depends on the intent (D-013).
-- [ ] **Embedding model for the anchor fallback and arm A.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`.
+- [ ] **Embedding model for the baselines.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`. Anchors use no embeddings (D-024).
 - [ ] **D2 licence.** Confirm the terms of `relatedb.ai/docs/graph.cypher` before committing a copy; otherwise commit only the fetch script.
 - [ ] **D4 (MetaQA).** Check the licence; drop it if unclear, since it is optional.
 - [x] **Team size.** Two people; owners and cut order are in [PLAN.md](PLAN.md) (Q-006).
