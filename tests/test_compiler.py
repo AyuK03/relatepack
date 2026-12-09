@@ -94,7 +94,10 @@ def test_longest_name_wins_and_ambiguity_is_reported():
             ]
         )
     )
-    assert resolve_anchors(db, "Is auth up?") == (("s1",), ())
+    assert resolve_anchors(db, "Is Auth up?") == (("s1",), ())
+    # One ordinary lower-case word is not taken as a name: "command" or "related" would match
+    # pages and sections of the same name in D2 (D-034).
+    assert resolve_anchors(db, "Is auth up?")[0] == ()
     anchors, warnings = resolve_anchors(db, "Is the auth gateway up?")
     assert anchors == ("s2",)
     assert "s2, s3" in warnings[0]
@@ -109,9 +112,8 @@ def test_at_most_three_anchors_in_question_order(seed_db):
 # Bridges in Relate
 
 
-@pytest.mark.parametrize("k", [32, 2])
 @pytest.mark.parametrize("time", list(TimeRule))
-def test_relate_bridges_match_the_python_search(time, k):
+def test_relate_bridges_match_the_python_search(time):
     rng = random.Random(5)
     types = frozenset({"CAUSED_BY", "MODIFIED", "READS"})
     stats, rerouted, missing = Stats(), 0, 0
@@ -123,7 +125,7 @@ def test_relate_bridges_match_the_python_search(time, k):
             edge_types = types if i % 2 else None
             timeline = read_timeline(db)
             rule = PathRule.build(timeline, anchors, time, edge_types=edge_types)
-            found = BridgeSearch(db, rule, edge_types, timeline, k).all_pairs(anchors, stats)
+            found = BridgeSearch(db, rule, edge_types, timeline).all_pairs(anchors, stats)
             whole = PathRule.build(graph, anchors, time, edge_types=edge_types)
             expected = find_bridges(graph, anchors, rule=whole)
             as_keys = [[e.key for e in p.edges] for p in found.paths]
@@ -139,13 +141,12 @@ def test_relate_bridges_match_the_python_search(time, k):
     assert stats.anchor_pairs == 180
     if time is TimeRule.CAUSE_NOT_AFTER_INCIDENT:
         assert rerouted > 0  # the sample has cases where the rule forces a longer path
-    if k == 2:
-        assert stats.python_fallbacks > 0  # two paths are often too few to settle a tie
-    else:
-        assert stats.relate_bridges > stats.python_fallbacks
+    assert stats.relate_bridges > stats.python_fallbacks
+    if time is TimeRule.NONE:
+        assert stats.python_fallbacks == 0  # with no time rule, the shortest paths always settle it
 
 
-def test_fallback_when_k_paths_are_all_invalid():
+def test_fallback_when_every_shortest_path_is_invalid():
     # No anchor is an incident, so Relate cannot know that the late PRs clash with "inc".
     late = [Node(f"pr-{i}", ("PR",), {"merged_at": "2026-12-05"}) for i in range(3)]
     graph = Subgraph(
@@ -166,11 +167,10 @@ def test_fallback_when_k_paths_are_all_invalid():
     db = store(graph)
     timeline = read_timeline(db)
     rule = PathRule.build(timeline, ["a", "z"], TimeRule.CAUSE_NOT_AFTER_INCIDENT)
-    for k, fallbacks in ((3, 1), (32, 0)):
-        stats = Stats()
-        (path,) = BridgeSearch(db, rule, None, timeline, k).all_pairs(["a", "z"], stats).paths
-        assert path.node_ids == ("a", "c", "d", "inc", "z")
-        assert stats.python_fallbacks == fallbacks
+    stats = Stats()
+    (path,) = BridgeSearch(db, rule, None, timeline).all_pairs(["a", "z"], stats).paths
+    assert path.node_ids == ("a", "c", "d", "inc", "z")
+    assert stats.python_fallbacks == 1  # every shortest path passes a late PR
 
 
 # Expansion
@@ -302,6 +302,7 @@ def test_values_become_json():
         ("Is session-cache-v2 down?", (), None, "not found in the store: session-cache-v2"),
         ("Did pr-999 break the 504 spike at checkout?", ("INC-88",), "INC-88", "store: pr-999"),
         ("Why is the sky blue?", (), None, "no entity in the question was found"),
+        ("Is the full-text spike at checkout a 504?", ("INC-88",), "INC-88", "found by its text"),
         ("Why did checkout-api return 504s after PR 412?", ("pr-412", "svc-checkout"), None, None),
     ],
 )
@@ -367,3 +368,21 @@ def test_a_store_with_another_schema_gets_the_generic_profile():
 
 def test_the_seed_store_keeps_its_profile(seed_db):
     assert profile_for_store(seed_db, default_profile()) == (default_profile(), False)
+
+
+def test_expansion_matches_a_breadth_first_search_and_keeps_the_nearest():
+    rng = random.Random(9)
+    for _ in range(30):
+        graph = Subgraph(*random_graph(rng))
+        db = store(graph)
+        types = rng.choice([None, frozenset({"READS", "MODIFIED"})])
+        expected = {"n0": 0}
+        for hop in range(1, 5):
+            for node_id in [i for i, h in expected.items() if h == hop - 1]:
+                for edge in graph.edges_at(node_id):
+                    if types is None or edge.rel_type in types:
+                        expected.setdefault(edge.other(node_id), hop)
+        assert expand(db, "n0", 4, types) == expected
+        ranked = sorted((h, i) for i, h in expected.items() if i != "n0")
+        assert set(expand(db, "n0", 4, types, limit=3)) == {"n0", *(i for _, i in ranked[:3])}
+        db.close()
