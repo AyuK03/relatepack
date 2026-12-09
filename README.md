@@ -20,6 +20,8 @@ flowchart LR
     V["Check claims<br/>in Cypher"]
   end
   E --> P["Proof core,<br/>budget fill"]
+  E -.-> X["Prevention points<br/>(planned)"]
+  X -.-> P
   P --> I["Prompt IR<br/>with hash"]
   I --> M["Local model"]
   M --> V
@@ -28,7 +30,7 @@ flowchart LR
   class A,E,V relate;
 ```
 
-RelatePack finds the entities a question names, then the graph paths that connect them, and packs those facts into a small cited prompt. The same question on the same graph always gives the same prompt, with a hash to prove it. After the model answers, each claim is checked against the facts in the prompt, with no second model.
+RelatePack finds the entities a question names, then the graph paths that connect them, and packs those facts into a small cited prompt. The same question on the same graph always gives the same prompt, with a hash to prove it. After the model answers, each claim is checked against the facts in the prompt, with no second model. The dotted step, finding the links that would have prevented the effect, is planned.
 
 ## 60-second tour
 

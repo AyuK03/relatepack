@@ -28,7 +28,7 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 
 | Area | v1.0 | v1.1 |
 | --- | --- | --- |
-| Lead message | Compiler plus citations | Compression first: same small model, a tenth of the prompt, more right answers. Citations support that claim. |
+| Lead message | Compiler plus citations | Compression first: same small model, a tenth of the prompt, more right answers. Citations support that claim. Replaced by D-032: see the table above. |
 | Packing | Edges scored independently, then sorted | Bridge-first connected packing: a deletion-minimal proof core is pinned, then the budget is filled only with edges that touch what is already packed. No disconnected fragments. |
 | Determinism | Claimed | Provable: sort before every `LIMIT`, an indexed `:Entity(id)`, stable tie-breaks, a SHA-256 hash of every prompt, and a compile-twice hash test |
 | Verifier | Cited IDs exist; a path joins cited nodes | Typed checks (relation type and direction, time order, values, supersession, coverage, abstention) with four verdicts |
@@ -867,12 +867,13 @@ Several entries in this hackathon build context packs or cite graph paths, among
 
 ## Open questions for the team
 
-- [ ] **Direction of causal candidates.** Should "Which PR caused X?" rank paths that run from effect to cause first (Q-009)? Proposed answer: allow only those (D-027).
+- [x] **Direction of causal candidates.** Causal paths may only run from cause to effect (D-027, closes Q-009). The verifier reads the same directions, so every pinned cause can be stated as "X caused Y" (P12.1).
 - [ ] **Baseline count in the pitch.** P0 has five baselines (A–E); text-to-Cypher (F) is P1. Say "five baselines" unless F ships, and fill \[n\] in "How we differ" from what actually ran.
 - [x] **Time-order rule inside shortest paths.** Inline predicates in Relate's `ALL SHORTEST`, with a Python search as the fallback; see "Where the search runs" (D-018, which updates D-010; closes Q-002). The rule itself now depends on the intent (D-013).
 - [ ] **Embedding model for the baselines.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`. Anchors use no embeddings (D-024).
 - [x] **D2 licence.** Apache-2.0, generated in `relatedb/relate-web`; a pinned copy is committed with its licence (Q-004).
 - [ ] **D4 (MetaQA).** Check the licence; drop it if unclear, since it is optional.
 - [x] **Team size.** Two people; owners and cut order are in [PLAN.md](PLAN.md) (Q-006).
+- [ ] **Workload split.** Member 1 takes the baselines (P8.1) and `doctor` (P3.2) from Member 2 (Q-010), if Member 2 agrees.
 - [ ] **Reference hardware.** Choose the laptop used for every TTFT number and state it in the results.
 - [x] **Question author.** Member 1, who does not build D1 and never opens `data/traps/` (Q-008).
