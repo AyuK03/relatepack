@@ -10,7 +10,15 @@ from relatepack.cypher import write_graph
 from relatepack.graph import Edge, Node, Subgraph
 from relatepack.intent import Intent, default_profile
 from relatepack.packer import MAX_HOPS
-from relatepack.verifier import Check, Verdict, Verifier, load_verbs, split_sentences, verify
+from relatepack.verifier import (
+    FAILING,
+    Check,
+    Verdict,
+    Verifier,
+    load_verbs,
+    split_sentences,
+    verify,
+)
 
 INC, CHECKOUT, CACHE, TTL = "[N695]", "[N851]", "[N227]", "[N950]"
 PR412, PR415, AUTH = "[N570]", "[N395]", "[N557]"
@@ -28,32 +36,23 @@ def checker(causal):
         yield verifier
 
 
+# Sentences that eval/verifier_cases.yaml already checks are not repeated here (AGENTS.md, Tests).
 @pytest.mark.parametrize(
     ("sentence", "verdict"),
     [
         # Direction, in the active and the passive
         (f"pr-412 {PR412} modified jwt_ttl {TTL}.", Verdict.SUPPORTED),
         (f"jwt_ttl {TTL} was modified by pr-412 {PR412}.", Verdict.SUPPORTED),
-        (f"jwt_ttl {TTL} modified pr-412 {PR412}.", Verdict.UNSUPPORTED),
-        (f"session-cache {CACHE} depends on checkout-api {CHECKOUT}.", Verdict.UNSUPPORTED),
         # A typed walk of several hops, and the same walk the wrong way round
         (f"pr-412 {PR412} caused errors in checkout-api {CHECKOUT}.", Verdict.SUPPORTED),
         (f"checkout-api {CHECKOUT} caused pr-412 {PR412}.", Verdict.UNSUPPORTED),
         (f"INC-88 {INC} was caused by jwt_ttl {TTL}.", Verdict.SUPPORTED),
-        # The service an incident affected is not its cause
-        (f"checkout-api {CHECKOUT} caused INC-88 {INC}.", Verdict.UNSUPPORTED),
-        # The nodes are connected, but not by the stated type
-        (f"pr-412 {PR412} resolved INC-88 {INC}.", Verdict.UNSUPPORTED),
         # Citations at the end, inside one bracket, or after the full stop
         (f"PR 412 modified jwt_ttl {PR412}{TTL}.", Verdict.SUPPORTED),
         (f"jwt_ttl modified PR 412 {PR412}{TTL}.", Verdict.UNSUPPORTED),
         ("PR 412 modified jwt_ttl [N570, N950].", Verdict.SUPPORTED),
         (f"PR 412 modified jwt_ttl. {PR412} {TTL}", Verdict.SUPPORTED),
         # Several claims in one sentence
-        (
-            f"INC-88 {INC} affected checkout-api {CHECKOUT}, which depends on session-cache {CACHE}.",
-            Verdict.SUPPORTED,
-        ),
         (
             f"INC-88 {INC} affected checkout-api {CHECKOUT} and was caused by jwt_ttl {TTL}.",
             Verdict.SUPPORTED,
@@ -69,14 +68,10 @@ def checker(causal):
         # A type written out
         (f"{CHECKOUT} DEPENDS_ON {CACHE}", Verdict.SUPPORTED),
         (f"{CACHE} DEPENDS_ON {CHECKOUT}", Verdict.UNSUPPORTED),
-        # Ids
-        (f"pr-412 {PR412} modified jwt_ttl [N000].", Verdict.CONTRADICTED),
-        (f"pr-415 {PR415} modified jwt_ttl {TTL}.", Verdict.CONTRADICTED),  # not in this prompt
         # Not decided
         (f"pr-412 {PR412} did not cause INC-88 {INC}.", Verdict.UNDETERMINED),
         (f"pr-412 {PR412} caused the outage.", Verdict.UNDETERMINED),
         (f"pr-412 {PR412} and INC-88 {INC} are related.", Verdict.UNDETERMINED),
-        ("pr-412 caused INC-88.", Verdict.UNDETERMINED),
         ("Not enough information.", Verdict.UNDETERMINED),  # the prompt has a path
     ],
 )
@@ -166,24 +161,20 @@ def test_a_causal_claim_may_use_every_path_the_packer_may_prove(checker, seed_db
     assert {*causal.follow, *causal.against} == allowed
 
 
-@pytest.mark.parametrize(
-    "question",
-    [
-        "Which PR caused INC-88?",
-        "Did PR 415 fix INC-88?",
-        "Who owns session-cache?",
-        "What is INC-88?",
-    ],
-)
-@pytest.mark.parametrize("budget", [200, 450, 1200])
-@pytest.mark.parametrize(
-    "words",
-    ["PR 415 [N395] caused INC-88 [N695].", "The root cause of INC-88 [N695] is PR 415 [N395]."],
-)
-def test_a_later_fix_is_never_the_cause(seed_db, question, budget, words):
-    data = compile_question(seed_db, question, max_tokens=budget).to_json()
-    (finding,) = verify(words, data).findings
-    assert finding.verdict in {Verdict.CONTRADICTED, Verdict.UNSUPPORTED}
+def test_a_later_fix_is_never_the_cause(seed_db):
+    """At every budget and in every prompt, whether or not the fix is in it."""
+    questions = ["Which PR caused INC-88?", "Did PR 415 fix INC-88?", "Who owns session-cache?"]
+    questions.append("What is INC-88?")
+    wordings = [
+        "PR 415 [N395] caused INC-88 [N695].",
+        "The root cause of INC-88 [N695] is PR 415 [N395].",
+    ]
+    for question in questions:
+        for budget in (200, 450, 1200):
+            data = compile_question(seed_db, question, max_tokens=budget).to_json()
+            for words in wordings:
+                (finding,) = verify(words, data).findings
+                assert finding.verdict in FAILING, (question, budget, words, finding.reason)
 
 
 @pytest.mark.parametrize(

@@ -79,7 +79,8 @@ relate query -d data/eng_vault.rl --read-only  # inspect the committed store in 
    anchors resolved through `:Entity(id)`; no unseeded randomness.
 5. **Offline and zero-key:** compile, verify, explorer and MCP must run with no network and no
    keys. LLM steps are optional; keys come only from `.env` and are never committed.
-6. **Every behaviour change ships with tests;** pytest and ruff must pass.
+6. **Every behaviour change ships with tests;** pytest and ruff must pass. Keep the suite lean; see
+   "Tests" below.
 7. **Scope:** P0 modules first; P1 and P2 only when asked. Any new dependency goes into
    `pyproject.toml` and is noted in `docs/SPEC.md` and `docs/DECISIONS.md`.
 8. **Positioning:** lead with checked explanations and prevention points from a small local model.
@@ -91,6 +92,20 @@ relate query -d data/eng_vault.rl --read-only  # inspect the committed store in 
     Neo4j; it is not affiliated with or endorsed by Neo4j."
 11. **Lessons:** Read `docs/LESSONS.md` before starting a task. When something goes wrong or a
     gotcha is found, add an entry, and turn it into a rule or a test where possible.
+
+## Tests
+
+The suite should grow with behaviours, not with examples.
+
+- One test per behaviour. A new example of a behaviour that is already tested is a new row in that
+  test's table, not a new test.
+- A verifier example sentence goes in `eval/verifier_cases.yaml` (published, measured) or in a unit
+  test, never in both.
+- When a test is rewritten or a behaviour removed, delete the old test in the same change.
+- Watch the number of test functions, not pytest's item count, which counts every table row. Report
+  both in the end-of-step report if either changed by more than ten.
+- Keep `uv run pytest` under 30 seconds on a laptop. A slow test either loops over its cases inside
+  one test or shares a module-scoped fixture.
 
 ## Session protocol
 
