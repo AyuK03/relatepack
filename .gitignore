@@ -30,7 +30,15 @@ wheels/
 *.rl.tmp.*
 *.wal
 !data/eng_vault.rl
+# Lock and WAL files that Relate adds to a markdown vault (D-033)
+.relate.lock
+.relate.writer
+**/.relate/wal/
 
 # Files written by the README commands
 /compilation.json
 /answer.txt
+
+# The trap list stays local, so the question author never sees it. Only its README is committed.
+data/traps/*
+!data/traps/README.md

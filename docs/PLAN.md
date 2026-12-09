@@ -25,7 +25,7 @@
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
 | M1 | Merge `m1/verifier` | Decide Q-009 (direction of causal candidates), then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
-| M2 | P1.1 `open_store()` | P1.2 store build script | Needs access to the private GitHub repo (one collaborator on 8 Dec) |
+| M2 | P1.4 question schema: add the fields from PR #10 | P12.1 causal direction (after PR #10), then P4.1 D1 vault and traps | P12.1 waits for PR #10 and Q-009 |
 
 **Re-clone after the history rewrite (Member 2, 9 Dec).** Commit hashes changed (D-023), so a clone made before the rewrite must not be used or pushed from: it would bring the old commits back. Save any local work as a patch, delete the old clone, clone again, and run `git config core.hooksPath .githooks` and `uv sync`. The branch `m2/checked-explanations` (PR #10) is already on the new history; merge `main` into it to resolve its conflicts.
 
@@ -92,7 +92,7 @@ Audited against the repo on 8 Dec 2026.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0.1 | Both | None | Repo, licence, uv project, Python 3.11, `relate-db` 1.5.0 pinned; GitHub topics set | [x] | main | 2026-12-07 | `LICENSE` (MIT), `pyproject.toml`, `uv.lock`, `.python-version`; commits `58e12ed`, `e2e25bf`. Topics set manually; `relate` and `relate-neo4j-hackathon` confirmed on GitHub on 8 Dec. |
 | P0.2 | Both | P0.1 | Spec, contributor rules, README with diagrams, decision log and CI workflow | [x] | main | 2026-12-07 | `docs/SPEC.md`, `CONTRIBUTING.md`, `README.md` (six diagrams), `docs/DECISIONS.md`, `.github/workflows/ci.yml`; commit `e2e25bf`. CI passed on `64615ec`. |
-| P0.3 | Both | P0.1 | Dialect probes pass and findings are recorded | [x] | main | 2026-12-07 | `tests/test_relate_dialect.py`, `docs/relate-dialect-findings.md`; commit `99fc66a`. All pass locally. CI skips the three vault probes because it has no Relate CLI. |
+| P0.3 | Both | P0.1 | Dialect probes pass and findings are recorded | [x] | main | 2026-12-07 | `tests/test_relate_dialect.py`, `docs/relate-dialect-findings.md`; commit `99fc66a`. All pass locally. CI runs the vault probes too since 9 Dec. |
 | P0.4 | Both | P0.2 | Tagline in README, SPEC and CONTRIBUTING.md | [x] | main | 2026-12-08 | `README.md`, `docs/SPEC.md` (title and Positioning), `CONTRIBUTING.md`; commit `64615ec`, D-009. |
 | P0.5 | Both | P0.2 | Lessons log, query lint, "How we built it" and the pre-public review item | [x] | main | 2026-12-08 | `docs/LESSONS.md` (L-001 to L-012), `tests/test_query_lint.py`, `README.md`, `docs/SPEC.md` (compliance checklist). Commit `3bb9868`. |
 
@@ -100,10 +100,10 @@ Audited against the repo on 8 Dec 2026.
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P1.1 | M2 | None | `src/relatepack/store.py` has `open_store(path, read_only=True)`, which refuses missing paths; a test verifies the read-only option; every documented store command uses `--read-only` | [ ] | | |
-| P1.2 | M2 | P1.1 | `scripts/build_store.py` (`--vault`, `--out`) opens the vault first with `--snapshot-format markdown`, clones with `--to-snapshot-format parquet`, creates the `:Entity(id)` constraint and writes `data/MANIFEST.json` (counts per label and type, SHA-256, `relate-db` and CLI versions, deterministic order, no timestamps). It is idempotent; if `.rl` bytes are not stable, it hashes a canonical sorted export instead. What is committed or ignored in the vault's `.relate/` folder is decided and logged | [ ] | | |
-| P1.3 | M2 | P1.2 | `docs/DATA_GUIDE.md` covers layout, required properties, ISO 8601 times, map form for `MODIFIED {diff}` and `DEPENDS_ON {protocol}`, the plain `[[...]]` link each map-form type also needs, the first open rewriting notes, and two example notes. `tests/fixtures/mini_vault/` has an end-to-end build test (skipped without the Relate CLI) | [ ] | | |
-| P1.4 | M2 | None | `data/traps/` is ignored by git except for a committed README; `eval/questions/README.md` defines the schema (`id`, `dataset`, `split`, `group`, `question`, `gold_node_ids`, `expects_abstain`, `notes`); `tests/test_questions_schema.py` checks it | [ ] | | |
+| P1.1 | M2 | None | `src/relatepack/store.py` has `open_store(path, read_only=True)`, which refuses missing paths; a test verifies the read-only option; every documented store command uses `--read-only` | [x] | m2/open-store | 2026-12-09 |
+| P1.2 | M2 | P1.1 | `scripts/build_store.py` (`--vault`, `--out`) opens the vault first with `--snapshot-format markdown`, clones with `--to-snapshot-format parquet`, creates the `:Entity(id)` constraint and writes `data/MANIFEST.json` (counts per label and type, SHA-256, `relate-db` and CLI versions, deterministic order, no timestamps). It is idempotent; if `.rl` bytes are not stable, it hashes a canonical sorted export instead. What is committed or ignored in the vault's `.relate/` folder is decided and logged | [x] | m2/open-store | 2026-12-09 |
+| P1.3 | M2 | P1.2 | `docs/DATA_GUIDE.md` covers layout, required properties, ISO 8601 times, map form for `MODIFIED {diff}` and `DEPENDS_ON {protocol}`, the plain `[[...]]` link each map-form type also needs, the first open rewriting notes, and two example notes. `tests/fixtures/mini_vault/` has an end-to-end build test (skipped without the Relate CLI) | [x] | m2/open-store | 2026-12-09 |
+| P1.4 | M2 | None | `data/traps/` is ignored by git except for a committed README; `eval/questions/README.md` defines the schema (`id`, `dataset`, `split`, `group`, `question`, `gold_node_ids`, `expects_abstain`, `notes`); `tests/test_questions_schema.py` checks it | [~] | m2/open-store | |
 
 ## Phase 2: Packer core
 
@@ -230,3 +230,5 @@ Cut from the top first:
 | 2026-12-09 | P6.1, P6.2 | `ca3c9a2` | Verifier completed: time order, values, supersession, grounding score and gate. A causal claim may now be as long as the packer may prove. Answer set, generated results table and the packer-verifier invariant test added; D-022, Q-009 and L-016 logged. P6.2 runs on the seed graph, so it no longer waits for P4.1. |
 | 2026-12-09 | History | `dd23b4c` | Attribution lines removed from the whole history and commit hashes in this file updated; commit-msg hook added; D-023 logged, L-017 updated. |
 | 2026-12-09 | Plan | pending | Note for Member 2 on re-cloning after the history rewrite. |
+| 2026-12-09 | P1.1 | pending | Added `.gitattributes` for LF line endings, `src/relatepack/store.py` (`open_store`), and `tests/test_store.py`; wired `cli.open_source` to `open_store`. |
+| 2026-12-09 | P1.2, P1.3, P1.4 | pending | Built `scripts/build_store.py`, `docs/DATA_GUIDE.md`, `tests/fixtures/mini_vault/`, `tests/test_build_store.py`, `data/traps/README.md`, `eval/questions/README.md`, and `tests/test_questions_schema.py`; CI installs the Relate CLI. D-033, Q-010 and L-021 to L-023 logged. P1.4 stays open until it has the fields that PR #10 adds. |

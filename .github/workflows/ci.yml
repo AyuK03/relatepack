@@ -15,6 +15,13 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Install dependencies
         run: uv sync
+      - name: Install the Relate CLI
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -sSfL --retry 3 -o "$HOME/.local/bin/relate" https://github.com/relatedb/relate/releases/download/v1.5.0/relate-linux-amd64
+          echo "fc4eec69a6bd1d6ece7a08fb058171d932aeee0ab4c53b6b8be194263a59dd1c  $HOME/.local/bin/relate" | sha256sum -c -
+          chmod +x "$HOME/.local/bin/relate"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Lint
         run: uv run ruff check .
       - name: Test

@@ -375,7 +375,8 @@ At least 15 traps, each with at least one question aimed at it. The trap list is
 
 D1 is written as a Relate markdown-vault store: one folder per label, one note per node, relationships as wikilink lists in frontmatter, and the map form for relationship properties. Relate opens the folder as a graph directly, and `relate clone --to-snapshot-format parquet data/vault data/eng_vault.rl` produces the committed single-file store. People keep editing readable Markdown in Git or Obsidian; judges and the compiler get one portable file. Both steps (map-form relationship properties and cloning a vault to `.rl`) are verified on the pinned version; the exact commands and rules are in `docs/relate-dialect-findings.md`:
 
-- The first open of the vault must be writable and pass `--snapshot-format markdown`; it creates `.relate/` and normalises every note's frontmatter (adds `type` and `name`, sorts keys) and adds `index.md` and `log.md`. Commit the vault after that first open.
+- The first open of the vault must be writable and pass `--snapshot-format markdown`; it adds `.relate/` and lock files but does not change the notes. A write does rewrite them, so `scripts/build_store.py` works on a copy and nothing else writes to the vault (D-033).
+- The build refuses a note without `:Entity` or a text `id`, an `id` used twice, and a link to a missing note, and then keeps the old store.
 - A map-form relationship type must also appear at least once as a bare wikilink somewhere in the vault, or the open fails.
 - A plain `relate clone data/vault data/eng_vault.rl` fails; the `.rl` destination must name its codec with `--to-snapshot-format parquet`.
 
@@ -603,9 +604,11 @@ relatepack/
 ├── data/
 │   ├── vault/                # D1 as a Relate markdown-vault store
 │   ├── eng_vault.rl          # committed single-file store
-│   ├── MANIFEST.json         # counts, schema, sha256, relate-db version, embedding model
+│   ├── MANIFEST.json         # counts, content sha256, relate-db and CLI versions
+│   ├── traps/                # local only, except its README
 │   └── external/             # fetch scripts for D2, D3, D4
 ├── queries/                  # tested Cypher templates
+├── scripts/build_store.py    # markdown vault to .rl store and MANIFEST.json
 ├── src/
 │   └── relatepack/           # the Python package
 │       ├── adapters/         # store, vault, obsidian
@@ -617,6 +620,7 @@ relatepack/
 │       ├── profiles/         # intent.yaml (phrases, edge types, time rule per intent), verbs.yaml (verifier)
 │       ├── time_order.py     # which paths may answer a question: edge types and time order
 │       ├── compiler.py       # question to prompt: anchors, bridges in Relate, expansion
+│       ├── store.py          # opens existing stores, read-only by default
 │       ├── cypher.py         # graphs to and from Relate; loads the seed graph
 │       ├── answer.py         # stub answerer, and Ollama when OLLAMA_HOST is reachable
 │       ├── packer.py
@@ -638,6 +642,7 @@ relatepack/
 │   ├── SPEC.md               # this document
 │   ├── ARCHITECTURE.md       # detailed diagrams, and how correctness is checked
 │   ├── PLAN.md               # build plan: modules, steps, owners, status
+│   ├── DATA_GUIDE.md         # how to write and build the D1 vault
 │   ├── LESSONS.md            # lessons learned and how each is prevented
 │   └── budget-curve.png      # generated
 ├── tests/                    # :memory: tests, query lint, determinism hash test, MCP client tests
