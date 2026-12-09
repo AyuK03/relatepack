@@ -82,7 +82,7 @@ flowchart LR
 | --- | --- | --- |
 | Load | Embedded library: `relate.connect(path, read_only=True)`, or `:memory:` for the seed graph | No server, and a compile cannot change the store |
 | Classify | `CALL db.labels()`, `CALL db.relationshipTypes()` | A question can only target labels, and follow types, that the store has |
-| Resolve anchors | Unique constraint on `:Entity(id)` | Exact, indexed lookups across all labels |
+| Resolve anchors | Unique constraint on `:Entity(id)`, then a full-text index (`SEARCH ... FULLTEXT INDEX`) | Exact, indexed lookups across all labels; a question that describes an entity instead of naming it still finds it, and a tie is reported, not guessed |
 | Find bridges | `SHORTEST k` over a quantified path pattern with inline predicates | Relate searches around changes that came too late, so it finds the longer valid path |
 | Expand | Quantified relationships `-[r]-{1,2}`, `{1,4}` for target questions, sorted before `LIMIT` | The candidate graph is the same on every run |
 | Verify | A separate `:memory:` database per compilation, and a quantified pattern with a direction for each type | Each claim is checked against exactly the facts the model saw |

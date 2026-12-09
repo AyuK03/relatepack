@@ -1,6 +1,6 @@
 # Relate dialect findings
 
-What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07 (probes 9 and 10 on 2026-12-08, probe 11 on 2026-12-09). Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (AGENTS.md, golden rule 3); for anything new, add a probe test first and record the result here.
+What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07 (probes 9 and 10 on 2026-12-08, probes 11 and 12 on 2026-12-09). Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (AGENTS.md, golden rule 3); for anything new, add a probe test first and record the result here.
 
 Sources: the installed `relate` agent skill, `relate agent-context`, `relate <command> --help`, and the Relate docs pages `reference/cypher/search.md`, `guides/cypher/full-text-and-hybrid-search.md` and `guides/storage/obsidian-vault.md` on relatedb.ai.
 
@@ -21,7 +21,7 @@ Sources: the installed `relate` agent skill, `relate agent-context`, `relate <co
 | 9 | Predicates inside a quantified path pattern, with `SHORTEST` | Works: they restrict the search | `MATCH p = SHORTEST 1 (a:Entity {id: $a})((x)-[r:MODIFIED\|READS\|DEPENDS_ON\|AFFECTED\|CAUSED_BY]-(y WHERE NOT y:PR OR y.merged_at <= $t)){1,4}(b:Entity {id: $b}) RETURN p`; also `(y:Entity WHERE NOT y.id IN $blocked)`, a `WHERE` after the inner pattern that reads `startNode(r)`, `type(r)` and `endNode(r)`, and `SHORTEST k` | The same filter in a clause-level `WHERE` runs after the search and returns zero rows when the shortest path fails it |
 | 10 | Loading a graph from Python | Works with alternative: one statement per `execute()` | ``UNWIND $rows AS row CREATE (n:`Entity`:`Odd Label`) SET n = row.props``; quoted relationship types; `LIMIT $k` | Two statements in one `execute()`: `ProgrammingError: syntax error: parse error: unexpected token "CREATE"` |
 | 11 | `EXISTS` subquery in `WHERE` | Works | `MATCH (n:Entity) WHERE toLower(n.status) = 'superseded' OR EXISTS { MATCH (:Entity)-[:SUPERSEDES]->(n) } RETURN n.id AS id ORDER BY id`; a missing `status` does not hide a node that the subquery finds | none |
-
+| 12 | Full-text index over several properties of `:Entity` | Works with alternative: plain words only | `CREATE FULLTEXT INDEX entity_text IF NOT EXISTS FOR (n:Entity) ON EACH [n.name, n.title, n.summary, n.key]` (idempotent), then `SEARCH n IN (FULLTEXT INDEX entity_text FOR $t LIMIT k) SCORE AS score ... ORDER BY score DESC, id`; `SHOW INDEXES` lists it as `FULLTEXT` on `['Entity']` | A quoted phrase: `a literal term the analyzer reads as several is a phrase, which is not supported`. `AND` first: `an operator needs a term before it`. Parentheses, brackets, an empty query: rejected. Pass only words |
 ## Details and gotchas
 
 ### Parameters (probe 1)
@@ -75,3 +75,9 @@ Sources: the installed `relate` agent skill, `relate agent-context`, `relate <co
 - **Mixed directions:** one quantified pattern can follow some types forwards and others backwards: `((x)-[r]-(y) WHERE (type(r) IN $follow AND startNode(r).id = x.id) OR (type(r) IN $against AND endNode(r).id = x.id)){1,3}`. The verifier uses this.
 - **Comparison with the Python search:** `tests/test_compiler.py` compares all bridges, including ties and missing pairs, on 60 random graphs for each time rule, with k = 32 and k = 2.
 - **Cost:** the quantified expansion of probe 4 visits every path, not every node, so `{1,4}` around a hub is much slower than `{1,3}`. Measure it before using it on a large store.
+
+### Full-text search (probe 12)
+
+- The query string uses an operator syntax: `AND`, `OR` and `NOT` are operators, `*` matches everything, and quotes, parentheses and brackets are errors. The compiler sends only the question's lower-case words, joined by spaces.
+- Scores repeat exactly across runs, so `ORDER BY score DESC, id` gives a fixed order.
+- A read-only store cannot create the index, so the store build (P1.2) has to.
