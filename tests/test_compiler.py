@@ -12,6 +12,9 @@ from relatepack.compiler import (
     Stats,
     compile_question,
     expand,
+    match_anchors,
+    match_text,
+    profile_for_store,
     read_timeline,
     resolve_anchors,
 )
@@ -78,7 +81,7 @@ def test_fixture_covers_the_d1_schema(seed_db):
     ],
 )
 def test_anchors(seed_db, question, expected):
-    assert resolve_anchors(seed_db, question) == (expected, ())
+    assert resolve_anchors(seed_db, question)[0] == expected
 
 
 def test_longest_name_wins_and_ambiguity_is_reported():
@@ -211,8 +214,10 @@ def test_aliases_cover_the_whole_store(seed_db):
 
 
 def test_target_missing_from_the_store_is_dropped_with_a_warning():
-    db = store(Subgraph([Node("s1", ("Service",), {"name": "api"})]))
-    compilation = compile_question(db, "Which PR caused api to fail?", max_tokens=450)
+    graph = Subgraph(
+        [Node("s1", ("Service",), {"name": "api"}), Node("s2")], [Edge("s1", "READS", "s2")]
+    )
+    compilation = compile_question(store(graph), "Which PR caused api to fail?", max_tokens=450)
     assert compilation.result.query.intent is Intent.CAUSAL
     assert compilation.result.query.target is None
     assert "no PR nodes" in compilation.warnings[0]
@@ -282,3 +287,83 @@ def test_values_become_json():
         "b": "nan",
         "c": True,
     }
+
+
+# Anchors found by their text (D-024)
+
+
+@pytest.mark.parametrize(
+    ("question", "anchors", "by_text", "warning"),
+    [
+        ("What caused the 504 spike at checkout?", ("INC-88",), "INC-88", "found by its text"),
+        ("Did PR 412 cause the 504 spike at checkout?", ("INC-88", "pr-412"), "INC-88", "its text"),
+        ("Which PR caused the empty search results?", (), None, "several match about equally"),
+        ("Why did the auth token change break things?", (), None, "several match about equally"),
+        ("Is session-cache-v2 down?", (), None, "not found in the store: session-cache-v2"),
+        ("Did pr-999 break the 504 spike at checkout?", ("INC-88",), "INC-88", "store: pr-999"),
+        ("Why is the sky blue?", (), None, "no entity in the question was found"),
+        ("Why did checkout-api return 504s after PR 412?", ("pr-412", "svc-checkout"), None, None),
+    ],
+)
+def test_anchors_by_text(seed_db, question, anchors, by_text, warning):
+    matches, warnings = match_anchors(seed_db, question)
+    assert tuple(sorted(m.id for m in matches)) == anchors
+    assert [m.id for m in matches if m.by == "full_text"] == ([by_text] if by_text else [])
+    assert any(warning in w for w in warnings) if warning else warnings == ()
+
+
+def test_text_match_needs_the_index_and_ignores_question_words(seed_db):
+    db = store(Subgraph([Node("INC-1", ("Incident",), {"summary": "504 spike at checkout"})]))
+    assert match_anchors(db, "What caused the 504 spike at checkout?") == (
+        (),
+        ("the store has no full-text index on :Entity, so only exact names were matched",),
+    )
+    # "caused" and "PR" are words of the question's intent and target, not of an entity.
+    assert match_text(seed_db, "which PR caused it")[0] is None
+
+
+def test_text_anchor_is_recorded_in_the_compilation(seed_db):
+    question = "What caused the 504 spike at checkout?"
+    data = compile_question(seed_db, question, max_tokens=450).to_json()
+    assert data["anchor_matches"] == [
+        {"id": "INC-88", "by": "full_text", "words": ["504", "spike", "checkout"]}
+    ]
+    assert data["anchors"] == ["INC-88"]
+
+
+# Any store (P5.2)
+
+
+def test_a_store_with_another_schema_gets_the_generic_profile():
+    graph = Subgraph(
+        [
+            Node("page-1", ("DocPage",), {"name": "vector index"}),
+            Node("page-2", ("DocPage",), {"name": "full-text index"}),
+            Node("c-1", ("Concept",), {"name": "hybrid search"}),
+        ],
+        [Edge("page-1", "MENTIONS", "c-1"), Edge("page-2", "MENTIONS", "c-1")],
+    )
+    db = store(graph)
+    profile, generic = profile_for_store(db, default_profile())
+    assert generic
+    assert profile.targets["DocPage"] == (
+        "which doc page",
+        "which doc pages",
+        "what doc page",
+        "what doc pages",
+    )
+    why = compile_question(db, "Why does vector index need full-text index?", max_tokens=450)
+    assert why.stats.default_profile
+    assert why.result.query.intent is Intent.LOOKUP
+    assert why.result.status is Status.GROUNDED
+    assert [e.key for e in why.result.proof_edges] == [
+        ("page-1", "MENTIONS", "c-1"),
+        ("page-2", "MENTIONS", "c-1"),
+    ]
+    which = compile_question(db, "Which concept links to vector index?", max_tokens=450)
+    assert which.result.query.target == "Concept"
+    assert [p.end for p in which.result.candidates] == ["c-1"]
+
+
+def test_the_seed_store_keeps_its_profile(seed_db):
+    assert profile_for_store(seed_db, default_profile()) == (default_profile(), False)
