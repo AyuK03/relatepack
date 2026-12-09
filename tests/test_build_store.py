@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 import relate
 
+from relatepack.compiler import text_index
 from relatepack.store import open_store
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -50,6 +51,11 @@ def test_build_writes_store_and_manifest_and_leaves_the_vault_alone(vault, tmp_p
     before = files(vault)
     out = tmp_path / "out" / "mini.rl"
     manifest = builder.build_store(vault, out)
+    db = open_store(out)
+    try:
+        assert text_index(db) == "entity_text"  # the compiler's full-text anchors need it
+    finally:
+        db.close()
 
     assert files(vault) == before
     assert sorted(p.name for p in out.parent.iterdir()) == ["MANIFEST.json", "mini.rl"]
