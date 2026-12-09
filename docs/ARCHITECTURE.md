@@ -25,7 +25,7 @@ flowchart LR
   class S,A,B,E,V relate;
 ```
 
-- **Anchors** are exact matches on an id, name or key. A hybrid-search fallback is planned.
+- **Anchors** are exact matches on an id, name or key. A full-text fallback is planned.
 - **Bridges:** the intent's edge types and time rule are inside the Cypher path pattern. A Python search takes over when Relate's paths do not settle the answer, and the compiler counts how often; see [Where the search runs](SPEC.md#where-the-search-runs).
 
 ## Packing

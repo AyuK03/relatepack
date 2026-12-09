@@ -30,25 +30,27 @@ Quality bar for every step:
 8. Before calling a step done, ask whether it moves a judging criterion. If it doesn't, it waits.
 
 Milestones (track in docs/PLAN.md):
-- MS1 Walking skeleton (M1, Wed 9 evening): a Cypher seed fixture -> relatepack compile -> IR
+- MS1 Walking skeleton: a Cypher seed fixture -> relatepack compile -> IR
   with hash -> a stub or local-model answer -> relatepack verify -> verdicts printed, end to end,
   and running in CI. Build every stage in full; do not simplify or cut scope.
-- MS2 Real data end to end (Thu 10 midday): the same path on D1 and D2 with the real anchor
+- MS2 Real data end to end: the same path on D1 and D2 with the real anchor
   resolver, packer and verifier.
-- MS3 Measured (Thu 10 night): benchmark results committed; README tables generated from them.
-- MS4 Judge-ready (Fri 11 afternoon): explorer live, JUDGES.md, demo, fresh-clone check, video
+- MS3 Measured: benchmark results committed; README tables generated from them.
+- MS4 Judge-ready: explorer live, JUDGES.md, demo, fresh-clone check, video
   recorded.
-- MS5 Submitted (Fri 11 evening IST).
+- MS5 Submitted.
 
 If a milestone is at risk, say so immediately and propose cuts from the cut order.
 
 ## What RelatePack is
 
-**Tagline:** A tenth of the prompt. Every claim checked.
+**Tagline:** Checked explanations and prevention points from a small local model.
 
-RelatePack is prompt compression for small local models. It compiles a question into a small,
-cited, deterministic prompt from a local Relate graph, so a 3B-8B model can answer multi-hop
-questions from about 500 tokens instead of about 5,000, then checks every claim against the graph.
+RelatePack lets a small local model (3B default, 8B main) explain why something happened and what
+would have prevented it. A local Relate graph does the reasoning, the model writes the answer, and
+every claim is checked against the graph. The prompt is small, cited and deterministic; how much
+smaller, and what that does to accuracy and speed, is the measured evidence. Incidents are the demo
+domain, not the product.
 
 **docs/SPEC.md is the source of truth.** Read the relevant section before changing anything.
 
@@ -80,8 +82,9 @@ relate query -d data/eng_vault.rl --read-only  # inspect the committed store in 
 6. **Every behaviour change ships with tests;** pytest and ruff must pass.
 7. **Scope:** P0 modules first; P1 and P2 only when asked. Any new dependency goes into
    `pyproject.toml` and is noted in `docs/SPEC.md` and `docs/DECISIONS.md`.
-8. **Positioning:** compression for small local models is the headline. Never describe the
-   project as an incident tool or a citation tool.
+8. **Positioning:** lead with checked explanations and prevention points from a small local model.
+   Compression is the measured evidence. Incidents are the demo domain: never describe the project
+   as an incident tool or a citation tool. Never present a planned feature as built.
 9. **Data honesty:** D1 is synthetic and labelled so; never edit files in `eval/questions/` once
    frozen; never read or use the trap list when writing questions.
 10. **Keep this line in README.md:** "RelatePack is an independent project built on Relate by
@@ -91,8 +94,8 @@ relate query -d data/eng_vault.rl --read-only  # inspect the committed store in 
 
 ## Session protocol
 
-**Members:** Member 1 owns the engine and writes the benchmark questions; Member 2 owns data and
-evaluation (full split in `docs/PLAN.md`). At the start of every session, ask which member you are
+**Members:** Member 1 owns the engine and D2, and writes the benchmark questions; Member 2 owns D1, D3,
+evaluation and the reasoning features in Phase 12 (full split in `docs/PLAN.md`). At the start of every session, ask which member you are
 working with unless the first message says so. When working for Member 1, never open, read,
 summarise or quote anything in `data/traps/`.
 
@@ -135,7 +138,7 @@ summarise or quote anything in `data/traps/`.
 | `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results (backed by `tests/test_relate_dialect.py`) | Yes |
 | `docs/LESSONS.md` | Lessons learned: what went wrong, root cause, fix, and the rule or test that prevents it | Yes |
 | `JUDGES.md` | Copy-paste commands and expected output per OS | Created when needed |
-| `data/MANIFEST.json` | Store counts, schema, SHA-256, `relate-db` version, embedding model | Created when needed |
+| `data/MANIFEST.json` | Store counts, schema, SHA-256, `relate-db` version, baseline embedding model | Created when needed |
 | `.env.example` | Model host, model name and optional API key slots | Yes |
 | `mcp_config.example.json` | Example MCP client config for the RelatePack server | Created when needed |
 | `CONTRIBUTING.md` | These rules | Yes |
