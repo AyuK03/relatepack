@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | P5.1 full-text anchors and P5.2 any store, on the seed graph | P4.2 D2, then P4.4 adapters, D2 questions (P7.1) and P3.3 MCP | P4.4 waits for P1.1 (`m2/open-store`); P6.4 waits for P3.5 |
+| M1 | D2 questions (P7.1) and P4.4 adapters (after `m2/open-store`) | P3.3 MCP, P5.3 compile on D1 and D2 | P4.4 waits for P1.1; P6.4 waits for P3.5 |
 | M2 | P12.1 causal direction | P1.1 `open_store()`, P1.2 store build script, then P12.2 probes | Nothing |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
@@ -139,7 +139,7 @@ Audited against the repo on 8 Dec 2026.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P4.1 | M2 | P1.2, P1.3, P1.4 | D1 is in `data/vault/`: about 50 notes and 8 services per the spec schema, with 15+ traps per the spec's trap table. The trap list exists only in `data/traps/` (local). `data/eng_vault.rl` and `data/MANIFEST.json` are built; the vault is committed after the first open. **Schema addition (8 Dec, from P2.6):** resolved incidents link to their fix with `(Incident)-[:RESOLVED_BY]->(PR)`, where the PR's `merged_at` is not before `occurred_at`. **Schema addition (9 Dec, for Phase 12):** validity intervals, the value each `MODIFIED` edge set, resolved past incidents, and no `CAUSED_BY` on incidents used in root-cause questions; see "Data and schema" in the spec. New trap types: expired dependency, redundant route, and the same pattern with a different cause | [ ] | | |
-| P4.2 | M1 | P1.1 | D2 (Relate docs graph) has a fetch script in `data/external/` and loads into its own `.rl`; a copy is committed only if the licence allows (Q-004) | [ ] | | |
+| P4.2 | M1 | P1.1 | D2 (Relate docs graph) has a fetch script (`python -m relatepack.d2 fetch`, pinned by SHA-256) and loads into its own `.rl` (`build`); the licence allows a copy, which is committed in `data/external/d2/` with its licence (Q-004, D-035) | [x] | m1/d2-docs-graph | 2026-12-09 |
 | P4.3 | M2 | P1.2 | D3 (relate-ideas vault, CC-BY-4.0) has a fetch script and a `.rl`. First dataset to cut | [ ] | | |
 | P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` only if time allows | [ ] | | |
 
@@ -148,8 +148,8 @@ Audited against the repo on 8 Dec 2026.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P5.0 | M1 | P2.6, P3.4 | Relate-native constrained bridge search: the intent's edge types and time rule are applied inside the Cypher path search (max 4 hops, sorted), not after it. Every new form is probed first and recorded in `docs/relate-dialect-findings.md`. Tests compare it with the Python search on random graphs; which one the compiler uses is logged as a decision that updates D-010 | [x] | m1/skeleton | 2026-12-08 |
-| P5.1 | M1 | P1.1, P1.2 | Anchor resolver: exact `:Entity(id)` and name match, then Relate full-text search, sorted by score and id, with no embeddings (D-024). A weak or tied full-text match is reported, not guessed. It works without Ollama. Done on the fixture: exact id, name and key match | [~] | m1/skeleton | |
-| P5.2 | M1 | P5.0, P5.1, P2.5, P2.6, P4.4 | The expander uses only verified Cypher forms, sorted before every `LIMIT`; load, classify, anchors, expand and pack are wired together; aliases are made from every id in the store; a single anchor with a target expands 4 hops, not 2, so that every candidate is in the graph; target labels are inferred from the store's labels via `db.labels()`; a store without a profile gets a default one (lookup, all edge types, no time filter). Done on the fixture: everything except the adapter, the default profile and inferring new targets (a target the store lacks is dropped with a warning). The 4-hop expansion is slow around hubs (see the dialect findings, probe 9): measure it on D2 | [~] | m1/skeleton | |
+| P5.1 | M1 | P1.1, P1.2 | Anchor resolver: exact `:Entity(id)` and name match, then Relate full-text search, sorted by score and id, with no embeddings (D-024). A weak or tied full-text match is reported, not guessed. It works without Ollama. Done on the fixture: exact id, name and key match, then full-text (D-033); the built store needs the `entity_text` index from P1.2 | [~] | m1/skeleton | |
+| P5.2 | M1 | P5.0, P5.1, P2.5, P2.6, P4.4 | The expander uses only verified Cypher forms, sorted before every `LIMIT`; load, classify, anchors, expand and pack are wired together; aliases are made from every id in the store; a single anchor with a target expands 4 hops, not 2, so that every candidate is in the graph; target labels are inferred from the store's labels via `db.labels()`; a store without a profile gets a default one (lookup, all edge types, no time filter). Done on the fixture: everything except the adapter (P4.4); the generic profile and targets from `db.labels()` are built (D-033). The 4-hop expansion is slow around hubs (see the dialect findings, probe 9): measure it on D2 | [~] | m1/skeleton | |
 | P5.3 | M1 | P5.2, P3.1, P4.1, P4.2, P7.1 | `relatepack compile` works end to end on D1 and D2; a compile-twice hash test passes on real questions; compile time is measured | [ ] | | |
 
 ## Phase 6: Verifier and MCP tools
@@ -260,4 +260,6 @@ Cut from the top first:
 | 2026-12-09 | P3.2, P4.3, P9.3 | `61531b3` | Moved back to M2, because M1 has already done the six steps of Phase 2 (D-031). |
 | 2026-12-09 | P3.6, P12.1, modules | `61531b3` | Merged main. M2's decisions are now D-024 to D-032 and lessons L-018 to L-020. P3.6 is reduced to what `answer.py` lacks. |
 | 2026-12-09 | Plan | `350f62e` | Merged main after the history rewrite. M2's headline decision is now D-032, because main uses D-023. M2's clone was reset to the new history. |
+| 2026-12-09 | P5.1, P5.2 | `6397c43` | Full-text anchors with a strict rule for weak, tied and unknown names; generic profile for other schemas; `anchor_matches` in the compilation; full-text index in the seed fixture; probe 12; D-033 and L-021 logged. |
+| 2026-12-09 | P4.2 | `34fc1d1` | D2 committed with its licence and built by `python -m relatepack.d2`; it loads on `relate-db` 1.5.0. Expansion and bridge search rewritten after a D2 compile took 257 s (now about 0.1 s); stricter anchors for ordinary words; Q-004 decided; D-034, D-035 and L-022 logged. |
 | 2026-12-09 | P6.4, Q-009, Q-010 | pending | P6.4 added (verifier on real model answers); Q-009 closed with D-027, on condition that the verifier reads the same directions; Q-010 proposes a workload split; README and ARCHITECTURE show prevention points as planned. |

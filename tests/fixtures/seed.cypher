@@ -6,6 +6,9 @@
 
 CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE;
 
+// Full-text search for anchors that the question describes rather than names (D-024)
+CREATE FULLTEXT INDEX entity_text IF NOT EXISTS FOR (n:Entity) ON EACH [n.name, n.title, n.summary, n.key];
+
 CREATE
   (:Entity:Service {id: 'svc-checkout', name: 'checkout-api', tier: 0, repo: 'shop/checkout', summary: 'Takes orders'}),
   (:Entity:Service {id: 'svc-cache', name: 'session-cache', tier: 1, repo: 'shop/session-cache', summary: 'Stores signed-in sessions'}),
