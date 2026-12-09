@@ -141,7 +141,7 @@ flowchart LR
   J --> C["Budget curve"]
 ```
 
-The arms are listed in the [README](../README.md#benchmark-arms), and the protocol is in [Benchmark protocol](SPEC.md#benchmark-protocol).
+The arms are listed in the [README](../README.md#results), and the protocol is in [Benchmark protocol](SPEC.md#benchmark-protocol).
 
 ## How we know it's right
 
