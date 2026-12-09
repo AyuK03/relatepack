@@ -1,7 +1,7 @@
 [project]
 name = "relatepack"
 version = "0.1.0"
-description = "Compile small, cited, verifiable prompts from a local Relate graph, so 3B-8B local models answer multi-hop questions from about 500 tokens instead of about 5,000."
+description = "Checked explanations and prevention points from a small local model: a local Relate graph does the reasoning, and every claim is verified."
 readme = "README.md"
 authors = [
     { name = "Ayushi Kandpal", email = "99130870+AyuK03@users.noreply.github.com" }
