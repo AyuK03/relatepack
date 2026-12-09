@@ -2,7 +2,7 @@
   "dataset": "seed graph (synthetic)",
   "relate_db": "1.5.0",
   "cases_sha256": "3232564b69b389e6ca79f82b8e3dab42cad948fc1a025a2ac602c05dd698b3a9",
-  "graph_sha256": "238e60e55b2d414d5ee062745fbe8e6d1facc76556b2da66d0c31f226dc18e0c",
+  "graph_sha256": "4010f45102e21a572978f73711aa6bd7f48ad3038ab9dcd2a95226cbc17817bf",
   "total": {
     "wrong": 31,
     "detected": 31,
