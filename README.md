@@ -83,8 +83,8 @@ flowchart LR
 | Load | Embedded library: `relate.connect(path, read_only=True)`, or `:memory:` for the seed graph | No server, and a compile cannot change the store |
 | Classify | `CALL db.labels()`, `CALL db.relationshipTypes()` | A question can only target labels, and follow types, that the store has |
 | Resolve anchors | Unique constraint on `:Entity(id)`, then a full-text index (`SEARCH ... FULLTEXT INDEX`) | Exact, indexed lookups across all labels; a question that describes an entity instead of naming it still finds it, and a tie is reported, not guessed |
-| Find bridges | `SHORTEST k` over a quantified path pattern with inline predicates | Relate searches around changes that came too late, so it finds the longer valid path |
-| Expand | Quantified relationships `-[r]-{1,2}`, `{1,4}` for target questions, sorted before `LIMIT` | The candidate graph is the same on every run |
+| Find bridges | `ALL SHORTEST` over a quantified path pattern with inline predicates, inside the nodes near both ends | Relate searches around changes that came too late, so it finds the longer valid path, and stays fast around hubs |
+| Expand | One hop at a time from the nodes found so far, sorted before `LIMIT` | The candidate graph is the same on every run, in milliseconds even on D2 |
 | Verify | A separate `:memory:` database per compilation, and a quantified pattern with a direction for each type | Each claim is checked against exactly the facts the model saw |
 
 ## Setup and run
@@ -125,6 +125,7 @@ uv run ruff check .
 ## Where the data lives
 
 - `tests/fixtures/seed.cypher`: the synthetic seed graph used by the commands above and by the tests.
+- `data/external/d2/graph.cypher`: D2, the Relate documentation graph, published by the Relate project under Apache-2.0 (pinned copy, [details](data/external/d2/README.md)). Build it into `data/d2_docs.rl` with `uv run python -m relatepack.d2 build`, then use `--store data/d2_docs.rl`.
 - `data/eng_vault.rl`: the committed Relate store (not built yet).
 
 ## Results
