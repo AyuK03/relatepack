@@ -1,6 +1,6 @@
 # Relate dialect findings
 
-What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07 (probes 9 and 10 on 2026-12-08, probes 11 to 13 on 2026-12-09). Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (CONTRIBUTING.md, golden rule 3); for anything new, add a probe test first and record the result here.
+What `relate-db` 1.5.0 and the Relate CLI v1.5.0 actually accept, tested on 2026-12-07 (probes 9 and 10 on 2026-12-08, probes 11 to 13 and the vault write and link probes on 2026-12-09). Every row is backed by a test in [tests/test_relate_dialect.py](../tests/test_relate_dialect.py), which runs on every commit. Use only forms listed here as working (CONTRIBUTING.md, golden rule 3); for anything new, add a probe test first and record the result here.
 
 Sources: the installed `relate` agent skill, `relate agent-context`, `relate <command> --help`, and the Relate docs pages `reference/cypher/search.md`, `guides/cypher/full-text-and-hybrid-search.md` and `guides/storage/obsidian-vault.md` on relatedb.ai.
 
@@ -56,7 +56,12 @@ Sources: the installed `relate` agent skill, `relate agent-context`, `relate <co
 - Layout: one top-level folder per label, one note per node, the filename is the node key. Frontmatter scalars become properties, and extra labels go under `labels:`. A frontmatter key holding `[[Folder/note]]` links becomes relationships of that type.
 - Map form for relationship properties: a list entry `{protocol: http, target: "[[Service/session-cache]]"}`. The property survives `relate clone` into `.rl`.
 - A map-form relationship type must appear at least once somewhere in the vault as a bare `"[[Folder/note]]"` link, or the open fails.
-- The first open must be writable and needs `--snapshot-format markdown`. It creates `.relate/` (manifest, WAL, lock files) and, per the vault guide, adds `type` and `name` to every note's frontmatter, sorts its keys, and adds `index.md` and `log.md` files. Later opens find the codec in `.relate/manifest.json` and need no flag.
+- The first open must be writable and needs `--snapshot-format markdown`. It creates `.relate/` (manifest and WAL), `.relate.lock` and `.relate.writer`, and leaves the notes as they are. Later opens find the codec in `.relate/manifest.json` and need no flag.
+- A write to the vault rewrites the notes and adds `index.md` and `log.md`. In `tests/fixtures/mini_vault/`, one `SET` also renamed notes after their body text and moved them to an `Entity/` folder. Never write to a vault that people edit.
+- The vault still opens without its lock and WAL files. `.relate/manifest.json` records each note's modification time, so it differs between clones.
+- A link to a note that does not exist is not an error: it creates a node with the folder's label and only a `name`.
+- If a note has a `name` and the folder's key is `name`, the open can fail when it differs from the filename (`key property 'name' value 'X' does not match its filename 't'`). Keep them the same.
+- The bytes of a cloned `.rl` differ on every build, so compare stores by content.
 - `relate clone` from a vault to `.rl` must name the destination codec: `--to-snapshot-format parquet` (or `json`).
 - `relate info --database <store>.rl --json` returns: `layout` (`bundle`), `superblock_version`, `codec`, `format_version`, `checkpoint_lsn`, `commit_ts`, `total_bytes`, `wal_segments`, `node_count`, `rel_count`, `indexes`, `constraints`.
 - Gotcha: `relate query -d <path>.rl` on a path that does not exist silently creates an empty store. Open committed stores with `--read-only` (which refuses to create one).
