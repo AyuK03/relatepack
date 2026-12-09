@@ -28,7 +28,7 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 
 | Area | v1.0 | v1.1 |
 | --- | --- | --- |
-| Lead message | Compiler plus citations | Compression first: same small model, a tenth of the prompt, more right answers. Citations support that claim. |
+| Lead message | Compiler plus citations | Compression first: same small model, a tenth of the prompt, more right answers. Citations support that claim. Replaced by D-032: see the table above. |
 | Packing | Edges scored independently, then sorted | Bridge-first connected packing: a deletion-minimal proof core is pinned, then the budget is filled only with edges that touch what is already packed. No disconnected fragments. |
 | Determinism | Claimed | Provable: sort before every `LIMIT`, an indexed `:Entity(id)`, stable tie-breaks, a SHA-256 hash of every prompt, and a compile-twice hash test |
 | Verifier | Cited IDs exist; a path joins cited nodes | Typed checks (relation type and direction, time order, values, supersession, coverage, abstention) with four verdicts |
@@ -136,7 +136,7 @@ flowchart TD
   V["Relate markdown vault<br/>data/vault/, one note per node"] -->|relate clone| S["Relate store<br/>data/eng_vault.rl"]
   S --> L["1. Load<br/>.rl, markdown vault or Obsidian vault"]
   L --> A["2. Resolve anchors<br/>:Entity(id) match, then full-text search"]
-  A --> E["3. Find bridges and expand<br/>SHORTEST k between anchors, sorted neighbourhood of each"]
+  A --> E["3. Find bridges and expand<br/>ALL SHORTEST between anchors, sorted neighbourhood of each"]
   E --> P["4. Pack to a token budget<br/>intent-scoped bridges or candidates, proof core, connected fill, SHA-256 hash"]
   P --> G{"5. Check gaps<br/>valid paths within 4 hops?"}
   G -->|no| N["NO_GROUNDED_PATH<br/>context-gaps report"]
@@ -229,15 +229,15 @@ Relate finds the bridges, with the intent's edge types and time rule inside the 
 | Option | Finds a longer valid path when the shortest is invalid | Deterministic tie-break | Verdict |
 | --- | --- | --- | --- |
 | `SHORTEST 1`, then filter | No: the only path returned is discarded | Not controlled by us | Rejected |
-| `SHORTEST k` with inline predicates | Yes, when an incident is an anchor or the intent has no time rule | Yes, in Python, when every path of the best length was returned | Chosen |
+| `ALL SHORTEST` with inline predicates, inside the nodes within 2 hops of either end | Yes, when an incident is an anchor or the intent has no time rule | Yes, in Python: every path of the shortest length is returned | Chosen (D-034; `SHORTEST 32` took tens of seconds around D2's hubs) |
 | Breadth-first search in Python over the candidate edges | Yes, within 4 hops | Yes, on `(src_id, rel_type, dst_id)` | Fallback, and the reference in tests |
 
 1. Python reads every incident, PR and config of the store and works out which nodes and edges the time rule forbids. A PR outside the candidate graph can therefore still date a config.
-2. Relate runs `SHORTEST 32` between each anchor pair, at most 4 hops, around those nodes and edges.
+2. Relate runs `ALL SHORTEST` between each anchor pair, at most 4 hops, around those nodes and edges, and only through nodes within 2 hops of either end. Those hold every path of at most 4 hops.
 3. If neither end is an incident and the question names none, the time limit depends on the incidents each path meets, so the returned paths are checked afterwards.
-4. If 32 paths do not settle the answer (none is valid, or there may be more of the best length), the Python search runs on the 2-hop neighbourhoods of both ends, which contain every path of at most 4 hops. `stats.python_fallbacks` counts these pairs.
+4. If none of the shortest paths is valid, a longer valid one may still exist, so the Python search runs on the same 2-hop neighbourhoods. `stats.python_fallbacks` counts these pairs.
 
-Candidates for a single anchor are ranked in Python over the expanded graph. The expansion is 2 hops over all types, for the fill. For a target question, or when a bridge is missing, it adds 4 hops over the intent's types. Each expansion keeps the nearest 200 nodes and warns when it reaches that limit.
+Candidates for a single anchor are ranked in Python over the expanded graph. The expansion is 2 hops over all types, for the fill. For a target question, or when a bridge is missing, it adds 4 hops over the intent's types. Each expansion runs one query per hop, from the nodes found so far, and keeps the nearest 200 nodes, by distance and then id; it warns when it reaches that limit. A quantified pattern such as `-[r]-{1,4}` lists every path rather than every node, and took minutes around a D2 hub (D-034, L-022).
 
 Tests compare the Python search with an exhaustive one, and Relate's bridges with the Python search, on random graphs.
 
@@ -246,7 +246,7 @@ Tests compare the Python search with an exhaustive one, and Relate's bridges wit
 `match_anchors` in `src/relatepack/compiler.py` finds up to three anchors (D-024, D-033). No model or embedding is involved.
 
 1. **Exact match.** Every run of up to five words from the question is looked up as an id, in the case written or in lower or upper case, with "PR 412" also read as `pr-412`. Failing that, it is matched against a `name` or `key`, in any case. The longest match wins, so `session-cache-v2` is never taken for `session-cache`.
-2. **Unknown names.** A word written like a name (joined with `-`, `_`, `.` or `/`, or letters mixed with digits, such as `v2`) that is not in the store is reported as "not found in the store". It is never searched for by its parts.
+2. **Ordinary and unknown words.** One plain lower-case word, such as "command", is never taken as a name, because D2 has pages and sections with such names. A word written like a name (with a digit, `_`, `.` or `/`, such as `session-cache-v2` or `v2`) that is not in the store is reported as "not found in the store". It is never searched for by its parts.
 3. **Full text.** If fewer than three anchors were found, the remaining words are searched with Relate's full-text index on `:Entity` over `name`, `title`, `summary` and `key`. Stop words, and the words of the profile's own phrases such as "caused" or "which PR", are left out first. The best hit becomes one more anchor only if it shares at least two words with the question and scores at least 1.5 times the next hit. Otherwise the candidates are named in a warning, not guessed.
 
 `compilation.json` records how each anchor was found (`anchor_matches`: `id`, `name` or `full_text`, with the shared words). A store without the full-text index uses exact matches only, with a warning.
@@ -386,7 +386,7 @@ One synthetic dataset tells the story and carries planted traps; two datasets th
 | Id | Dataset | Source and licence | Why it is here |
 | --- | --- | --- | --- |
 | D1 | Engineering Incident and Architecture Vault | Synthetic, about 50 notes, 8 services, written for this project | The story dataset, with 15+ planted traps |
-| D2 | Relate docs graph | Published by Neo4j at `relatedb.ai/docs/graph.cypher` (licence to confirm) | Real data the judges know |
+| D2 | Relate docs graph | Published by Neo4j at `relatedb.ai/docs/graph.cypher`, Apache-2.0; a pinned copy is committed in `data/external/d2/` | Real data the judges know: 4,319 nodes and 9,521 relationships; loads on `relate-db` 1.5.0 |
 | D3 | relate-ideas vault | `github.com/jexp/relate-ideas`, CC-BY-4.0, already a Relate markdown store | A real Markdown vault written by a judge; proves "point it at any vault" |
 | D4 (optional) | MetaQA two- and three-hop sample | Public multi-hop question set over a movie knowledge base (licence to check) | A larger public benchmark |
 
@@ -487,8 +487,8 @@ CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE;
 
 // Bridges between two anchors, as the compiler runs it: the predicates restrict
 // the search itself (verified, probe 9)
-MATCH p = SHORTEST 32 (a:Entity {id: $start})
-  ((x)-[r:MODIFIED|READS|DEPENDS_ON|AFFECTED|CAUSED_BY]-(y:Entity WHERE NOT y.id IN $blocked)
+MATCH p = ALL SHORTEST (a:Entity {id: $start})
+  ((x)-[r:MODIFIED|READS|DEPENDS_ON|AFFECTED|CAUSED_BY]-(y:Entity WHERE y.id IN $near AND NOT y.id IN $blocked)
    WHERE NOT [startNode(r).id, type(r), endNode(r).id] IN $blocked_edges){1,4}
   (b:Entity {id: $end})
 RETURN p ORDER BY length(p);
@@ -498,13 +498,13 @@ RETURN p ORDER BY length(p);
 MATCH p = SHORTEST 1 (a:Entity {id: $anchorA})-[*1..4]-(b:Entity {id: $anchorB})
 RETURN p;
 
-// Candidate neighbourhood, sorted before the limit
-// (a single anchor with a target needs {1,4}, because candidates can be 4 hops away)
-// (verified: quantified relationship form, r is a list, size(r) is the hop count)
-MATCH (s:Entity {id: $anchor})-[r:DEPENDS_ON|READS|MODIFIED|GOVERNS|AFFECTED|CAUSED_BY|RESOLVED_BY|OWNS|SUPERSEDES]-{1,2}(n:Entity)
-RETURN n.id AS id, min(size(r)) AS hops
-ORDER BY hops, id
-LIMIT 200;
+// Candidate neighbourhood, one hop at a time from the nodes found so far, sorted before
+// the limit (verified, probe 13); run up to 4 times for a single anchor with a target
+MATCH (u:Entity)-[r]-(n:Entity)
+WHERE u.id IN $frontier AND NOT n.id IN $found
+RETURN DISTINCT n.id AS id
+ORDER BY id
+LIMIT $limit;
 
 // All edges among the candidate nodes, in stable order
 MATCH (u:Entity)-[r]->(v:Entity)
@@ -620,7 +620,7 @@ Relate is the engine of every stage, not just storage: the compiler, baselines a
 | Single-file `.rl` | `data/eng_vault.rl`, the committed store | Verified |
 | In-memory engine (`:memory:`) | One database per compilation in the verifier; the seed graph, unit tests and ablations | Verified |
 | Constraints | Unique `:Entity(id)` for indexed anchor lookups | Verified, exact syntax tested |
-| Cypher 25 path selectors and quantified paths | Bridge search with `SHORTEST k` and inline predicates; bounded multi-hop expansion; directed claim checks in the verifier | Verified, all forms tested |
+| Cypher 25 path selectors and quantified paths | Bridge search with `ALL SHORTEST` and inline predicates; hop-by-hop expansion; directed claim checks in the verifier | Verified, all forms tested |
 | Hybrid search (full-text plus vector) | Baseline arm B | Verified, syntax tested; needs the `hybrid-search` preview |
 | Full-text search | Anchor fallback | Verified, syntax tested |
 | Exact vector search | Baseline arms A and D (Relate's vector index is an exact scan) | Verified |
@@ -686,7 +686,7 @@ relatepack/
 │   ├── eng_vault.rl          # committed single-file store
 │   ├── MANIFEST.json         # counts, content sha256, relate-db and CLI versions, baseline embedding model
 │   ├── traps/                # local only, except its README
-│   └── external/             # fetch scripts for D2, D3, D4
+│   └── external/             # D2 (pinned copy, licence, readme); fetch scripts for D3, D4
 ├── queries/                  # tested Cypher templates
 ├── scripts/build_store.py    # markdown vault to .rl store and MANIFEST.json
 ├── src/
@@ -699,6 +699,7 @@ relatepack/
 │       ├── intent.py         # question intent and target, from editable rules
 │       ├── profiles/         # intent.yaml (phrases, edge types, time rule per intent), verbs.yaml (verifier)
 │       ├── time_order.py     # which paths may answer a question: edge types and time order
+│       ├── d2.py             # fetch and build the D2 store
 │       ├── compiler.py       # question to prompt: anchors, bridges in Relate, expansion
 │       ├── store.py          # opens existing stores, read-only by default
 │       ├── cypher.py         # graphs to and from Relate; loads the seed graph
@@ -872,12 +873,13 @@ Several entries in this hackathon build context packs or cite graph paths, among
 
 ## Open questions for the team
 
-- [ ] **Direction of causal candidates.** Should "Which PR caused X?" rank paths that run from effect to cause first (Q-009)? Proposed answer: allow only those (D-027).
+- [x] **Direction of causal candidates.** Causal paths may only run from cause to effect (D-027, closes Q-009). The verifier reads the same directions, so every pinned cause can be stated as "X caused Y" (P12.1).
 - [ ] **Baseline count in the pitch.** P0 has five baselines (A–E); text-to-Cypher (F) is P1. Say "five baselines" unless F ships, and fill \[n\] in "How we differ" from what actually ran.
-- [x] **Time-order rule inside shortest paths.** Inline predicates in Relate's `SHORTEST k`, with a Python search as the fallback; see "Where the search runs" (D-018, which updates D-010; closes Q-002). The rule itself now depends on the intent (D-013).
+- [x] **Time-order rule inside shortest paths.** Inline predicates in Relate's `ALL SHORTEST`, with a Python search as the fallback; see "Where the search runs" (D-018, which updates D-010; closes Q-002). The rule itself now depends on the intent (D-013).
 - [ ] **Embedding model for the baselines.** Pick one small local model, then pin its name and file hash in `MANIFEST.json`. Anchors use no embeddings (D-024).
-- [ ] **D2 licence.** Confirm the terms of `relatedb.ai/docs/graph.cypher` before committing a copy; otherwise commit only the fetch script.
+- [x] **D2 licence.** Apache-2.0, generated in `relatedb/relate-web`; a pinned copy is committed with its licence (Q-004).
 - [ ] **D4 (MetaQA).** Check the licence; drop it if unclear, since it is optional.
 - [x] **Team size.** Two people; owners and cut order are in [PLAN.md](PLAN.md) (Q-006).
+- [ ] **Workload split.** Member 1 takes the baselines (P8.1) and `doctor` (P3.2) from Member 2 (Q-010), if Member 2 agrees.
 - [ ] **Reference hardware.** Choose the laptop used for every TTFT number and state it in the results.
 - [x] **Question author.** Member 1, who does not build D1 and never opens `data/traps/` (Q-008).

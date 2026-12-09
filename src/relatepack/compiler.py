@@ -33,7 +33,6 @@ MAX_ANCHORS = 3
 NEAR_HOPS = 2  # candidate graph around each anchor
 CANDIDATE_LIMIT = 200  # nodes per expansion, nearest first
 NO_LIMIT = 2**53
-SHORTEST_K = 32  # paths Relate returns per anchor pair
 PHRASE_WORDS = 5  # longest entity name looked up, in words
 
 _WORD = re.compile(r"\w(?:[\w./:#-]*\w)?")
@@ -41,9 +40,9 @@ TEXT_FIELDS = ("name", "title", "summary", "key")  # what the full-text index co
 TEXT_HITS = 5  # full-text results compared
 TEXT_WORDS = 2  # words a full-text match must share with the question
 TEXT_LEAD = 1.5  # how far the best score must be ahead of the next
-# Words written like a name: joined with - _ . or /, or letters with digits ("v2"). Plain numbers and
-# plurals such as "504s" are ordinary words.
-_NAME_LIKE = re.compile(r"\w+(?:[-_./]\w+)+|(?=\w*[a-z])(?=\w*\d)(?!\d+s\b)\w+", re.IGNORECASE)
+# Words written like a name: with a digit, "_", "." or "/" ("session-cache-v2", "pr-999", "jwt_ttl").
+# Plain numbers, plurals such as "504s" and hyphenated words such as "full-text" are ordinary words.
+_NAME_LIKE = re.compile(r"(?=[\w./-]*(?:\d|_|\w[./]\w))(?!\d+s?\b)\w[\w./-]*\w", re.IGNORECASE)
 STOP_WORDS = frozenset(
     [
         "a",
@@ -147,7 +146,7 @@ class Stats:
     candidate_edges: int = 0
     anchor_pairs: int = 0
     relate_bridges: int = 0  # bridges found by Relate's SHORTEST
-    python_fallbacks: int = 0  # pairs where Relate's k paths did not settle the answer
+    python_fallbacks: int = 0  # pairs where Relate's shortest paths were all invalid
     truncated_expansions: int = 0  # expansions that reached CANDIDATE_LIMIT
     default_profile: bool = False  # the store shares no relationship type with the profile
 
@@ -286,6 +285,8 @@ def match_anchors(
     for (start, end), phrase in sorted(phrases.items(), key=lambda x: (x[0][0] - x[0][1], x[0])):
         if any(start < e and s < end for s, e, *_ in taken):
             continue
+        if re.fullmatch(r"[a-z]+", phrase):
+            continue  # one ordinary word, such as "command", is not taken as a name (D-034)
         found = [form for form in id_forms(phrase) if form in ids] or names.get(phrase.lower(), [])
         if found:
             how = "id" if found[0] in ids else "name"
@@ -414,15 +415,28 @@ def expand(
     *,
     limit: int = NO_LIMIT,
 ) -> dict[str, int]:
-    """Return the nodes within some hops of the anchor, nearest first, and their distances."""
+    """Return the nodes within some hops of the anchor, nearest first, and their distances.
+
+    One query per hop, from the nodes found so far (D-034). A quantified pattern such as
+    -[r]-{1,4} lists every path instead of every node, which took minutes around a hub in D2.
+    Nodes are ordered by distance, then id, so the limit always keeps the same ones.
+    """
+    found = {anchor: 0}
+    frontier = [anchor]
     if types is not None and not types:
-        return {anchor: 0}
-    rows = db.execute(
-        f"MATCH (s:Entity {{id: $anchor}})-[r{type_filter(types)}]-{{1,{hops:d}}}(n:Entity) "
-        "RETURN n.id AS id, min(size(r)) AS hops ORDER BY hops, id LIMIT $limit",
-        {"anchor": anchor, "limit": limit},
-    ).fetchall()
-    return {**{row["id"]: row["hops"] for row in rows}, anchor: 0}
+        return found
+    for hop in range(1, hops + 1):
+        if not frontier or len(found) - 1 >= limit:
+            break
+        rows = db.execute(
+            f"MATCH (u:Entity)-[r{type_filter(types)}]-(n:Entity) "
+            "WHERE u.id IN $frontier AND NOT n.id IN $found "
+            "RETURN DISTINCT n.id AS id ORDER BY id LIMIT $limit",
+            {"frontier": frontier, "found": sorted(found), "limit": limit - (len(found) - 1)},
+        ).fetchall()
+        frontier = [row["id"] for row in rows]
+        found.update(dict.fromkeys(frontier, hop))
+    return found
 
 
 @dataclass(frozen=True)
@@ -430,15 +444,17 @@ class BridgeSearch:
     """Finds the shortest valid path between two anchors inside Relate.
 
     With an incident anchor the time limit of a path is fixed, so the rule becomes a list of nodes
-    and edges that no path may use, and SHORTEST searches around them. Without one, the limit
+    and edges that no path may use, and ALL SHORTEST searches around them. Without one, the limit
     depends on the incidents each path meets, so the paths are checked afterwards.
+
+    The search may only enter nodes within 2 hops of either end: that holds every path of at most
+    4 hops, and keeps the search fast around hubs (D-034).
     """
 
     db: relate.Connection
     rule: PathRule
     types: frozenset[str] | None  # the rule's types that the store has
     timeline: Subgraph
-    k: int = SHORTEST_K
 
     def shortest(self, a: str, b: str) -> tuple[Path | None, bool]:
         """Return the path, and whether Relate settled the answer (None then means no path)."""
@@ -453,8 +469,9 @@ class BridgeSearch:
                 return None, True
             blocked = [i for i in sorted(self.rule.changes) if self.rule.extend(state, i) is None]
         rows = self.db.execute(
-            f"MATCH p = SHORTEST {self.k:d} (a:Entity {{id: $start}})"
-            f"((x)-[r{type_filter(self.types)}]-(y:Entity WHERE NOT y.id IN $blocked) "
+            "MATCH p = ALL SHORTEST (a:Entity {id: $start})"
+            f"((x)-[r{type_filter(self.types)}]-(y:Entity WHERE y.id IN $near "
+            "AND NOT y.id IN $blocked) "
             "WHERE NOT [startNode(r).id, type(r), endNode(r).id] IN $blocked_edges)"
             f"{{1,{MAX_HOPS:d}}}(b:Entity {{id: $end}}) "
             "RETURN [r IN relationships(p) | {src: startNode(r).id, rel: type(r), "
@@ -462,6 +479,7 @@ class BridgeSearch:
             {
                 "start": start,
                 "end": end,
+                "near": sorted(self.near(start, end)),
                 "blocked": blocked,
                 "blocked_edges": [
                     list(e.key) for e in self.timeline.edges if not self.rule.edge_ok(e)
@@ -471,18 +489,20 @@ class BridgeSearch:
         paths = [tuple(map(to_edge, row["edges"])) for row in rows]
         valid = [edges for edges in paths if self.rule.allows(start, end, edges)]
         best = min(valid, key=lambda es: (len(es), [e.sort_key for e in es]), default=None)
-        # With k paths there may be more. The best is certain only if a longer one was also
-        # returned: then every path of its length was, and the tie-break saw them all.
-        complete = len(paths) < self.k or (best is not None and max(map(len, paths)) > len(best))
-        if not complete:
+        # Every shortest path came back, so the tie-break saw them all. If none of them is valid,
+        # a longer valid one may still exist, and only the Python search can find it.
+        if paths and best is None:
             return None, False
         return (None if best is None else Path(start, end, best)), True
 
-    def fallback(self, a: str, b: str) -> Path | None:
-        """Search in Python. Every node on a path of at most 4 hops is within 2 of one end."""
+    def near(self, a: str, b: str) -> set[str]:
+        """Every node on a path of at most 4 hops between a and b is within 2 hops of one end."""
         half = (MAX_HOPS + 1) // 2
-        ids = {i for end in (a, b) for i in expand(self.db, end, half, self.types)}
-        return shortest_bridge(read_graph(self.db, ids), a, b, rule=self.rule)
+        return {i for end in (a, b) for i in expand(self.db, end, half, self.types)}
+
+    def fallback(self, a: str, b: str) -> Path | None:
+        """Search in Python, over the same nodes."""
+        return shortest_bridge(read_graph(self.db, self.near(a, b)), a, b, rule=self.rule)
 
     def all_pairs(self, anchors: Iterable[str], stats: Stats) -> Bridges:
         paths, missing = [], []
@@ -532,7 +552,6 @@ def compile_question(
     *,
     max_tokens: int,
     profile: Profile | None = None,
-    shortest_k: int = SHORTEST_K,
 ) -> Compilation:
     """Compile a question into a prompt of at most max_tokens (see pack() for the exceptions).
 
@@ -561,7 +580,7 @@ def compile_question(
     rule = PathRule.build(
         timeline, anchors, rules.time_rule, edge_types=rules.edge_types, target=target
     )
-    bridges = BridgeSearch(db, rule, types, timeline, shortest_k).all_pairs(anchors, stats)
+    bridges = BridgeSearch(db, rule, types, timeline).all_pairs(anchors, stats)
 
     ids = {*anchors, *(i for path in bridges.paths for i in path.node_ids)}
     # Candidates can be 4 hops away, and so can the nodes that explain a missing bridge.
