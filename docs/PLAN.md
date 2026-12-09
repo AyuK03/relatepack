@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | D2 questions (P7.1) and P4.4 adapters (after `m2/open-store`) | P3.3 MCP, P5.3 compile on D1 and D2 | P4.4 waits for P1.1; P6.4 waits for P3.5 |
+| M1 | P7.1 D2 questions: review the 40 questions, then freeze (P7.2) | P4.4 adapters, P3.3 MCP, D1 questions once D1 is merged | D1 questions wait for P4.1 (`m2/d1-vault`) |
 | M2 | P12.1 causal direction | P4.1 D1 vault and traps (after Q-011) | Nothing |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
@@ -272,3 +272,4 @@ Cut from the top first:
 | 2026-12-09 | Tests | `a363400` | Duplicate verifier rows removed (the published case set covers them), the later-fix test collapsed into one loop, the smoke test deleted: 425 items to 392, 215 functions to 214. CONTRIBUTING.md has a Tests section to keep the suite lean. |
 | 2026-12-10 | History | pending | Tool names and tool-only configuration removed from every commit; `AGENTS.md` is now `CONTRIBUTING.md`, rewritten as a team document with the docs-sync and Cypher rules; commit hashes in this file updated; D-037 logged. |
 | 2026-12-10 | README | pending | README rewritten for judges: pitch, quick start with real output, how it uses Relate, D2 commands, data table, verifier results, benchmark arms, status table and licence. |
+| 2026-12-10 | P7.1 | pending | 40 D2 questions in `eval/questions/d2.jsonl`, every gold id and chain step checked against the built D2 store; groups follow the chain's hop count; Q-012 opened on scoring negative questions. Not frozen yet. |
