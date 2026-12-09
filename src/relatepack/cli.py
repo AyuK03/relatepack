@@ -15,6 +15,7 @@ import relate
 from relatepack.answer import AnswererUnavailable, ollama_answer, stub_answer
 from relatepack.compiler import FORMAT, compile_question
 from relatepack.cypher import open_fixture
+from relatepack.store import open_store
 from relatepack.verifier import verify
 
 PLANNED = {
@@ -31,9 +32,7 @@ def open_source(store: str) -> relate.Connection:
     """Open the seed fixture in memory, or an existing store read-only."""
     if store == "fixture":
         return open_fixture()
-    if not Path(store).exists():
-        raise FileNotFoundError(f"store not found: {store}")
-    return relate.connect(store, read_only=True)
+    return open_store(store)
 
 
 def _compile(args: argparse.Namespace) -> int:

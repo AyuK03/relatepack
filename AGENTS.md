@@ -136,6 +136,7 @@ summarise or quote anything in `data/traps/`.
 | `docs/SPEC.md` | Full technical specification; the source of truth | Yes |
 | `docs/PLAN.md` | Build plan: owners, module table, steps, definitions of done, status, cut order and changelog | Yes |
 | `docs/DECISIONS.md` | Decision log: decided and open questions, with reasons | Yes |
+| `docs/DATA_GUIDE.md` | How to write and build the D1 markdown vault | Yes |
 | `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results (backed by `tests/test_relate_dialect.py`) | Yes |
 | `docs/LESSONS.md` | Lessons learned: what went wrong, root cause, fix, and the rule or test that prevents it | Yes |
 | `JUDGES.md` | Copy-paste commands and expected output per OS | Created when needed |

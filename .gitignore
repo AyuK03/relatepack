@@ -30,6 +30,10 @@ wheels/
 *.rl.tmp.*
 *.wal
 !data/eng_vault.rl
+# Lock and WAL files that Relate adds to a markdown vault (D-036)
+.relate.lock
+.relate.writer
+**/.relate/wal/
 
 # Files written by the README commands
 /compilation.json
