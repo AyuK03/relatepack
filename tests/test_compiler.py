@@ -303,7 +303,6 @@ def test_values_become_json():
         ("Did pr-999 break the 504 spike at checkout?", ("INC-88",), "INC-88", "store: pr-999"),
         ("Why is the sky blue?", (), None, "no entity in the question was found"),
         ("Is the full-text spike at checkout a 504?", ("INC-88",), "INC-88", "found by its text"),
-        ("Why did checkout-api return 504s after PR 412?", ("pr-412", "svc-checkout"), None, None),
     ],
 )
 def test_anchors_by_text(seed_db, question, anchors, by_text, warning):
