@@ -24,9 +24,18 @@ def files(folder):
     return {p.relative_to(folder): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
 
 
-def note(**fields):
-    lines = [f"{key}: {value}" for key, value in fields.items()]
+def note(name, **fields):
+    lines = [f"{key}: {value}" for key, value in {"name": name, **fields}.items()]
     return "\n".join(["---", "type: Service", *lines, "---", "Text.", ""])
+
+
+INVALID_NOTES = {
+    "dup": (note("dup", labels="[Entity]", id="checkout-api"), "'checkout-api' is used 2 times"),
+    "noid": (note("noid", labels="[Entity]"), "Service 'noid' needs"),
+    "num": (note("num", labels="[Entity]", id=412), "Service '412' needs"),
+    "nolabel": (note("nolabel", id="nolabel"), "Service 'nolabel' needs"),
+    "link": (note("link", labels="[Entity]", id="link", READS='["[[Config/gone]]"]'), "'gone'"),
+}
 
 
 @pytest.fixture
@@ -74,28 +83,16 @@ def test_rebuild_gives_the_same_manifest_and_a_changed_note_does_not(vault, tmp_
 
 
 @needs_cli
-@pytest.mark.parametrize(
-    ("body", "message"),
-    [
-        (note(labels="[Entity]", id="checkout-api", name="extra"), "'checkout-api' is used 2"),
-        (note(labels="[Entity]", name="extra"), "Service 'extra' needs"),
-        (note(labels="[Entity]", id=412, name="extra"), "Service '412' needs"),
-        (note(id="extra", name="extra"), "Service 'extra' needs"),
-        (
-            note(labels="[Entity]", id="extra", name="extra", READS='["[[Config/no-such]]"]'),
-            "no-such",
-        ),
-    ],
-    ids=["duplicate id", "no id", "number as id", "no Entity label", "broken link"],
-)
-def test_invalid_vault_is_refused_and_the_old_store_is_kept(vault, tmp_path, capsys, body, message):
+def test_invalid_vault_lists_every_problem_and_keeps_the_old_store(vault, tmp_path, capsys):
     out = tmp_path / "out" / "mini.rl"
     builder.build_store(vault, out)
     before = files(out.parent)
 
-    (vault / "Service" / "extra.md").write_text(body, encoding="utf-8")
+    for name, (body, _) in INVALID_NOTES.items():
+        (vault / "Service" / f"{name}.md").write_text(body, encoding="utf-8")
     assert builder.main(["--vault", str(vault), "--out", str(out)]) == 2
-    assert message in capsys.readouterr().err
+    error = capsys.readouterr().err
+    assert [message for _, message in INVALID_NOTES.values() if message not in error] == []
     assert files(out.parent) == before
 
 

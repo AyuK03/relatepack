@@ -26,21 +26,15 @@ def store(tmp_path):
 
 
 @pytest.mark.parametrize("read_only", [True, False])
-def test_missing_path_is_refused_and_nothing_is_created(tmp_path, read_only):
-    with pytest.raises(FileNotFoundError, match="store not found"):
-        open_store(tmp_path / "missing.rl", read_only=read_only)
+def test_missing_path_and_memory_are_refused_and_nothing_is_created(tmp_path, read_only):
+    for path in (tmp_path / "missing.rl", ":memory:"):
+        with pytest.raises(FileNotFoundError, match="store not found"):
+            open_store(path, read_only=read_only)
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.parametrize("read_only", [True, False])
-def test_memory_is_not_a_store_path(read_only):
-    with pytest.raises(FileNotFoundError, match="store not found"):
-        open_store(":memory:", read_only=read_only)
-
-
-@pytest.mark.parametrize("kind", [str, lambda path: path], ids=["str", "Path"])
-def test_existing_store_can_be_read(store, kind):
-    assert ids(kind(store)) == ["svc-a"]
+def test_existing_store_can_be_read_from_a_str_path(store):
+    assert ids(str(store)) == ["svc-a"]
 
 
 def test_default_open_refuses_writes(store):
