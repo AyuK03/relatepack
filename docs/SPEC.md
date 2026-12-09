@@ -191,7 +191,7 @@ return ir, sha256(ir), stats
 
 #### Intent and target
 
-`src/relatepack/intent.py` classifies the question with the phrases in `src/relatepack/profiles/intent.yaml`. The earliest matching phrase wins, then the longest; weak words such as "why" count only when nothing clearer matches. The target is the label of the node that would answer the question, from phrases such as "which PR" or "who owns": `PR`, `Config`, `ADR`, `Team`, `Service` or `Incident`. A question that matches nothing is a lookup with no target. The bundled profile fits the D1 schema, and a path can use only the edge types its profile lists. Another schema passes its own file. The compiler drops a target label that the store does not have, with a warning. Planned in P5.2: a store without a profile gets a default one (lookup, all edge types, no time filter), with target labels inferred from `db.labels()`.
+`src/relatepack/intent.py` classifies the question with the phrases in `src/relatepack/profiles/intent.yaml`. The earliest matching phrase wins, then the longest; weak words such as "why" count only when nothing clearer matches. The target is the label of the node that would answer the question, from phrases such as "which PR" or "who owns": `PR`, `Config`, `ADR`, `Team`, `Service` or `Incident`. A question that matches nothing is a lookup with no target. The bundled profile fits the D1 schema, and a path can use only the edge types its profile lists. Another schema passes its own file. The compiler drops a target label that the store does not have, with a warning. A store that shares no relationship type with the profile gets a generic one (lookup, all edge types, no time filter), with targets from `db.labels()`; see "Anchors" below.
 
 | Intent | Example | Time rule | Edge types that bridges and candidate paths may use |
 | --- | --- | --- | --- |
@@ -243,7 +243,15 @@ Tests compare the Python search with an exhaustive one, and Relate's bridges wit
 
 #### Anchors
 
-`resolve_anchors` looks up every run of up to five words from the question: as an id, in the case written or in lower or upper case, with "PR 412" also read as `pr-412`; then as a `name` or `key`, in any case. The longest match wins, so `session-cache-v2` is never taken for `session-cache`. At most three anchors are used, in question order. An ambiguous name or a dropped anchor gives a warning. The full-text fallback is planned in P5.1.
+`match_anchors` in `src/relatepack/compiler.py` finds up to three anchors (D-024, D-033). No model or embedding is involved.
+
+1. **Exact match.** Every run of up to five words from the question is looked up as an id, in the case written or in lower or upper case, with "PR 412" also read as `pr-412`. Failing that, it is matched against a `name` or `key`, in any case. The longest match wins, so `session-cache-v2` is never taken for `session-cache`.
+2. **Unknown names.** A word written like a name (joined with `-`, `_`, `.` or `/`, or letters mixed with digits, such as `v2`) that is not in the store is reported as "not found in the store". It is never searched for by its parts.
+3. **Full text.** If fewer than three anchors were found, the remaining words are searched with Relate's full-text index on `:Entity` over `name`, `title`, `summary` and `key`. Stop words, and the words of the profile's own phrases such as "caused" or "which PR", are left out first. The best hit becomes one more anchor only if it shares at least two words with the question and scores at least 1.5 times the next hit. Otherwise the candidates are named in a warning, not guessed.
+
+`compilation.json` records how each anchor was found (`anchor_matches`: `id`, `name` or `full_text`, with the shared words). A store without the full-text index uses exact matches only, with a warning.
+
+**Any store (P5.2).** If a store has none of the profile's relationship types, `profile_for_store` uses a generic profile instead. Every question is then a lookup over all types, with no time rule. The targets come from the store's labels, so "which doc page" asks for a `DocPage`. `stats.default_profile` and a warning say so. Stores whose nodes have no `:Entity` label wait for the adapters (P4.4).
 
 #### Fill score
 
