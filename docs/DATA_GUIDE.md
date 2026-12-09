@@ -63,7 +63,7 @@ To look at the vault itself, open it with `--snapshot-format markdown`:
 relate query -d data/vault --snapshot-format markdown "MATCH (n) RETURN count(n)"
 ```
 
-- Opening adds `.relate/`, `.relate.lock` and `.relate.writer`, and leaves the notes as they are. Git ignores the lock and WAL files (D-033).
+- Opening adds `.relate/`, `.relate.lock` and `.relate.writer`, and leaves the notes as they are. Git ignores the lock and WAL files (D-034).
 - **Never run a query that writes** (`CREATE`, `SET`, `DELETE`) on the vault: Relate then rewrites the notes, and can rename and move them. Edit the Markdown files instead.
 
 ## Example notes

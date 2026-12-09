@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | Merge `m1/verifier` | Decide Q-009 (direction of causal candidates), then P3.3 MCP skeleton | P5.1 and P5.2 wait for P1.2, P3.5 and P4.4 |
+| M1 | P4.2 D2 | P4.4 adapters (after `m2/open-store`), D2 questions (P7.1), P3.3 MCP | P4.4 waits for P1.1; P6.4 waits for P3.5 |
 | M2 | P12.1 causal direction (Q-009) | P4.1 D1 vault and traps (after Q-010) | P12.1 waits for Member 1 to settle Q-009 |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
@@ -148,8 +148,8 @@ Audited against the repo on 8 Dec 2026.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P5.0 | M1 | P2.6, P3.4 | Relate-native constrained bridge search: the intent's edge types and time rule are applied inside the Cypher path search (max 4 hops, sorted), not after it. Every new form is probed first and recorded in `docs/relate-dialect-findings.md`. Tests compare it with the Python search on random graphs; which one the compiler uses is logged as a decision that updates D-010 | [x] | m1/skeleton | 2026-12-08 |
-| P5.1 | M1 | P1.1, P1.2 | Anchor resolver: exact `:Entity(id)` and name match, then Relate full-text search, sorted by score and id, with no embeddings (D-024). A weak or tied full-text match is reported, not guessed. It works without Ollama. Done on the fixture: exact id, name and key match | [~] | m1/skeleton | |
-| P5.2 | M1 | P5.0, P5.1, P2.5, P2.6, P4.4 | The expander uses only verified Cypher forms, sorted before every `LIMIT`; load, classify, anchors, expand and pack are wired together; aliases are made from every id in the store; a single anchor with a target expands 4 hops, not 2, so that every candidate is in the graph; target labels are inferred from the store's labels via `db.labels()`; a store without a profile gets a default one (lookup, all edge types, no time filter). Done on the fixture: everything except the adapter, the default profile and inferring new targets (a target the store lacks is dropped with a warning). The 4-hop expansion is slow around hubs (see the dialect findings, probe 9): measure it on D2 | [~] | m1/skeleton | |
+| P5.1 | M1 | P1.1, P1.2 | Anchor resolver: exact `:Entity(id)` and name match, then Relate full-text search, sorted by score and id, with no embeddings (D-024). A weak or tied full-text match is reported, not guessed. It works without Ollama. Done on the fixture: exact id, name and key match, then full-text (D-033); the built store needs the `entity_text` index from P1.2 | [~] | m1/skeleton | |
+| P5.2 | M1 | P5.0, P5.1, P2.5, P2.6, P4.4 | The expander uses only verified Cypher forms, sorted before every `LIMIT`; load, classify, anchors, expand and pack are wired together; aliases are made from every id in the store; a single anchor with a target expands 4 hops, not 2, so that every candidate is in the graph; target labels are inferred from the store's labels via `db.labels()`; a store without a profile gets a default one (lookup, all edge types, no time filter). Done on the fixture: everything except the adapter (P4.4); the generic profile and targets from `db.labels()` are built (D-033). The 4-hop expansion is slow around hubs (see the dialect findings, probe 9): measure it on D2 | [~] | m1/skeleton | |
 | P5.3 | M1 | P5.2, P3.1, P4.1, P4.2, P7.1 | `relatepack compile` works end to end on D1 and D2; a compile-twice hash test passes on real questions; compile time is measured | [ ] | | |
 
 ## Phase 6: Verifier and MCP tools
@@ -260,5 +260,7 @@ Cut from the top first:
 | 2026-12-09 | P3.6, P12.1, modules | `61531b3` | Merged main. M2's decisions are now D-024 to D-032 and lessons L-018 to L-020. P3.6 is reduced to what `answer.py` lacks. |
 | 2026-12-09 | Plan | `350f62e` | Merged main after the history rewrite. M2's headline decision is now D-032, because main uses D-023. M2's clone was reset to the new history. |
 | 2026-12-09 | P1.1 | `617240e` | Added `.gitattributes` for LF line endings, `src/relatepack/store.py` (`open_store`), and `tests/test_store.py`; wired `cli.open_source` to `open_store`. |
-| 2026-12-09 | P1.2, P1.3, P1.4 | `617240e` | Built `scripts/build_store.py`, `docs/DATA_GUIDE.md`, `tests/fixtures/mini_vault/`, `tests/test_build_store.py`, `data/traps/README.md`, `eval/questions/README.md`, and `tests/test_questions_schema.py`; CI installs the Relate CLI. D-033, Q-010 and L-021 to L-023 logged. P1.4 stays open until it has the fields that PR #10 adds. |
-| 2026-12-09 | P1.4, Phase 1 | pending | Merged main. P1.4 done: the question schema has `gold_chain`, `gold_prevention`, `gold_rule` and `as_of`, and rejects unknown fields. Phase 1 is complete. |
+| 2026-12-09 | P1.2, P1.3, P1.4 | `617240e` | Built `scripts/build_store.py`, `docs/DATA_GUIDE.md`, `tests/fixtures/mini_vault/`, `tests/test_build_store.py`, `data/traps/README.md`, `eval/questions/README.md`, and `tests/test_questions_schema.py`; CI installs the Relate CLI. D-034, Q-010 and L-022 to L-024 logged (renumbered after main). P1.4 stays open until it has the fields that PR #10 adds. |
+| 2026-12-09 | P1.4, Phase 1 | `d2e466a` | Merged main. P1.4 done: the question schema has `gold_chain`, `gold_prevention`, `gold_rule` and `as_of`, and rejects unknown fields. Phase 1 is complete. |
+| 2026-12-09 | P5.1, P5.2 | pending | Full-text anchors with a strict rule for weak, tied and unknown names; generic profile for other schemas; `anchor_matches` in the compilation; full-text index in the seed fixture; probe 12; D-033 and L-021 logged. |
+| 2026-12-09 | Plan | pending | Merged main (PR #13). M2's new decision is now D-034 and its lessons L-022 to L-024, because main uses D-033 and L-021. |
