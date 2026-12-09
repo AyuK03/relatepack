@@ -649,3 +649,28 @@ def test_fulltext_index_on_entity_and_query_syntax(db):
         "SHOW INDEXES YIELD name, type, labelsOrTypes RETURN name, type, labelsOrTypes ORDER BY name"
     ).fetchall()
     assert {"name": "entity_text", "type": "FULLTEXT", "labelsOrTypes": ["Entity"]} in shown
+
+
+# 13. Fast forms around hubs: one hop at a time, and ALL SHORTEST inside a node list (D-034)
+
+
+def test_one_hop_from_a_list_of_nodes(chain_db):
+    rows = chain_db.execute(
+        "MATCH (u:Entity)-[r:DEPENDS_ON]-(n:Entity) WHERE u.id IN $frontier AND NOT n.id IN $found "
+        "RETURN DISTINCT n.id AS id ORDER BY id LIMIT $limit",
+        {"frontier": ["b", "d"], "found": ["b", "c", "d"], "limit": 10},
+    ).fetchall()
+    assert rows == [{"id": "a"}, {"id": "e"}]
+
+
+def test_all_shortest_inside_a_node_list(detour_db):
+    query = (
+        "MATCH p = ALL SHORTEST (a:Entity {id: $a})((x)-[r]-(y:Entity WHERE y.id IN $near)){1,4}"
+        "(b:Entity {id: $b}) RETURN [n IN nodes(p) | n.id] AS ids ORDER BY ids"
+    )
+    everything = ["a", "b", "c", "d", "late"]
+    assert detour_db.execute(query, {"a": "a", "b": "b", "near": everything}).fetchall() == [
+        {"ids": ["a", "b"]}
+    ]
+    without = {"a": "a", "b": "b", "near": ["a", "c", "d", "late"]}  # b itself must be allowed
+    assert detour_db.execute(query, without).fetchall() == []
