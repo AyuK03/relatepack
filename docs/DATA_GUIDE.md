@@ -57,6 +57,8 @@ uv run python scripts/build_store.py --vault data/vault --out data/eng_vault.rl
 
 This needs the Relate CLI v1.5.0. It builds from a copy, so your notes do not change, and writes `data/MANIFEST.json` next to the store. If a note has no `Entity` label or text `id`, an `id` is used twice, or a link points to a missing note, the build lists the problems and keeps the old store.
 
+The build also creates the uniqueness constraint on `:Entity(id)` and the full-text index `entity_text` over `name`, `title`, `summary` and `key`, which the compiler uses to find an entity that a question describes instead of naming (D-033). A note's `name` and `summary` are therefore worth writing well.
+
 To look at the vault itself, open it with `--snapshot-format markdown`:
 
 ```bash

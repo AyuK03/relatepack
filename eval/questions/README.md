@@ -1,7 +1,9 @@
 # Benchmark questions schema
 
 Benchmark questions live in this directory (JSON or JSONL) and are frozen before
-any weight tuning or trap mapping. `tests/test_questions_schema.py` checks every file here.
+any weight tuning or trap mapping. `tests/test_questions_schema.py` checks every file here, and `tests/test_question_gold_ids.py`
+checks that every gold id, chain step and prevention link exists in the store of the question's
+dataset (D1: `data/eng_vault.rl`; D2: built from `data/external/d2/`).
 
 ## Fields
 

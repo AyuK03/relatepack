@@ -25,6 +25,12 @@ from relatepack.store import open_store
 ENTITY_CONSTRAINT = (
     "CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE"
 )
+# Anchors that a question describes instead of naming are found with this index (D-024, D-033).
+# A read-only store cannot create it, so the build does.
+TEXT_INDEX = (
+    "CREATE FULLTEXT INDEX entity_text IF NOT EXISTS FOR (n:Entity) "
+    "ON EACH [n.name, n.title, n.summary, n.key]"
+)
 
 
 def _run_relate(*args: str) -> str:
@@ -114,6 +120,7 @@ def build_store(vault: Path, out: Path, manifest_path: Path | None = None) -> di
         try:
             check_nodes(db)
             db.execute(ENTITY_CONSTRAINT)
+            db.execute(TEXT_INDEX)
         finally:
             db.close()
 
