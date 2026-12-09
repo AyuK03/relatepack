@@ -28,7 +28,7 @@ flowchart LR
 ```
 
 - **Prevention points** (planned, D-026): the links without which no valid route leads from the cause to the effect, found on the full time-valid graph.
-- **Anchors** are exact matches on an id, name or key. A full-text fallback is planned.
+- **Anchors** are exact matches on an id, name or key, then one more from Relate's full-text index when the question describes an entity instead of naming it. A weak or tied text match is reported, not guessed, and a name that is not in the store is never matched by its parts.
 - **Bridges:** the intent's edge types and time rule are inside the Cypher path pattern. A Python search takes over when Relate's paths do not settle the answer, and the compiler counts how often; see [Where the search runs](SPEC.md#where-the-search-runs).
 
 ## Packing
@@ -151,7 +151,7 @@ Each path search is checked against an independent one, on seeded random graphs,
 | --- | --- | --- |
 | Python bridge search, with both time rules | An exhaustive search over every simple path, with the time rule written a second time | `tests/test_bridges.py` |
 | Python path lengths, without a time rule | Relate's `SHORTEST 1` | `tests/test_bridges.py` |
-| Relate's constrained `SHORTEST k`, as the compiler uses it | The Python search: same paths, same tie-breaks, same missing pairs | `tests/test_compiler.py` |
+| Relate's constrained `ALL SHORTEST`, as the compiler uses it | The Python search: same paths, same tie-breaks, same missing pairs | `tests/test_compiler.py` |
 | Relate's `SHORTEST k` on its own | An exhaustive search | `tests/test_relate_dialect.py` |
 
 - **Same prompt every time:** the end-to-end tests compile each question twice and compare the files byte for byte, also from a new process and from a store on disk.

@@ -38,3 +38,6 @@ wheels/
 # The trap list stays local, so the question author never sees it. Only its README is committed.
 data/traps/*
 !data/traps/README.md
+
+# D2 store, built from data/external/d2/graph.cypher by: uv run python -m relatepack.d2 build
+/data/d2_docs.rl

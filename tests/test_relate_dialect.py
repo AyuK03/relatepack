@@ -7,6 +7,7 @@ and the findings file must be updated (see AGENTS.md, golden rule 3).
 
 import json
 import random
+import re
 import shutil
 import subprocess
 import textwrap
@@ -613,3 +614,63 @@ def test_exists_subquery_with_a_missing_property(db):
         "OR EXISTS { MATCH (:Entity)-[:SUPERSEDES]->(n) } RETURN n.id AS id ORDER BY id"
     ).fetchall()
     assert [row["id"] for row in rows] == ["marked", "old"]
+
+
+# 12. Full-text search over several properties of :Entity (anchors, D-024)
+
+
+def test_fulltext_index_on_entity_and_query_syntax(db):
+    db.execute(
+        "CREATE (:Entity:Incident {id: 'i', summary: '504 spike at checkout'}), "
+        "(:Entity:Service {id: 's', name: 'checkout-api'}), (:Entity {id: 'x'})"
+    )
+    index = (
+        "CREATE FULLTEXT INDEX entity_text IF NOT EXISTS FOR (n:Entity) ON EACH [n.name, n.summary]"
+    )
+    db.execute(index)
+    db.execute(index)  # idempotent
+    search = (
+        "MATCH (n:Entity) SEARCH n IN (FULLTEXT INDEX entity_text FOR $t LIMIT 5) SCORE AS score "
+        "RETURN n.id AS id, score ORDER BY score DESC, id"
+    )
+    rows = db.execute(search, {"t": "504 spike checkout"}).fetchall()
+    assert [r["id"] for r in rows] == ["i", "s"]
+    assert rows == db.execute(search, {"t": "504 spike checkout"}).fetchall()
+    for bad, error in [
+        ('"504 spike"', "phrase, which is not supported"),
+        ("AND OR", "an operator needs a term before it"),
+        ("(", "grouping parentheses are not supported"),
+        ("[x]", "range brackets are not supported"),
+        ("   ", "the query is empty"),
+    ]:
+        with pytest.raises(relate.ProgrammingError, match=re.escape(error)):
+            db.execute(search, {"t": bad}).fetchall()
+    shown = db.execute(
+        "SHOW INDEXES YIELD name, type, labelsOrTypes RETURN name, type, labelsOrTypes ORDER BY name"
+    ).fetchall()
+    assert {"name": "entity_text", "type": "FULLTEXT", "labelsOrTypes": ["Entity"]} in shown
+
+
+# 13. Fast forms around hubs: one hop at a time, and ALL SHORTEST inside a node list (D-034)
+
+
+def test_one_hop_from_a_list_of_nodes(chain_db):
+    rows = chain_db.execute(
+        "MATCH (u:Entity)-[r:DEPENDS_ON]-(n:Entity) WHERE u.id IN $frontier AND NOT n.id IN $found "
+        "RETURN DISTINCT n.id AS id ORDER BY id LIMIT $limit",
+        {"frontier": ["b", "d"], "found": ["b", "c", "d"], "limit": 10},
+    ).fetchall()
+    assert rows == [{"id": "a"}, {"id": "e"}]
+
+
+def test_all_shortest_inside_a_node_list(detour_db):
+    query = (
+        "MATCH p = ALL SHORTEST (a:Entity {id: $a})((x)-[r]-(y:Entity WHERE y.id IN $near)){1,4}"
+        "(b:Entity {id: $b}) RETURN [n IN nodes(p) | n.id] AS ids ORDER BY ids"
+    )
+    everything = ["a", "b", "c", "d", "late"]
+    assert detour_db.execute(query, {"a": "a", "b": "b", "near": everything}).fetchall() == [
+        {"ids": ["a", "b"]}
+    ]
+    without = {"a": "a", "b": "b", "near": ["a", "c", "d", "late"]}  # b itself must be allowed
+    assert detour_db.execute(query, without).fetchall() == []

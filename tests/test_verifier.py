@@ -308,13 +308,13 @@ def test_words_inside_names_and_dates_are_not_read():
 
 def test_superseded_by_status_when_the_new_rule_is_not_in_the_prompt():
     graph = Subgraph(
-        [Node("ADR-1", ("ADR",), {"status": "superseded"}), Node("cfg", ("Config",))],
-        [Edge("ADR-1", "GOVERNS", "cfg")],
+        [Node("ADR-1", ("ADR",), {"status": "superseded"}), Node("cfg-1", ("Config",))],
+        [Edge("ADR-1", "GOVERNS", "cfg-1")],
     )
-    data = compiled(graph, "Which ADR governs cfg?")
+    data = compiled(graph, "Which ADR governs cfg-1?")
     assert "governed" in stub_answer(data)
     assert verify(stub_answer(data), data).findings[0].verdict is Verdict.SUPPORTED
-    (finding,) = verify(cite(data, "ADR-1 {ADR-1} governs cfg {cfg}."), data).findings
+    (finding,) = verify(cite(data, "ADR-1 {ADR-1} governs cfg-1 {cfg-1}."), data).findings
     assert finding.check is Check.SUPERSESSION
 
 
