@@ -25,7 +25,7 @@
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
 | M1 | P4.2 D2 | P4.4 adapters (after `m2/open-store`), D2 questions (P7.1), P3.3 MCP | P4.4 waits for P1.1; P6.4 waits for P3.5 |
-| M2 | P12.1 causal direction (Q-009) | P4.1 D1 vault and traps (after Q-010) | P12.1 waits for Member 1 to settle Q-009 |
+| M2 | P12.1 causal direction | P8.1 baselines, P12.2 probes | P12.1 waits for Member 1 to settle Q-009 |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
 
@@ -138,7 +138,7 @@ Audited against the repo on 8 Dec 2026.
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4.1 | M2 | P1.2, P1.3, P1.4 | D1 is in `data/vault/`: about 50 notes and 8 services per the spec schema, with 15+ traps per the spec's trap table. The trap list exists only in `data/traps/` (local). `data/eng_vault.rl` and `data/MANIFEST.json` are built; the vault is committed after the first open. **Schema addition (8 Dec, from P2.6):** resolved incidents link to their fix with `(Incident)-[:RESOLVED_BY]->(PR)`, where the PR's `merged_at` is not before `occurred_at`. **Schema addition (9 Dec, for Phase 12):** validity intervals, the value each `MODIFIED` edge set, resolved past incidents, and no `CAUSED_BY` on incidents used in root-cause questions; see "Data and schema" in the spec. New trap types: expired dependency, redundant route, and the same pattern with a different cause | [ ] | | |
+| P4.1 | M2 | P1.2, P1.3, P1.4 | D1 is in `data/vault/`: about 50 notes and 8 services per the spec schema, with 15+ traps per the spec's trap table. The trap list exists only in `data/traps/` (local). `data/eng_vault.rl` and `data/MANIFEST.json` are built; the vault is committed after the first open. **Schema addition (8 Dec, from P2.6):** resolved incidents link to their fix with `(Incident)-[:RESOLVED_BY]->(PR)`, where the PR's `merged_at` is not before `occurred_at`. **Schema addition (9 Dec, for Phase 12):** validity intervals, the value each `MODIFIED` edge set, resolved past incidents, and no `CAUSED_BY` on incidents used in root-cause questions; see "Data and schema" in the spec. New trap types: expired dependency, redundant route, and the same pattern with a different cause | [x] | m2/d1-vault | 2026-12-09 |
 | P4.2 | M1 | P1.1 | D2 (Relate docs graph) has a fetch script in `data/external/` and loads into its own `.rl`; a copy is committed only if the licence allows (Q-004) | [ ] | | |
 | P4.3 | M2 | P1.2 | D3 (relate-ideas vault, CC-BY-4.0) has a fetch script and a `.rl`. First dataset to cut | [ ] | | |
 | P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` only if time allows | [ ] | | |
@@ -169,7 +169,7 @@ P7.1 and P7.2 are done by M1, who did not build the data and has not seen the tr
 | --- | --- | --- | --- | --- | --- | --- |
 | P7.1 | M1 | P1.4, P4.1, P4.2 | At least 60 D1 questions (including trap-targeted ones and 8+ "not enough information") and 40 D2 questions, written from the notes without opening `data/traps/`; gold node IDs; 30% dev, 70% test. Includes prevention questions, with some whose answer is "no single prevention point" | [ ] | | |
 | P7.2 | M1 | P7.1 | Questions are committed, the commit hash is in `docs/DECISIONS.md`, and `eval/questions/` is never edited again. Frozen before any weight tuning | [ ] | | |
-| P7.3 | M2 | P1.4, P4.1 | Trap-probe set: at least one probe question per planted trap, kept apart from the benchmark questions, never used for tuning, and reported separately as written by the data author | [ ] | | |
+| P7.3 | M2 | P1.4, P4.1 | Trap-probe set: at least one probe question per planted trap, kept apart from the benchmark questions, never used for tuning, and reported separately as written by the data author | [~] | | |
 | P7.4 | M2 | P7.2, P7.3 | Trap map, made only after the freeze: which frozen questions and probes meet which trap, and the trap entity that counts as falling for it. The questions are not changed. P8.2 uses it to score traps | [ ] | | |
 
 ## Phase 8: Baselines and benchmark
@@ -264,3 +264,5 @@ Cut from the top first:
 | 2026-12-09 | P1.4, Phase 1 | `d2e466a` | Merged main. P1.4 done: the question schema has `gold_chain`, `gold_prevention`, `gold_rule` and `as_of`, and rejects unknown fields. Phase 1 is complete. |
 | 2026-12-09 | P5.1, P5.2 | pending | Full-text anchors with a strict rule for weak, tied and unknown names; generic profile for other schemas; `anchor_matches` in the compilation; full-text index in the seed fixture; probe 12; D-033 and L-021 logged. |
 | 2026-12-09 | Plan | pending | Merged main (PR #13). M2's new decision is now D-034 and its lessons L-022 to L-024, because main uses D-033 and L-021. |
+| 2026-12-09 | P4.1 | pending | Built D1 vault (`data/vault/`), `data/eng_vault.rl`, `data/MANIFEST.json`, `data/vault_SOURCES.md`, and `tests/test_d1_vault.py`: 100 notes (the plan said about 50), committed without `.relate/` (Q-010 is still open). |
+| 2026-12-09 | P7.3 | pending | probes written; kept in `data/traps/` until P7.2, then committed. |
