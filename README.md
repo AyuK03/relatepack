@@ -192,7 +192,7 @@ Correct and wrong one-sentence answers, checked on the seed graph. We wrote them
 
 Compile, answer and verify work end to end on a small seed graph, and CI runs them on every push. All seven verifier checks run. Known problem: causal paths do not check direction yet, so a change to a service that only depends on the failing one can be offered as a cause. That fix, the real datasets, prevention points and the benchmark are next; [docs/PLAN.md](docs/PLAN.md) has every module, step and owner.
 
-## How we built it
+## How we work
 
 The team follows the rules in [CONTRIBUTING.md](CONTRIBUTING.md): documentation changes with the code, output is deterministic, and results are never typed by hand. What went wrong along the way, and the rule or test that now prevents it, is tracked in [docs/LESSONS.md](docs/LESSONS.md).
 

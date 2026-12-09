@@ -1,160 +1,190 @@
-# CONTRIBUTING.md
+# Contributing to RelatePack
 
-Rules for everyone who works on this repository.
+How the team builds RelatePack: the quality bar, the rules every change follows, and the workflow from
+branch to merge. [docs/SPEC.md](docs/SPEC.md) says what to build; [docs/PLAN.md](docs/PLAN.md) says
+who builds it and what is done.
 
 ## Mission and quality bar
 
-Mission: win first place in the Relate by Neo4j Hackathon with a project that works end to end,
-is easy for a judge to verify, and is honest about its results.
+RelatePack is built for the Relate by Neo4j Hackathon. It has to work end to end, be easy to verify,
+and be honest about its results. The judging criteria shape every step:
 
-How we are judged (100 points):
-- Relate and connected context (30): the graph drives the answer, and judges can run and explore it.
-- Functionality and completeness (25): the core use case works.
-- Usefulness (20): a real problem for a clear user, shown clearly.
-- Documentation and reproducibility (15): the README explains it and it runs from a fresh clone.
-- Creativity (10).
+| Criterion | Points | What it asks of us |
+| --- | --- | --- |
+| Relate and connected context | 30 | The graph drives the answer, and anyone can run and explore it |
+| Functionality and completeness | 25 | The core use case works |
+| Usefulness | 20 | A real problem for a clear user, shown clearly |
+| Documentation and reproducibility | 15 | The README explains it, and it runs from a fresh clone |
+| Creativity | 10 | |
 
-The judges are Neo4j staff who build Relate. They reward the graph as the intelligence, measured
-before-and-after numbers, and zero-friction reproduction.
+Quality bar for every change:
 
-Quality bar for every step:
-1. Working beats complete; complete beats pretty. Never leave main broken or a feature half-wired.
-2. End to end early: keep a thin path from question to verified answer working at all times, then
-   deepen each stage behind it.
-3. Reproducible: every README command works from a fresh clone with no keys, and CI proves it.
-4. Honest: numbers only from committed results; report misses; never overclaim.
-5. Relate visibly at the centre: every stage uses Relate in process, and the docs say which
-   feature and why.
-6. Clear in 60 seconds: the README, explorer and demo tell the story without us present.
-7. Tested and deterministic: tests for every behaviour; same input, same output, same hash.
-8. Before calling a step done, ask whether it moves a judging criterion. If it doesn't, it waits.
+1. **Working beats complete; complete beats polished.** Never leave `main` broken or a feature half
+   wired.
+2. **End to end early.** A path from question to verified answer always works; each stage deepens
+   behind it.
+3. **Reproducible.** Every README command works from a fresh clone with no keys, and CI proves it.
+4. **Honest.** Numbers come only from committed results; misses are reported; nothing is overclaimed.
+5. **Relate at the centre.** Every stage uses Relate in process, and the docs say which feature and
+   why.
+6. **Clear in 60 seconds.** The README, explorer and demo tell the story on their own.
+7. **Tested and deterministic.** Same input, same output, same hash.
+8. **Worth it.** A step that moves no judging criterion waits.
 
-Milestones (track in docs/PLAN.md):
-- MS1 Walking skeleton: a Cypher seed fixture -> relatepack compile -> IR
-  with hash -> a stub or local-model answer -> relatepack verify -> verdicts printed, end to end,
-  and running in CI. Build every stage in full; do not simplify or cut scope.
-- MS2 Real data end to end: the same path on D1 and D2 with the real anchor
-  resolver, packer and verifier.
-- MS3 Measured: benchmark results committed; README tables generated from them.
-- MS4 Judge-ready: explorer live, JUDGES.md, demo, fresh-clone check, video
-  recorded.
-- MS5 Submitted.
-
-If a milestone is at risk, say so immediately and propose cuts from the cut order.
+Milestones are tracked in [docs/PLAN.md](docs/PLAN.md#milestones). Every step is built in full;
+milestones set the order, not a reduced scope.
 
 ## What RelatePack is
 
-**Tagline:** Checked explanations and prevention points from a small local model.
+**Checked explanations and prevention points from a small local model.**
 
-RelatePack lets a small local model (3B default, 8B main) explain why something happened and what
-would have prevented it. A local Relate graph does the reasoning, the model writes the answer, and
-every claim is checked against the graph. The prompt is small, cited and deterministic; how much
-smaller, and what that does to accuracy and speed, is the measured evidence. Incidents are the demo
-domain, not the product.
-
-**docs/SPEC.md is the source of truth.** Read the relevant section before changing anything.
+RelatePack lets a small local model (3B by default, 8B as the main model) explain why something
+happened and what would have prevented it. A local Relate graph does the reasoning, the model writes
+the answer, and every claim is checked against the graph. The prompt is small, cited and
+deterministic; how much smaller, and what that does to accuracy and speed, is the measured evidence.
+Incidents are the demo domain, not the product.
 
 ## Commands
 
 ```bash
-git config core.hooksPath .githooks  # once after cloning: turns on the commit-msg hook
-uv sync                          # install dependencies (Python 3.11)
-uv run pytest                    # run tests
-uv run ruff check .              # lint
-uv run ruff format .             # format
-uv run relatepack compile "<question>" --store fixture --answer answer.txt  # compile and answer
-uv run relatepack verify --answer answer.txt --compilation compilation.json  # check the answer
-uv run python eval/verifier_eval.py  # verifier results and their README table
-relate query -d data/eng_vault.rl --read-only  # inspect the committed store in the Relate CLI
+git config core.hooksPath .githooks                                       # once per clone
+uv sync                                                                   # install (Python 3.11)
+uv run pytest                                                             # tests
+uv run ruff check .                                                       # lint
+uv run ruff format .                                                      # format
+uv run relatepack compile "<question>" --store fixture --answer answer.txt
+uv run relatepack verify --answer answer.txt --compilation compilation.json
+uv run python eval/verifier_eval.py                                       # verifier results table
+uv run python -m relatepack.d2 build                                      # build the D2 store
+relate query -d data/eng_vault.rl --read-only                             # inspect the D1 store
 ```
 
 ## Golden rules
 
-1. **Docs sync:** every change updates every file it affects, in the same change (see "Docs sync").
-2. **Never type performance numbers by hand.** Results come only from `eval/results/*.json` via
-   `eval/make_report.py`; until then use `[measured]` placeholders.
-3. **Relate syntax:** use only forms recorded as working in `docs/relate-dialect-findings.md`;
-   for anything new, add a probe test first and record the result there.
-4. **Determinism:** `ORDER BY` before every `LIMIT`; ties broken on `(src_id, rel_type, dst_id)`;
+1. **Docs sync.** Every change updates every file it affects, in the same change (see
+   [Docs sync](#docs-sync)).
+2. **No hand-typed numbers.** Results come only from `eval/results/*.json` through generated
+   tables; until then, use `[measured]` placeholders.
+3. **Tested Relate syntax only.** Use only forms recorded as working in
+   [docs/relate-dialect-findings.md](docs/relate-dialect-findings.md); for anything new, add a probe
+   test first and record the result there (see [Cypher rules](#cypher-rules)).
+4. **Determinism.** `ORDER BY` before every `LIMIT`; ties broken on `(src_id, rel_type, dst_id)`;
    anchors resolved through `:Entity(id)`; no unseeded randomness.
-5. **Offline and zero-key:** compile, verify, explorer and MCP must run with no network and no
-   keys. LLM steps are optional; keys come only from `.env` and are never committed.
-6. **Every behaviour change ships with tests;** pytest and ruff must pass. Keep the suite lean; see
-   "Tests" below.
-7. **Scope:** P0 modules first; P1 and P2 only when asked. Any new dependency goes into
-   `pyproject.toml` and is noted in `docs/SPEC.md` and `docs/DECISIONS.md`.
-8. **Positioning:** lead with checked explanations and prevention points from a small local model.
-   Compression is the measured evidence. Incidents are the demo domain: never describe the project
-   as an incident tool or a citation tool. Never present a planned feature as built.
-9. **Data honesty:** D1 is synthetic and labelled so; never edit files in `eval/questions/` once
-   frozen; never read or use the trap list when writing questions.
-10. **Keep this line in README.md:** "RelatePack is an independent project built on Relate by
-    Neo4j; it is not affiliated with or endorsed by Neo4j."
-11. **Lessons:** Read `docs/LESSONS.md` before starting a task. When something goes wrong or a
-    gotcha is found, add an entry, and turn it into a rule or a test where possible.
+5. **Offline and zero-key.** Compile, verify, the explorer and MCP run with no network and no keys.
+   Model steps are optional; keys come only from `.env` and are never committed.
+6. **Every behaviour change ships with tests,** and pytest and ruff pass (see [Tests](#tests)).
+7. **Scope.** P0 modules first; P1 and P2 only when agreed. A new dependency goes into
+   `pyproject.toml` and is recorded in [docs/SPEC.md](docs/SPEC.md) and
+   [docs/DECISIONS.md](docs/DECISIONS.md), after the team agrees.
+8. **Positioning.** Lead with checked explanations and prevention points from a small local model.
+   Compression is the measured evidence. Incidents are the demo domain: never describe the project as
+   an incident tool or a citation tool. Never present a planned feature as built.
+9. **Data honesty.** D1 is synthetic and labelled so. Files in `eval/questions/` are never edited
+   once frozen. The trap list is never read or used when writing questions.
+10. **Independence notice.** README.md keeps this line: "RelatePack is an independent project built
+    on Relate by Neo4j; it is not affiliated with or endorsed by Neo4j."
+11. **Lessons.** Read [docs/LESSONS.md](docs/LESSONS.md) before starting a task. When something goes
+    wrong, add an entry and turn it into a rule or a test where possible.
+12. **Professional and neutral.** The repository, its commit messages, pull requests and comments
+    describe the work, not the tools used to produce it. No `Co-Authored-By` lines, "Generated with"
+    notes or tool credits; `.githooks/commit-msg` rejects them.
+
+## Docs sync
+
+Every change ships with its documentation in the same pull request:
+
+1. List what changed: behaviour, CLI commands or flags, schema, Cypher, data, benchmark, setup or
+   dependencies.
+2. Update every file it affects:
+   - `README.md`: status summary, hero and schema diagrams, setup commands, "How it uses Relate",
+     verifier and benchmark tables.
+   - `docs/ARCHITECTURE.md`: any change to a flow that its diagrams show.
+   - `docs/SPEC.md`: the matching section; move items from "to verify" to "verified".
+   - `docs/PLAN.md`: module table, step status, date, branch, "Now / Next / Blocked" and a changelog
+     line.
+   - `docs/DECISIONS.md`: any new decision or changed assumption.
+   - `docs/relate-dialect-findings.md`: any newly tested Cypher form.
+   - `docs/LESSONS.md`: when a mistake was fixed or a gotcha found.
+   - `JUDGES.md`, `.env.example`, `mcp_config.example.json`, `data/MANIFEST.json`: when commands,
+     configuration or data change.
+   - `tests/`: new or changed behaviour.
+3. The pull request description lists each file updated and why, or says why none was needed.
+
+Never leave a diagram, command or status that no longer matches the code.
+
+## Cypher rules
+
+- Use only forms recorded as working in
+  [docs/relate-dialect-findings.md](docs/relate-dialect-findings.md). For a new form, add a probe to
+  `tests/test_relate_dialect.py` that runs it against the pinned `relate-db`, then record the result
+  (works or fails, with the exact error) in the findings.
+- Sort on a stable key before every `LIMIT`; `tests/test_query_lint.py` fails otherwise.
+- Break ties on `(src_id, rel_type, dst_id)`.
+- Resolve anchors through `:Entity(id)`, never by scanning labels.
+- Pass values as parameters (`$name`); never build a query from question text.
+
+```cypher
+// Wrong: LIMIT without ORDER BY returns an arbitrary subset, so the prompt hash changes
+MATCH (s:Entity {id: $anchor})-[r]-(n:Entity) RETURN n.id AS id LIMIT 50;
+
+// Right
+MATCH (s:Entity {id: $anchor})-[r]-(n:Entity) RETURN n.id AS id, type(r) AS rel ORDER BY id, rel LIMIT 50;
+```
 
 ## Tests
 
-The suite should grow with behaviours, not with examples.
+The suite grows with behaviours, not with examples.
 
 - One test per behaviour. A new example of a behaviour that is already tested is a new row in that
   test's table, not a new test.
-- A verifier example sentence goes in `eval/verifier_cases.yaml` (published, measured) or in a unit
-  test, never in both.
-- When a test is rewritten or a behaviour removed, delete the old test in the same change.
-- Watch the number of test functions, not pytest's item count, which counts every table row. Report
-  both in the end-of-step report if either changed by more than ten.
-- Keep `uv run pytest` under 30 seconds on a laptop. A slow test either loops over its cases inside
-  one test or shares a module-scoped fixture.
+- A verifier example sentence goes in `eval/verifier_cases.yaml` (published and measured) or in a
+  unit test, never in both.
+- When a test is rewritten or a behaviour removed, the old test is deleted in the same change.
+- Watch the number of test functions, not pytest's item count, which counts every table row. A pull
+  request that changes either by more than ten says so.
+- `uv run pytest` stays under 30 seconds on a laptop. A slow test loops over its cases inside one test
+  or shares a module-scoped fixture.
 
-## Session protocol
+## Workflow
 
-**Members:** Member 1 owns the engine and D2, and writes the benchmark questions; Member 2 owns D1, D3,
-evaluation and the reasoning features in Phase 12 (full split in `docs/PLAN.md`). At the start of every session, ask which member you are
-working with unless the first message says so. When working for Member 1, never open, read,
-summarise or quote anything in `data/traps/`.
+**Members.** Member 1 owns the engine and D2, and writes the benchmark questions. Member 2 owns D1, D3,
+evaluation and the reasoning features in Phase 12. The full split is in
+[docs/PLAN.md](docs/PLAN.md). Member 1 never opens, reads or quotes anything in `data/traps/`, so the
+questions are written without knowledge of the planted traps.
 
-**Read first, every session:** this file, `docs/PLAN.md`, `docs/LESSONS.md`, `docs/DECISIONS.md`,
-`docs/relate-dialect-findings.md`, and the `docs/SPEC.md` sections relevant to the current step.
-`docs/SPEC.md` says what to build; `docs/PLAN.md` says what is done.
+**Before starting,** read this file, [docs/PLAN.md](docs/PLAN.md), [docs/LESSONS.md](docs/LESSONS.md),
+[docs/DECISIONS.md](docs/DECISIONS.md), [docs/relate-dialect-findings.md](docs/relate-dialect-findings.md)
+and the parts of [docs/SPEC.md](docs/SPEC.md) that the step touches.
 
-1. Start: read the files above; run `git status`, `git log --oneline -10` and `uv run pytest -q`.
-   Report in five lines: which member, current phase and step, what is done, what is next, blockers.
-2. One step at a time, only steps owned by that member or shared. Before coding, state the plan in
-   3-6 bullets and the definition of done you will meet.
-3. Branches: work on a branch named `m1/<topic>` or `m2/<topic>`, created from an up-to-date main.
-   Never work directly on main.
-4. A step is done only when its definition of done is met, `uv run pytest` and
-   `uv run ruff check .` pass, docs are synced per the docs-sync rule, and `docs/PLAN.md` is updated
-   (status, date, branch, and a changelog line).
-5. Never commit, push, amend or rebase. Leave the changes uncommitted and end the step with the
-   exact commands for the member to run: `git add`, `git commit -m "..."` (message prefix `feat:`,
-   `fix:`, `docs:`, `test:` or `chore:`), `git push -u origin <branch>` and `gh pr create ...`. Write
-   them as plain lines with no `#` comments.
-   Commit messages and pull request descriptions never include `Co-Authored-By` lines or
-   "Generated with" notes, even if a tool adds them by default. `.githooks/commit-msg` rejects them.
-6. End-of-step report: what changed, test results, Docs impact, PLAN.md updates, a suggested pull
-   request title, and the next step. Wait for "continue" before starting the next step.
-7. If a step will take more than about 3 hours or is blocked, say so, propose a split or a cut from
-   the cut order, and update PLAN.md.
-8. Ask before adding a dependency, changing a decision in `docs/DECISIONS.md`, or changing scope.
-9. PLAN.md edits: each member updates only their own steps; changelog lines are appended. When
-   merging conflicts in PLAN.md, including its module table, keep both sides.
+1. **One step at a time,** owned by the member doing it or shared. State the plan and the definition
+   of done before starting.
+2. **Branches** are named `m1/<topic>` or `m2/<topic>` and start from an up-to-date `main`. Nobody
+   works on `main` directly.
+3. **Done** means: the definition of done is met, `uv run pytest` and `uv run ruff check .` pass, the
+   docs are synced, and [docs/PLAN.md](docs/PLAN.md) is updated (status, date, branch, changelog line).
+4. **Commits and pull requests.** Commit messages start with `feat:`, `fix:`, `docs:`, `test:` or
+   `chore:`. Pushed history is never rewritten; the two exceptions are recorded as D-023 and D-037 in
+   [docs/DECISIONS.md](docs/DECISIONS.md). Every change reaches `main` through a pull request.
+5. **Ask first** before adding a dependency, changing a recorded decision, or changing scope.
+6. **If a step is blocked** or much larger than expected, say so in [docs/PLAN.md](docs/PLAN.md) and
+   propose a split.
+7. **PLAN.md edits:** each member updates only their own steps; changelog lines are appended. When
+   resolving a conflict in PLAN.md, including its module table, keep both sides.
 
 ## Documentation map
 
-| File | Documents | Exists |
-| --- | --- | --- |
-| `README.md` | Pitch, hero diagram, 60-second tour, use case, how it uses Relate, setup, generated results, project status summary | Yes |
-| `docs/ARCHITECTURE.md` | Detailed diagrams (pipeline, packing, storage, verifier, benchmark) and how correctness is checked | Yes |
-| `docs/SPEC.md` | Full technical specification; the source of truth | Yes |
-| `docs/PLAN.md` | Build plan: owners, module table, steps, definitions of done, status, cut order and changelog | Yes |
-| `docs/DECISIONS.md` | Decision log: decided and open questions, with reasons | Yes |
-| `docs/DATA_GUIDE.md` | How to write and build the D1 markdown vault | Yes |
-| `docs/relate-dialect-findings.md` | Cypher and CLI forms tested against the pinned `relate-db`, with results (backed by `tests/test_relate_dialect.py`) | Yes |
-| `docs/LESSONS.md` | Lessons learned: what went wrong, root cause, fix, and the rule or test that prevents it | Yes |
-| `JUDGES.md` | Copy-paste commands and expected output per OS | Created when needed |
-| `data/MANIFEST.json` | Store counts, schema, SHA-256, `relate-db` version, baseline embedding model | Created when needed |
-| `.env.example` | Model host, model name and optional API key slots | Yes |
-| `mcp_config.example.json` | Example MCP client config for the RelatePack server | Created when needed |
-| `CONTRIBUTING.md` | These rules | Yes |
+| File | Documents |
+| --- | --- |
+| [README.md](README.md) | Pitch, 60-second tour, how it uses Relate, setup, results |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Detailed diagrams and how correctness is checked |
+| [docs/SPEC.md](docs/SPEC.md) | Full technical specification; the source of truth |
+| [docs/PLAN.md](docs/PLAN.md) | Owners, modules, steps, definitions of done, status and changelog |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and open questions, with reasons |
+| [docs/DATA_GUIDE.md](docs/DATA_GUIDE.md) | How to write and build the D1 markdown vault |
+| [docs/relate-dialect-findings.md](docs/relate-dialect-findings.md) | Cypher and CLI forms tested against the pinned `relate-db` |
+| [docs/LESSONS.md](docs/LESSONS.md) | What went wrong, why, and what now prevents it |
+| `JUDGES.md` | Copy-paste commands and expected output per OS (planned) |
+| `data/MANIFEST.json` | Store counts, content hash and versions |
+| [.env.example](.env.example) | Model host, model name and an optional hosted-model key |
+| `mcp_config.example.json` | Example MCP client configuration (planned) |
+| `CONTRIBUTING.md` | This file |
