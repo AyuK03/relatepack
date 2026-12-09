@@ -2,13 +2,13 @@
 
 **Checked explanations and prevention points from a small local model.**
 
-A local Relate graph does the reasoning, a 3B-8B model writes the answer, and every claim is checked against the graph. The model reads a small, cited prompt, about 500 tokens instead of about 5,000 (a target until measured).
+[![CI](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml/badge.svg)](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg) ![Relate 1.5.0](https://img.shields.io/badge/relate--db-1.5.0-green.svg)
 
-[![CI](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml/badge.svg)](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml)
-
-**Status:** work in progress. `compile` and `verify` work end to end on a small synthetic graph ([try it](#setup-and-run)). Prevention points are planned. The rest describes the design in [docs/SPEC.md](docs/SPEC.md); the [module table](docs/PLAN.md#modules) shows what is built. Built for the Relate by Neo4j Hackathon.
+RelatePack lets a 3B–8B model running on a laptop answer multi-hop questions about a system, such as why an incident happened, from a small, cited prompt. A local Relate graph does the reasoning: it finds the chain of facts that connects the question's entities. The model only puts that chain into words, and every claim in its answer is checked against the graph, with no second model.
 
 RelatePack is an independent project built on Relate by Neo4j; it is not affiliated with or endorsed by Neo4j.
+
+**Status:** in development for the Relate by Neo4j Hackathon. What works today is listed under [Project status](#project-status); benchmark results will be published here once they are measured.
 
 ## The idea in one picture
 
@@ -30,27 +30,66 @@ flowchart LR
   class A,E,V relate;
 ```
 
-RelatePack finds the entities a question names, then the graph paths that connect them, and packs those facts into a small cited prompt. The same question on the same graph always gives the same prompt, with a hash to prove it. After the model answers, each claim is checked against the facts in the prompt, with no second model. The dotted step, finding the links that would have prevented the effect, is planned.
+1. **Find** the entities the question names, then the shortest graph paths that connect them, under the rules of the question: a cause must not be later than its effect, and a fix must not be earlier than the incident.
+2. **Pack** those paths first, then the best nearby facts, into a prompt with a token budget. The same question on the same graph always gives the same prompt, and its hash proves it.
+3. **Check** every sentence of the answer against the facts in the prompt: the cited entities, the type and direction of each relationship, time order, values and supersession.
+
+## Why
+
+Small local models are cheap, private and fast, but they fail on multi-hop questions. The facts that connect a symptom to its cause rarely share its words, so similarity search misses them, and the text it does return fills the prompt. RelatePack replaces thousands of tokens of loosely related text with the few facts that form the explanation, and tells the user which claims the graph supports.
+
+| Who | What they get |
+| --- | --- |
+| Developers of local AI tools and agents | Compact, cited context for small models, through a CLI and (planned) an MCP server |
+| Backend and platform engineers | Root causes and policy questions answered from their own notes, with the path shown and checked |
+| Privacy-sensitive teams | Answers that run fully offline, with no cloud call and no database server |
+
+Engineering incidents are the demo domain; the compiler and verifier work on any Relate store.
 
 ## 60-second tour
 
 | Time | Do this | What it shows |
 | --- | --- | --- |
-| 0–15 s | Open the live explorer (coming soon) | The same question: flat chunks ([measured] tokens) beside the RelatePack prompt ([measured] tokens), with the graph |
-| 15–40 s | `uv run relatepack demo` (coming soon) | Offline compile, an answer (live with Ollama, precomputed without it) and the verifier's verdicts |
-| 40–60 s | Read the results table below the tour (coming soon) | Accuracy, tokens, time to first token and traps for every arm, generated from committed results |
+| 0–15 s | Read [The idea in one picture](#the-idea-in-one-picture) | How the graph does the reasoning |
+| 15–40 s | Run the three commands in [Quick start](#quick-start) | A compiled prompt with its hash, a cited answer and a verdict per sentence, offline |
+| 40–60 s | Read [Verifier results](#verifier-results) | Which kinds of wrong claim the verifier catches, from a generated table |
 
-## Use case
+A live explorer and the benchmark tables will be added here when they are built.
 
-Local models are cheap, private and fast, but they fail on multi-hop questions: the facts that connect a symptom to its cause rarely share its words, and the text that does share them bloats the prompt. RelatePack moves the reasoning into a knowledge graph. An embedded, local-first compiler built on Relate finds the chain that explains what happened and, as planned, the links whose removal would have prevented it. A small model puts that into words, and a verifier checks its claims against the same graph without another model.
+## Quick start
 
-The measured evidence is compression: how few prompt tokens the model needs, and what that does to accuracy and speed. Engineering incidents are the demo domain, not the product.
+Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). No model, key or network is needed after `uv sync`.
 
-Who it is for:
+```bash
+uv sync
+uv run relatepack compile "Which PR caused INC-88?" --store fixture --max-tokens 450 --answer answer.txt
+uv run relatepack verify --answer answer.txt --compilation compilation.json
+```
 
-- **Local AI developers and agent builders:** compact, cited context for small models, with far fewer prompt tokens.
-- **Backend and platform engineers:** root causes and policy questions answered from local notes, with the path shown and checked.
-- **Privacy-sensitive teams:** graph-backed answers that run fully offline, with no cloud calls and no database server.
+`compile` prints the prompt. Each fact is a relationship between cited entities, and the proof comes first (excerpt):
+
+```text
+# RelatePack IR  hash=b819b03b0f3a  intent=causal  target=PR  budget=450  used=433  proof_edges=4  fill_edges=3
+[N695] Incident:INC-88 "504 spike at checkout" (occurred_at=2026-11-29T02:00:00Z, ...) --AFFECTED--> [N851] Service:svc-checkout "checkout-api" ...
+[N570] PR:pr-412 "Reduce auth token TTL" (merged_at=2026-11-28T10:00:00Z, ...) --MODIFIED (diff=3600s -> 60s)--> [N950] Config:cfg-jwt-ttl ...
+[N227] Service:svc-cache "session-cache" ... --READS--> [N950] Config:cfg-jwt-ttl
+[N851] Service:svc-checkout --DEPENDS_ON (protocol=http)--> [N227] Service:svc-cache
+```
+
+`verify` checks the answer sentence by sentence. A correct answer is supported; a fix that came after the incident, or a relationship stated backwards, is not:
+
+```text
+SUPPORTED     PR pr-412 [N570] modified Config cfg-jwt-ttl [N950].
+CONTRADICTED  PR 415 [N395] caused INC-88 [N695].
+              id_exists: not in the prompt: N395
+UNSUPPORTED   INC-88 [N695] caused PR 412 [N570].
+              relation: INC-88 caused pr-412: the direction is wrong
+```
+
+- `--store fixture` loads the small synthetic graph in [tests/fixtures/seed.cypher](tests/fixtures/seed.cypher).
+- The default answer is a deterministic stub that states the proof as cited sentences. It shows the pipeline working, not how well a model answers. `--answerer ollama` uses a local model instead (settings in [.env.example](.env.example)).
+- `verify` exits with 1 when a sentence is unsupported or contradicted. `--gate drop` prints the answer without those sentences; `--gate flag` marks them.
+- More questions to try: "Did PR 415 fix INC-88?", "Why did checkout-api return 504s after PR 412?", and "Did PR 420 cause INC-88?", which has no grounded path and is answered "Not enough information".
 
 ## How it uses Relate
 
@@ -84,67 +123,54 @@ flowchart LR
 | --- | --- | --- |
 | Load | Embedded library: `relate.connect(path, read_only=True)`, or `:memory:` for the seed graph | No server, and a compile cannot change the store |
 | Classify | `CALL db.labels()`, `CALL db.relationshipTypes()` | A question can only target labels, and follow types, that the store has |
-| Resolve anchors | Unique constraint on `:Entity(id)`, then a full-text index (`SEARCH ... FULLTEXT INDEX`) | Exact, indexed lookups across all labels; a question that describes an entity instead of naming it still finds it, and a tie is reported, not guessed |
+| Resolve anchors | Unique constraint on `:Entity(id)`, then a full-text index (`SEARCH ... FULLTEXT INDEX`) | Exact lookups across all labels; an entity the question describes instead of naming is still found, and a tie is reported, not guessed |
 | Find bridges | `ALL SHORTEST` over a quantified path pattern with inline predicates, inside the nodes near both ends | Relate searches around changes that came too late, so it finds the longer valid path, and stays fast around hubs |
-| Expand | One hop at a time from the nodes found so far, sorted before `LIMIT` | The candidate graph is the same on every run, in milliseconds even on D2 |
+| Expand | One hop at a time from the nodes found so far, sorted before `LIMIT` | The candidate graph is the same on every run, in milliseconds even on a 4,000-node store |
 | Verify | A separate `:memory:` database per compilation, and a quantified pattern with a direction for each type | Each claim is checked against exactly the facts the model saw |
+
+Every Cypher form above is pinned by a test against `relate-db` 1.5.0; the results are recorded in [docs/relate-dialect-findings.md](docs/relate-dialect-findings.md).
 
 ## Setup and run
 
-Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). On Windows, if Smart App Control blocks Python, run everything in WSL.
-
-Compile a question, answer it and check the answer. This needs no model, key or network after `uv sync`:
-
 ```bash
+git clone https://github.com/AyuK03/relatepack.git
+cd relatepack
 uv sync
-uv run relatepack compile "Why did checkout-api return 504s after PR 412?" --store fixture --max-tokens 450 --answer answer.txt
-uv run relatepack verify --answer answer.txt --compilation compilation.json
-```
-
-- `compile` prints the prompt and writes `compilation.json`: the prompt, its hash, the packed edges, the citation aliases, the intent and the search statistics. `--store` also takes the path of a Relate store whose nodes have the label `:Entity` and an `id`.
-- `fixture` is the small synthetic graph in [tests/fixtures/seed.cypher](tests/fixtures/seed.cypher), loaded into memory.
-- The default answer is a stub that states the proof as cited sentences. It shows that the pipeline works, not how well a model answers.
-- `verify` prints a verdict for each sentence and a grounding score, and exits with 1 if a sentence is unsupported or contradicted. `--gate drop` also prints the answer without those sentences; `--gate flag` marks them instead.
-
-Other questions to try: "Did PR 415 fix INC-88?", "Which PR caused INC-88?", and "Did PR 420 cause INC-88?", which has no grounded path.
-
-To see a wrong claim fail, reverse the direction of a relationship:
-
-```bash
-echo "jwt_ttl [N950] modified pr-412 [N570]." > answer.txt
-uv run relatepack verify --answer answer.txt --compilation compilation.json
-```
-
-Run the checks:
-
-```bash
 uv run pytest
-uv run ruff check .
 ```
 
-`--answerer ollama` sends the prompt to a local model instead of the stub; [.env.example](.env.example) has the settings. It has not been tried with a real model yet.
+On Windows, if Smart App Control blocks the Python that uv downloads, run the same commands in WSL.
+
+To run on the Relate documentation graph (D2), a real store of about 4,300 nodes:
+
+```bash
+uv run python -m relatepack.d2 build
+uv run relatepack compile "Which flags does relate query have?" --store data/d2_docs.rl --answer answer.txt
+uv run relatepack verify --answer answer.txt --compilation compilation.json
+```
+
+`--store` takes any Relate store whose nodes have the label `:Entity` and an `id`. A store with its own schema gets a generic profile: every question is a lookup, and targets come from its labels.
 
 ## Where the data lives
 
-- `tests/fixtures/seed.cypher`: the synthetic seed graph used by the commands above and by the tests.
-- `data/external/d2/graph.cypher`: D2, the Relate documentation graph, published by the Relate project under Apache-2.0 (pinned copy, [details](data/external/d2/README.md)). Build it into `data/d2_docs.rl` with `uv run python -m relatepack.d2 build`, then use `--store data/d2_docs.rl`.
-- `data/eng_vault.rl`: the committed Relate store (not built yet).
+| Path | What it is |
+| --- | --- |
+| `tests/fixtures/seed.cypher` | A small synthetic graph with the D1 schema, used by the quick start and the tests |
+| `data/vault/` and `data/eng_vault.rl` | D1, the synthetic engineering vault and its committed single-file store (in progress) |
+| `data/external/d2/graph.cypher` | D2, the Relate documentation graph, published by the Relate project under Apache-2.0 ([details](data/external/d2/README.md)); built into `data/d2_docs.rl` |
+| `eval/questions/` | Benchmark questions, frozen before any tuning ([format](eval/questions/README.md)) |
+| `eval/results/` | Measured results; every table in this README is generated from them |
 
-## Results
-
-TODO: generated from `eval/results`, never typed by hand.
-
-## How it works in detail
+## How it works
 
 - **[Pipeline](docs/ARCHITECTURE.md#pipeline):** everything up to the prompt runs in one process, with no model.
-- **[Packing](docs/ARCHITECTURE.md#packing):** the paths that prove the connection go in first and are never cut. The rest of the budget goes to the best facts next to them.
+- **[Packing](docs/ARCHITECTURE.md#packing):** the paths that prove the connection go in first and are never cut; the rest of the budget goes to the best facts next to them.
 - **[Verifier](docs/ARCHITECTURE.md#verifier):** a sentence is SUPPORTED only if it passes every check that applies to it.
-- **[Benchmark](docs/ARCHITECTURE.md#benchmark):** the same model answers the same questions from each context below, scored without an LLM judge. It has not run yet.
-- **[Correctness](docs/ARCHITECTURE.md#how-we-know-its-right):** each path search is checked against an independent one, on random graphs, on every commit.
+- **[Correctness](docs/ARCHITECTURE.md#how-we-know-its-right):** every path search is checked against an independent one on random graphs, on every commit, and the verifier must accept every path the packer proves.
 
 ### Verifier checks
 
-Only relationships, values and dates are checked. Other words in a SUPPORTED sentence are not.
+Relationships, values and dates are checked; other words in a SUPPORTED sentence are not.
 
 | Check | What it verifies | Verdict on failure |
 | --- | --- | --- |
@@ -158,7 +184,7 @@ Only relationships, values and dates are checked. Other words in a SUPPORTED sen
 
 ### Verifier results
 
-Correct and wrong one-sentence answers, checked on the seed graph. We wrote them ourselves, for this verifier, so they show which kinds of error it catches, not how it does on a model's own answers. The table is generated by `uv run python eval/verifier_eval.py` from [eval/verifier_cases.yaml](eval/verifier_cases.yaml).
+Correct and wrong one-sentence answers, checked on the seed graph. They were written for this verifier, so they show which kinds of error it catches, not how it performs on a model's own answers; that is measured separately once the benchmark runs. Generated by `uv run python eval/verifier_eval.py` from [eval/verifier_cases.yaml](eval/verifier_cases.yaml).
 
 <!-- verifier-results:start -->
 | Check | Wrong answers detected | Correct answers rejected | Correct answers left undetermined |
@@ -173,7 +199,9 @@ Correct and wrong one-sentence answers, checked on the seed graph. We wrote them
 | **All** | 31 of 31 (100%) | 0 of 31 (0%) | 2 |
 <!-- verifier-results:end -->
 
-### Benchmark arms
+## Results
+
+The benchmark compares the same small model given each kind of context below, on frozen questions, scored by gold entity ids with no model as judge. Its tables will appear here, generated from `eval/results/`; no number in this README is typed by hand.
 
 | Arm | Context given to the model |
 | --- | --- |
@@ -185,22 +213,36 @@ Correct and wrong one-sentence answers, checked on the seed graph. We wrote them
 | F | Text-to-Cypher with the same model (stretch goal) |
 | G | RelatePack |
 | H | RelatePack plus the verifier gate |
-| I | None: the graph's own draft answer, without a model |
+| I | The graph's own draft answer, without a model |
 | J | RelatePack without constrained output |
 
 ## Project status
 
-Compile, answer and verify work end to end on a small seed graph, and CI runs them on every push. All seven verifier checks run. Known problem: causal paths do not check direction yet, so a change to a service that only depends on the failing one can be offered as a cause. That fix, the real datasets, prevention points and the benchmark are next; [docs/PLAN.md](docs/PLAN.md) has every module, step and owner.
+| Area | Status |
+| --- | --- |
+| Compiler: anchors, bridge search in Relate, expansion, packing, prompt hash | Working, on the seed graph and on D2 |
+| Verifier: all seven checks, grounding score, gate | Working; measured on the seed graph |
+| CLI: `compile` and `verify` | Working, in CI on every push |
+| D2, Relate documentation graph | Committed and loading on `relate-db` 1.5.0 |
+| D1, synthetic engineering vault | In progress |
+| Causal direction for candidate causes | In progress: a change to a service that only depends on the failing one can still be offered as a cause |
+| Prevention points, MCP server, benchmark, explorer, demo | Planned |
 
-## How we work
-
-The team follows the rules in [CONTRIBUTING.md](CONTRIBUTING.md): documentation changes with the code, output is deterministic, and results are never typed by hand. What went wrong along the way, and the rule or test that now prevents it, is tracked in [docs/LESSONS.md](docs/LESSONS.md).
+[docs/PLAN.md](docs/PLAN.md) has every module, step, owner and status.
 
 ## Documentation
 
-- [docs/SPEC.md](docs/SPEC.md): the full technical specification, the source of truth.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it works in detail, with diagrams.
-- [docs/PLAN.md](docs/PLAN.md): the build plan, owners and current status.
-- [docs/DECISIONS.md](docs/DECISIONS.md): decisions taken and open questions.
-- [docs/LESSONS.md](docs/LESSONS.md): lessons learned and how each is prevented.
-- [CONTRIBUTING.md](CONTRIBUTING.md): how the team works: rules, branches and checks.
+| Document | What it covers |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Detailed diagrams and how correctness is checked |
+| [docs/SPEC.md](docs/SPEC.md) | The full technical specification |
+| [docs/PLAN.md](docs/PLAN.md) | Build plan, owners and status |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and open questions, with reasons |
+| [docs/DATA_GUIDE.md](docs/DATA_GUIDE.md) | How the D1 vault is written and built |
+| [docs/relate-dialect-findings.md](docs/relate-dialect-findings.md) | Cypher and CLI forms tested against the pinned Relate version |
+| [docs/LESSONS.md](docs/LESSONS.md) | What went wrong, why, and what now prevents it |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How the team works: rules, branches and checks |
+
+## License
+
+[MIT](LICENSE). The Relate documentation graph in `data/external/d2/` is distributed under the Apache License 2.0; see [its notice](data/external/d2/README.md).
