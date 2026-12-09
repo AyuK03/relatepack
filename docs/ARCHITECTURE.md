@@ -14,6 +14,8 @@ flowchart LR
   A --> B["Find bridges<br/>with SHORTEST"]
   B --> E["Expand neighbourhood"]
   E --> P["Pack to budget"]
+  E -.-> X["Prevention points<br/>(planned)"]
+  X -.-> P
   P --> G{"Valid path?"}
   G -->|"yes"| I["Prompt IR<br/>with hash"]
   G -->|"no"| N["NO_GROUNDED_PATH<br/>with gaps report"]
@@ -25,6 +27,7 @@ flowchart LR
   class S,A,B,E,V relate;
 ```
 
+- **Prevention points** (planned, D-026): the links without which no valid route leads from the cause to the effect, found on the full time-valid graph.
 - **Anchors** are exact matches on an id, name or key. A full-text fallback is planned.
 - **Bridges:** the intent's edge types and time rule are inside the Cypher path pattern. A Python search takes over when Relate's paths do not settle the answer, and the compiler counts how often; see [Where the search runs](SPEC.md#where-the-search-runs).
 
