@@ -442,6 +442,53 @@ def test_plain_clone_from_markdown_vault_to_rl_fails(vault, tmp_path):
     assert "markdown body properties are set" in cloned.stdout + cloned.stderr
 
 
+def _notes(root):
+    return {p.relative_to(root): p.read_bytes() for p in root.rglob("*.md")}
+
+
+@pytest.mark.skipif(RELATE_CLI is None, reason="relate CLI not on PATH; vault probe needs it")
+def test_opening_a_vault_keeps_its_notes_and_works_without_lock_and_wal_files(vault):
+    before = _notes(vault)
+    opened = _relate("query", "-d", str(vault), "--snapshot-format", "markdown", "RETURN 1")
+    assert opened.returncode == 0, opened.stderr
+    assert _notes(vault) == before
+    assert {p.name for p in vault.iterdir() if p.name.startswith(".")} == {
+        ".relate",
+        ".relate.lock",
+        ".relate.writer",
+    }
+
+    shutil.rmtree(vault / ".relate" / "wal")
+    (vault / ".relate.lock").unlink()
+    (vault / ".relate.writer").unlink()
+    again = _relate("query", "-d", str(vault), "--mode", "jsonl", VAULT_CHECK)
+    assert again.returncode == 0, again.stderr
+    assert _jsonl(again.stdout) == VAULT_EXPECTED
+
+
+@pytest.mark.skipif(RELATE_CLI is None, reason="relate CLI not on PATH; vault probe needs it")
+def test_writing_to_a_vault_rewrites_its_notes(vault):
+    before = _notes(vault)
+    write = "MATCH (n:Service {id: 'auth-api'}) SET n.tier = 'p1'"
+    written = _relate("query", "-d", str(vault), "--snapshot-format", "markdown", write)
+    assert written.returncode == 0, written.stderr
+    after = _notes(vault)
+    assert after != before
+    assert {"index.md", "log.md"} <= {str(p) for p in after}
+
+
+@pytest.mark.skipif(RELATE_CLI is None, reason="relate CLI not on PATH; vault probe needs it")
+def test_link_to_a_missing_note_creates_a_node_with_only_a_name(vault):
+    note = vault / "Service/auth-api.md"
+    note.write_text(note.read_text().replace("session-cache]]", "no-such]]"))
+    query = "MATCH (n) WHERE n.id IS NULL RETURN labels(n) AS labels, properties(n) AS props"
+    opened = _relate(
+        "query", "-d", str(vault), "--snapshot-format", "markdown", "--mode", "jsonl", query
+    )
+    assert opened.returncode == 0, opened.stderr
+    assert _jsonl(opened.stdout) == [{"labels": ["Service"], "props": {"name": "no-such"}}]
+
+
 # 8. Determinism
 
 
