@@ -112,10 +112,14 @@ def curve_table(points: Mapping[str, list[tuple[int, float, Any]]]) -> str:
 
 
 def curve_svg(points: Mapping[str, list[tuple[int, float, Any]]]) -> str:
-    """A plain SVG line chart: accuracy against budget, one line per arm, no plotting library."""
+    """A plain SVG line chart, one line per arm, no plotting library. The x axis is the median
+    number of prompt tokens the model actually read, not the budget asked for: an arm whose prompt
+    does not shrink with the budget shows that honestly."""
     w, h, left, right, top, bottom = 560, 320, 56, 96, 20, 44
-    budgets = sorted({b for v in points.values() for b, *_ in v}) or [150, 1200]
-    lo, hi = min(budgets), max(budgets)
+    sizes = [float(m) for v in points.values() for *_, m in v if m is not None] or [1200.0]
+    step = 300 if max(sizes) > 900 else 150
+    ticks = list(range(0, int(max(sizes)) + step, step))
+    lo, hi = 0.0, float(ticks[-1])
 
     def x(b: float) -> float:
         return left + (b - lo) / ((hi - lo) or 1) * (w - left - right)
@@ -127,7 +131,7 @@ def curve_svg(points: Mapping[str, list[tuple[int, float, Any]]]) -> str:
         (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
             'font-family="sans-serif" font-size="12" role="img" '
-            'aria-label="Accuracy against prompt budget">'
+            'aria-label="Accuracy against prompt size">'
         ),
         f'<rect width="{w}" height="{h}" fill="white"/>',
     ]
@@ -138,18 +142,20 @@ def curve_svg(points: Mapping[str, list[tuple[int, float, Any]]]) -> str:
         out.append(
             f'<text x="{left - 6}" y="{y(tick) + 4:.1f}" text-anchor="end">{round(tick * 100)}%</text>'
         )
-    for b in budgets:
-        out.append(f'<text x="{x(b):.1f}" y="{h - bottom + 16}" text-anchor="middle">{b}</text>')
+    for tick in ticks:
+        out.append(
+            f'<text x="{x(tick):.1f}" y="{h - bottom + 16}" text-anchor="middle">{tick}</text>'
+        )
     out.append(
-        f'<text x="{(left + w - right) / 2}" y="{h - 8}" text-anchor="middle">Prompt budget (tokens)</text>'
+        f'<text x="{(left + w - right) / 2}" y="{h - 8}" text-anchor="middle">Median prompt tokens the model read</text>'
     )
     for i, (arm, values) in enumerate(points.items()):
         colour = CURVE_ARMS[arm]
-        line = " ".join(f"{x(b):.1f},{y(a):.1f}" for b, a, _ in values)
+        line = " ".join(f"{x(m):.1f},{y(a):.1f}" for _, a, m in values)
         out.append(f'<polyline points="{line}" fill="none" stroke="{colour}" stroke-width="2.5"/>')
         out += [
-            f'<circle cx="{x(b):.1f}" cy="{y(a):.1f}" r="3.5" fill="{colour}"/>'
-            for b, a, _ in values
+            f'<circle cx="{x(m):.1f}" cy="{y(a):.1f}" r="3.5" fill="{colour}"/>'
+            for _, a, m in values
         ]
         ly = top + 16 + 20 * i
         out.append(

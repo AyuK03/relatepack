@@ -1,0 +1,170 @@
+{
+ "arm": "C",
+ "arm_name": "Two-hop dump at the same budget",
+ "split": "dev",
+ "tag": "budget450",
+ "dataset": "D2",
+ "questions_sha256": "adeabdcfefe0044c948e32d0f863b95361c74b858db135f5dc4d3f80e16b4ce3",
+ "aliases_sha256": "26b53cc8becfc5b30383984eb75d9e9a6a3b7fd8c2e238e526beec3934f49b8d",
+ "instruction_sha256": "00978fdef4d98bb391bf60be14ac20f6be08a3fb37258a34eb5589dfba6117c8",
+ "model": "qwen2.5:3b",
+ "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+ "embed_model_digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+ "options": {
+  "temperature": 0,
+  "seed": 0,
+  "num_ctx": 16384
+ },
+ "budget": 450,
+ "relate_db": "1.5.0",
+ "commit": "d5756b3d9518264790c824d0c54b38286c8d6fcf-dirty",
+ "machine": {
+  "chip": "Apple M5",
+  "memory_gb": "16",
+  "os": "Darwin 27.0.1"
+ },
+ "index": {
+  "chunks": 4319,
+  "chunks_sha256": "2d31ea4107984e9b897723db141823a05b7f369e32462eb160395e608ec87097",
+  "dataset": "D2",
+  "dims": 768,
+  "model": "nomic-embed-text"
+ },
+ "raw": "eval/results/raw/d2-dev-budget450-qwen2.5-3b-C.jsonl",
+ "summary": {
+  "questions": 14,
+  "runs": 1,
+  "accuracy": {
+   "run1": {
+    "k": 5,
+    "n": 14,
+    "rate": 0.3571
+   },
+   "over_runs": {
+    "mean": 0.3571,
+    "min": 0.35714285714285715,
+    "max": 0.35714285714285715
+   }
+  },
+  "positive_accuracy": {
+   "run1": {
+    "k": 2,
+    "n": 11,
+    "rate": 0.1818
+   },
+   "over_runs": {
+    "mean": 0.1818,
+    "min": 0.18181818181818182,
+    "max": 0.18181818181818182
+   }
+  },
+  "by_group": {
+   "negative": {
+    "run1": {
+     "k": 3,
+     "n": 3,
+     "rate": 1.0
+    },
+    "over_runs": {
+     "mean": 1.0,
+     "min": 1.0,
+     "max": 1.0
+    }
+   },
+   "one_hop": {
+    "run1": {
+     "k": 1,
+     "n": 3,
+     "rate": 0.3333
+    },
+    "over_runs": {
+     "mean": 0.3333,
+     "min": 0.3333333333333333,
+     "max": 0.3333333333333333
+    }
+   },
+   "three_four_hop": {
+    "run1": {
+     "k": 1,
+     "n": 5,
+     "rate": 0.2
+    },
+    "over_runs": {
+     "mean": 0.2,
+     "min": 0.2,
+     "max": 0.2
+    }
+   },
+   "two_hop": {
+    "run1": {
+     "k": 0,
+     "n": 3,
+     "rate": 0.0
+    },
+    "over_runs": {
+     "mean": 0.0,
+     "min": 0.0,
+     "max": 0.0
+    }
+   }
+  },
+  "needs_chain": {
+   "run1": {
+    "k": 0,
+    "n": 4,
+    "rate": 0.0
+   },
+   "over_runs": {
+    "mean": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   }
+  },
+  "negatives": {
+   "strict": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   },
+   "lenient": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   },
+   "deny": 0
+  },
+  "false_abstentions": 9,
+  "abstention_strict": {
+   "precision": {
+    "k": 3,
+    "n": 12,
+    "rate": 0.25
+   },
+   "recall": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   }
+  },
+  "abstention_lenient": {
+   "precision": {
+    "k": 3,
+    "n": 12,
+    "rate": 0.25
+   },
+   "recall": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   }
+  },
+  "prompt_tokens": {
+   "median": 366.5,
+   "mean": 324.6,
+   "max": 546
+  },
+  "ttft_ms_median": 236.25,
+  "prepare_ms_median": 870.285,
+  "truncated": 0
+ }
+}
