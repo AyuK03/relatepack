@@ -24,10 +24,54 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | D2 test split, once per model (D-055): the 3B run, then the 7B run | Report into the README; headline wording (Member 1's call); video script and Devpost draft; then D1 questions (Stage 1), Phase 12, traps (Stage 2), D3, explorer | The 7B run takes over an hour: Member 1 is asked first |
-| M2 | Handed over all open steps to M1 (D-045) | None | None |
+| M1 | Paused on 11 Dec; work handed to Member 2 for review and finishing (see "Handover to Member 2") | Confirm the D1 Stage 1 questions and their `needs_chain` labels | Nothing |
+| M2 | Review, enhance and finish: the handover list below | D1 freeze, D1 dev rounds, Stage 2 traps, D1 test runs, submission | D1 runs wait for Member 1's confirmation of the D1 questions |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
+
+## Handover to Member 2 (11 Dec)
+
+Everything is on `main`; nothing is kept only on Member 1's machine except tool settings. Built files
+that are not committed are rebuilt by: `uv run python -m relatepack.d2 build` (D2 store) and
+`uv run python -m relatepack.baselines index D1` / `... index D2` (baseline indexes, needs Ollama).
+
+**State.** D2 is frozen (D-043) and its test split has run once on both models (3B and 7B), verified
+against the frozen method (D-055, D-065). RelatePack loses to hybrid search on D2 accuracy; the README
+says so beside prompt size (D-057). Causal direction, time-valid facts, the graph draft, constrained
+output and prevention points are built (D-058, D-061 to D-064). 468 tests pass.
+
+**Pending, in order:**
+
+1. **D1 questions.** Member 1 confirms the 42 Stage 1 questions and their `needs_chain` labels
+   (`eval/questions/d1.jsonl`, D-059). Then freeze: add the file's SHA-256 to `FROZEN` in
+   `src/relatepack/datasets.py` and a DECISIONS entry, as D-043 did.
+2. **D1 dev tuning,** at most three rounds, one change each, on the dev split only (D-051's rules).
+   Round 1 is D-060 (search hits in the prompt), already built. Run with `--constrained` (arm G) and
+   arm J; report strict and lenient decline rates side by side, comparing J with the baselines (D-066).
+   Run every benchmark from a git worktree at the frozen method commit, with sparse checkout
+   excluding `data/traps/` and the built stores linked in (D-065).
+3. **Stage 2, traps (D-044).** Only after the D1 Stage 1 freeze is pushed: a DECISIONS entry opens
+   the traps citing that commit; then write the trap probes (P7.3) and the trap map (P7.4) with the
+   same checks and split, and freeze them before any method runs on D1. Root-cause questions about
+   the open incidents (inc-201 to inc-207) belong here.
+4. **D1 method freeze and test run:** `eval/make_protocol.py D1`, record the method commit, run the
+   D1 test split once per model (3B, then 7B), generate the report. Trap results are reported
+   separately.
+5. **Verifier on real answers (P6.4):** label a sample of 3B answers by hand before the verifier sees
+   them; publish detection and false-rejection rates.
+6. **Not built yet:** D3 (P4.3), the static explorer (P9.1), spreading activation and pattern memory
+   (P12.7, P12.8, keep only if dev improves), the retry (P11.2) and the other stretch steps.
+7. **Submission:** final README and JUDGES.md pass (the 60-second tour still mentions the explorer
+   as planned); record the video from `docs/submission/VIDEO_SCRIPT.md`; paste
+   `docs/submission/DEVPOST.md` into Devpost (re-check every number against the README); run a
+   secrets check over the whole history; make the repo public and add the topics `relate` and
+   `relate-neo4j-hackathon`.
+
+**Known issues.** The 7B D2 table names method commit `913b9a8` (frozen method `bbb0504` plus the
+timing rule, D-065). The budget curve is dev-only and 3B-only. `docs/submission/` holds typed numbers
+copied from the README; re-check them before use. The 3B D2 table's arm D timing is marked as skewed
+by caching (D-056). On a laptop, run one heavy job at a time, start Ollama with
+`OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1`, and expect about 50 minutes per D2 test run on 7B.
 
 ## Milestones
 
@@ -297,3 +341,4 @@ Cut from the top first:
 | 2026-12-11 | P12.6 | pending | Constrained output and arm J (D-063), tested against a stand-in server; the real-model check waits for the 7B run to finish. |
 | 2026-12-11 | P12.4 | pending | Prevention points (D-064) in the compilation file and `compile` output; matches brute force; a redundant route gives none. |
 | 2026-12-11 | P8.2 | pending | D2 test split run once on the 7B model (D-056 timing), verified against the frozen method: 576 of 576 prompt hashes equal the 3B run's (D-065). Local commits `26ebe92`, `da3a75b` and `f38ebb1` carry partial copies of the 7B raw files, staged while the run was writing; all 18 are exact byte prefixes of the final files, so nothing in them disagrees with the committed results. History is not rewritten. |
+| 2026-12-11 | Handover | pending | Work paused and handed to Member 2: pending list under "Handover to Member 2"; video script and Devpost draft moved into `docs/submission/`; a stray empty file `57344` removed. |
