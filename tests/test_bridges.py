@@ -268,3 +268,62 @@ def test_length_matches_relate_shortest_path_without_the_time_rule():
                 assert [r["hops"] for r in rows] == ([len(path.edges)] if path else [])
         finally:
             db.close()
+
+
+FOLLOW = frozenset({"AFFECTED", "CAUSED_BY", "DEPENDS_ON", "READS"})
+AGAINST = frozenset({"MODIFIED"})
+
+
+def reads_one_way(start, edges):
+    """Independent check of the causal direction: read from one end, every step goes effect to
+    cause (FOLLOW along the arrow, AGAINST against it)."""
+
+    def walks(node, edge):
+        along = edge.src_id == node
+        return (edge.rel_type in FOLLOW and along) or (edge.rel_type in AGAINST and not along)
+
+    nodes = [start]
+    for edge in edges:
+        nodes.append(edge.other(nodes[-1]))
+    forward = all(walks(n, e) for n, e in zip(nodes, edges, strict=False))
+    backward = all(walks(n, e) for n, e in zip(nodes[1:], edges, strict=False))
+    return forward or backward
+
+
+def directed_brute_force(graph, start, end, time):
+    """Every simple path that is valid in time order and reads one way; the shortest wins."""
+    found = []
+
+    def walk(node_id, visited, walked):
+        if node_id == end:
+            valid = is_valid(graph, (start, end), visited, walked, time)
+            if valid and reads_one_way(start, walked):
+                found.append(walked)
+            return
+        if len(walked) == 4:
+            return
+        for edge in graph.edges_at(node_id):
+            other = edge.other(node_id)
+            if other not in visited:
+                walk(other, (*visited, other), (*walked, edge))
+
+    walk(start, (start,), ())
+    return min(found, key=lambda es: (len(es), [e.sort_key for e in es]), default=None)
+
+
+def test_causal_direction_matches_brute_force():
+    """P12.1: with a direction, the search finds the shortest path that is valid in time order and
+    reads one way from effect to cause, as an exhaustive search does."""
+    rng = random.Random(1)
+    time = TimeRule.CAUSE_NOT_AFTER_INCIDENT
+    kept = ruled_out = 0
+    for _ in range(600):
+        graph = Subgraph(*random_graph(rng))
+        rule = PathRule.build(graph, ["n0", "n7"], time, follow=FOLLOW, against=AGAINST)
+        path = shortest_bridge(graph, "n0", "n7", rule=rule)
+        expected = directed_brute_force(graph, "n0", "n7", time)
+        assert (path.edges if path else None) == expected
+        plain = shortest_bridge(graph, "n0", "n7", rule=PathRule.build(graph, ["n0", "n7"], time))
+        kept += bool(path)
+        ruled_out += bool(plain and not path)
+    assert kept > 0 and ruled_out > 0  # paths both kept and ruled out by the direction

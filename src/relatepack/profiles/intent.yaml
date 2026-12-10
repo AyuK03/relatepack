@@ -10,6 +10,8 @@
 # time_rule:  cause_not_after_incident | fix_not_before_incident | none
 # edge_types: relationships that bridges and candidate paths may use, or "all". Hub edges such as
 #             OWNS join unrelated nodes, so they are left out where they prove nothing.
+# direction:  optional. Read from the effect to the cause, a path walks `follow` types along their
+#             arrow and `against` types against it (P12.1). The verifier reads the same lists.
 
 intents:
   ownership:
@@ -92,6 +94,11 @@ intents:
   causal:
     time_rule: cause_not_after_incident
     edge_types: [AFFECTED, CAUSED_BY, DEPENDS_ON, MODIFIED, READS]
+    # An effect spreads from a PR to what it modified, from a config to the services that read it,
+    # and from a dependency to the services that depend on it.
+    direction:
+      follow: [AFFECTED, CAUSED_BY, DEPENDS_ON, READS]
+      against: [MODIFIED]
     phrases:
       - cause
       - causes

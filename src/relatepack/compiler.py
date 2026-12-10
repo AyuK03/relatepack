@@ -609,7 +609,13 @@ def compile_question(
         target = query.target if len(anchors) == 1 else None
         timeline = Subgraph() if rules.time_rule is TimeRule.NONE else read_timeline(db)
         rule = PathRule.build(
-            timeline, anchors, rules.time_rule, edge_types=rules.edge_types, target=target
+            timeline,
+            anchors,
+            rules.time_rule,
+            edge_types=rules.edge_types,
+            target=target,
+            follow=rules.follow,
+            against=rules.against,
         )
         bridges = BridgeSearch(db, rule, types, timeline).all_pairs(anchors, stats)
 
@@ -629,7 +635,7 @@ def compile_question(
             warnings += (
                 (
                     f"{stats.python_fallbacks} bridge(s) searched in Python: every shortest path "
-                    "Relate returned broke the time rule"
+                    "Relate returned broke the time rule or the causal direction"
                 ),
             )
         graph = read_graph(db, ids)

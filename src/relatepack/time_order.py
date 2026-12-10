@@ -84,6 +84,9 @@ class PathState:
     bound: datetime | None = None  # the incident time that changes are compared with
     on_path: bool = False  # True if the bound comes from the incidents on the path
     change: datetime | None = None  # the latest cause so far; kept only while the bound can move
+    # With a direction (P12.1): which readings are still possible. "effect_first" reads the path
+    # from its start as the effect; "cause_first" from its start as the cause.
+    readings: frozenset[str] = frozenset({"effect_first", "cause_first"})
 
 
 @dataclass(frozen=True)
@@ -102,6 +105,8 @@ class PathRule:
     excused: frozenset[str] = frozenset()  # anchors that are not claimed as the fix
     barred: frozenset[str] = frozenset()  # nodes an anchor incident links as the opposite
     undated: frozenset[str] = frozenset()  # nodes the rule covers that have no time
+    follow: frozenset[str] = frozenset()  # direction (P12.1): along the arrow, effect to cause
+    against: frozenset[str] = frozenset()
 
     @classmethod
     def build(
@@ -112,10 +117,12 @@ class PathRule:
         *,
         edge_types: frozenset[str] | None = None,
         target: str | None = None,
+        follow: frozenset[str] = frozenset(),
+        against: frozenset[str] = frozenset(),
     ) -> "PathRule":
         """Read the times a rule needs from the candidate graph."""
         if time is TimeRule.NONE:
-            return cls(edge_types=edge_types)
+            return cls(edge_types=edge_types, follow=follow, against=against)
         ids = set(anchors)
         causal = time is TimeRule.CAUSE_NOT_AFTER_INCIDENT
         undated = set()
@@ -164,6 +171,8 @@ class PathRule:
             excused,
             frozenset(dst for src, dst in opposite if src in incident_anchors) - ids,
             frozenset(undated),
+            follow,
+            against,
         )
 
     @property
@@ -200,8 +209,27 @@ class PathRule:
             return PathState()
         return PathState(min(known) if self._causal == bool(own) else max(known))
 
-    def extend(self, state: PathState, node_id: str) -> PathState | None:
-        """Return the state after adding a node, or None if no path may continue this way."""
+    def _readings(self, state: PathState, node_id: str, edge: Edge | None) -> frozenset[str]:
+        """The readings of the path that still hold after walking the edge to node_id."""
+        if edge is None or not (self.follow or self.against):
+            return state.readings
+        came_from = edge.other(node_id)
+
+        def walks(start: str) -> bool:  # walking the edge away from start, effect to cause
+            along = edge.src_id == start
+            return (edge.rel_type in self.follow and along) or (
+                edge.rel_type in self.against and not along
+            )
+
+        ok = {"effect_first": walks(came_from), "cause_first": walks(node_id)}
+        return frozenset(r for r in state.readings if ok[r])
+
+    def extend(self, state: PathState, node_id: str, edge: Edge | None = None) -> PathState | None:
+        """Return the state after adding a node, reached by edge, or None if no path may continue
+        this way."""
+        readings = self._readings(state, node_id, edge)
+        if not readings:
+            return None
         bound, change = state.bound, state.change
         if self._causal:
             change = max(filter(None, (change, self.changes.get(node_id))), default=None)
@@ -210,7 +238,7 @@ class PathRule:
             bound = (min if self._causal else max)(times, default=None)
         if self._causal and not self._in_order(change, bound):
             return None
-        return PathState(bound, state.on_path, change if state.on_path else None)
+        return PathState(bound, state.on_path, change if state.on_path else None, readings)
 
     def ends_ok(self, start: str, end: str, state: PathState) -> bool:
         """Return True if a path in this state may stop at end."""
@@ -228,7 +256,7 @@ class PathRule:
             if state is None or not self.edge_ok(edge):
                 return False
             node_id = edge.other(node_id)
-            state = self.extend(state, node_id)
+            state = self.extend(state, node_id, edge)
         return state is not None and node_id == end and self.ends_ok(start, end, state)
 
     def fill_ok(self, edge: Edge, new: Iterable[str], packed: Iterable[str]) -> bool:

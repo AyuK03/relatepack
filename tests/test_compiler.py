@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 import relate
-from test_bridges import random_graph
+from test_bridges import AGAINST, FOLLOW, random_graph
 
 from relatepack.compiler import (
     BridgeSearch,
@@ -114,8 +114,9 @@ def test_at_most_three_anchors_in_question_order(seed_db):
 # Bridges in Relate
 
 
+@pytest.mark.parametrize("direction", [False, True])
 @pytest.mark.parametrize("time", list(TimeRule))
-def test_relate_bridges_match_the_python_search(time):
+def test_relate_bridges_match_the_python_search(time, direction):
     rng = random.Random(5)
     types = frozenset({"CAUSED_BY", "MODIFIED", "READS"})
     stats, rerouted, missing = Stats(), 0, 0
@@ -126,9 +127,11 @@ def test_relate_bridges_match_the_python_search(time):
             anchors = ["n0", "n3", "n7"]
             edge_types = types if i % 2 else None
             timeline = read_timeline(db)
-            rule = PathRule.build(timeline, anchors, time, edge_types=edge_types)
+            # P12.1: the causal direction, on top of the time rule.
+            way = {"follow": FOLLOW, "against": AGAINST} if direction else {}
+            rule = PathRule.build(timeline, anchors, time, edge_types=edge_types, **way)
             found = BridgeSearch(db, rule, edge_types, timeline).all_pairs(anchors, stats)
-            whole = PathRule.build(graph, anchors, time, edge_types=edge_types)
+            whole = PathRule.build(graph, anchors, time, edge_types=edge_types, **way)
             expected = find_bridges(graph, anchors, rule=whole)
             as_keys = [[e.key for e in p.edges] for p in found.paths]
             assert as_keys == [[e.key for e in p.edges] for p in expected.paths]
@@ -144,7 +147,7 @@ def test_relate_bridges_match_the_python_search(time):
     if time is TimeRule.CAUSE_NOT_AFTER_INCIDENT:
         assert rerouted > 0  # the sample has cases where the rule forces a longer path
     assert stats.relate_bridges > stats.python_fallbacks
-    if time is TimeRule.NONE:
+    if time is TimeRule.NONE and not direction:
         assert stats.python_fallbacks == 0  # with no time rule, the shortest paths always settle it
 
 
@@ -467,3 +470,31 @@ def test_search_anchors_are_dropped_until_the_proof_fits_but_named_ones_are_not(
     assert any(w.startswith("dropped search anchor doc-4") for w in guessed.warnings)
     named = compile_question(db, "How are doc-0 and doc-4 linked?", max_tokens=150, search=search)
     assert named.result.anchors == ("doc-0", "doc-4") and named.result.used > 150
+
+
+def test_a_change_to_a_service_that_only_depends_on_the_failing_one_is_not_a_cause():
+    """P12.1 (L-020): an effect spreads from a dependency to what depends on it, not back."""
+    db = relate.connect(":memory:")
+    nodes = [
+        Node("inc-1", ("Incident",), {"occurred_at": "2026-12-05T00:00:00Z"}),
+        Node("svc-failing", ("Service",)),
+        Node("svc-dep", ("Service",)),
+        Node("svc-caller", ("Service",)),
+        Node("pr-dep", ("PR",), {"merged_at": "2026-12-04T00:00:00Z"}),
+        Node("pr-caller", ("PR",), {"merged_at": "2026-12-04T00:00:00Z"}),
+    ]
+    edges = [
+        Edge("inc-1", "AFFECTED", "svc-failing"),
+        Edge("svc-failing", "DEPENDS_ON", "svc-dep"),  # the failing service calls svc-dep
+        Edge("svc-caller", "DEPENDS_ON", "svc-failing"),  # svc-caller only calls the failing one
+        Edge("pr-dep", "MODIFIED", "svc-dep"),
+        Edge("pr-caller", "MODIFIED", "svc-caller"),
+    ]
+    write_graph(db, Subgraph(nodes, edges))
+    compilation = compile_question(db, "Which PR caused inc-1?", max_tokens=450)
+    candidates = [p.end for p in compilation.result.candidates]
+    assert candidates == ["pr-dep"]
+    data = compilation.to_json()
+    alias = {v: k for k, v in data["aliases"].items()}
+    ok = verify(f"PR pr-dep [{alias['pr-dep']}] caused Incident inc-1 [{alias['inc-1']}].", data)
+    assert ok.ok

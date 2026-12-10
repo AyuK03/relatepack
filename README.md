@@ -272,7 +272,8 @@ On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 3
 | Benchmark: runner, baselines A to E inside Relate, aliases, generated report | Working; D2 dev runs done, D2 test run next |
 | D2, Relate documentation graph; 46 questions frozen | Committed and loading on `relate-db` 1.5.0 |
 | D1, synthetic engineering vault (100 notes) | Committed; its questions are being written |
-| Causal direction, time-valid facts, prevention points, graph-drafted answer, constrained output | Planned, before the D1 runs |
+| Causal direction: a cause must reach the effect the way an effect spreads | Working (D-058), shared by the packer and the verifier |
+| Time-valid facts, prevention points, graph-drafted answer, constrained output | Planned |
 | Static explorer | Planned |
 
 [docs/PLAN.md](docs/PLAN.md) has every module, step, owner and status.

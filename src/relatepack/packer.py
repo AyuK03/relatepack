@@ -70,7 +70,7 @@ def _search(
                 if not rule.edge_ok(edge):
                     continue
                 other = edge.other(node_id)
-                reached = rule.extend(state, other)
+                reached = rule.extend(state, other, edge)
                 if reached is None or (other, reached) in seen:
                     continue
                 seen.add((other, reached))
@@ -562,7 +562,13 @@ def pack(
     target = query.target if len(set(anchors)) == 1 else None
     if rule is None:
         rule = PathRule.build(
-            graph, anchors, intent.time_rule, edge_types=intent.edge_types, target=target
+            graph,
+            anchors,
+            intent.time_rule,
+            edge_types=intent.edge_types,
+            target=target,
+            follow=intent.follow,
+            against=intent.against,
         )
     if aliases is None:
         aliases = make_aliases(n.id for n in graph.nodes)
