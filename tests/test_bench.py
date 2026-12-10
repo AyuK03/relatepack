@@ -370,3 +370,44 @@ def test_constrained_arm_g_and_free_arm_j(bench_dataset, bench_sources, tmp_path
     assert g[0]["reply"].startswith("PR pr-412 caused INC-88 [N") and g[0]["score"] == "CORRECT"
     assert j[0]["reply"] == "PR pr-412 caused INC-88.\n"
     assert sum(s is not None for s in seen.values()) == 3 and len(seen) == 6
+
+
+def test_constrained_runs_compare_through_arm_j():
+    """D-066: with a constrained G, the sentence compares J with the best baseline, and a note
+    explains why the strict decline rate favours G."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_report", bench.ROOT / "eval" / "make_report.py"
+    )
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)
+
+    def row(arm, k, tokens):
+        rate = {"k": k, "n": 10, "rate": k / 10}
+        summary = {
+            "accuracy": {"run1": rate, "over_runs": {"mean": k / 10, "min": k / 10, "max": k / 10}},
+            "questions": 10,
+            "runs": 1,
+            "prompt_tokens": {"median": tokens},
+            "needs_chain": {"run1": rate},
+            "negatives": {"strict": rate, "lenient": rate},
+            "ttft_ms_median": 1.0,
+        }
+        return {
+            "arm": arm,
+            "arm_name": arm,
+            "summary": summary,
+            "dataset": "D1",
+            "split": "test",
+            "model": "m",
+            "constrained": True,
+            "machine": {"chip": "M", "memory_gb": "16"},
+            "timing": "unload-each-call",
+        }
+
+    rows = [row("B", 6, 2000), row("G", 9, 500), row("J", 5, 500)]
+    assert report.verdict("D1", rows).startswith(
+        "On engineering incident questions, B (B) answers more (6 of 10 against 5)"
+    )
+    assert "Arm J, the same prompt as free text, is the fair comparison" in report.table(rows)

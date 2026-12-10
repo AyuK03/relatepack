@@ -67,11 +67,14 @@ def _share(ratio: float) -> str:
 def verdict(dataset: str, rows: list[Mapping[str, Any]]) -> str:
     """One plain sentence: accuracy beside prompt size, RelatePack against the best other arm."""
     by_arm = {r["arm"]: r["summary"] for r in rows}
-    if "G" not in by_arm or len(by_arm) < 2:
+    # D-066: a constrained G can decline through a JSON field, so the fair comparison with the
+    # baselines is J, the same prompt as free text.
+    ours = "J" if any(r.get("constrained") for r in rows) and "J" in by_arm else "G"
+    if ours not in by_arm or len(by_arm) < 2:
         return ""
-    g = by_arm["G"]
+    g = by_arm[ours]
     best_arm, best = max(
-        ((a, s) for a, s in by_arm.items() if a not in ("G", "H")),
+        ((a, s) for a, s in by_arm.items() if a not in ("G", "H", "I", "J")),
         key=lambda x: (x[1]["accuracy"]["run1"]["k"], x[0]),
     )
     gk, bk, n = g["accuracy"]["run1"]["k"], best["accuracy"]["run1"]["k"], g["questions"]
@@ -131,6 +134,13 @@ def table(results: Iterable[Mapping[str, Any]]) -> str:
                 "\nArm D's time to first token here is too low: its prompt begins with arm A's "
                 "chunks, which the model server still had cached. Runs after D-056 unload the "
                 "model after every call."
+            )
+        if any(r.get("constrained") for r in rows):
+            parts.append(
+                "\nArm G answers in a JSON schema and can decline by setting a field, while the other "
+                "arms must write the exact phrase, which makes G's strict decline rate easier to reach. "
+                "Arm J, the same prompt as free text, is the fair comparison with the baselines; read "
+                "the strict and lenient columns side by side (D-066)."
             )
         if split == "test" and (line := verdict(dataset, rows)):
             parts.append(f"\n{line}")
