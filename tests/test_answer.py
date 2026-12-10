@@ -99,3 +99,32 @@ def test_ollama_request(compilation, monkeypatch):
     assert compilation["question"] in seen[0]["prompt"]
     assert (generation.prompt_tokens, generation.output_tokens) == (321, 12)
     assert 0 <= generation.ttft_ms <= generation.total_ms
+
+
+def test_a_stream_cut_off_before_its_end_is_an_error(monkeypatch):
+    """An answer without Ollama's final message is incomplete; it must not be recorded."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"version": "0"}')
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"response": "Half an ans", "done": false}\n')
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv("OLLAMA_HOST", f"http://127.0.0.1:{server.server_port}")
+        with pytest.raises(AnswererUnavailable, match="stopped before finishing"):
+            generate("Say hi.")
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -17,22 +17,22 @@
 <text x="382.4" y="292" text-anchor="middle">1200</text>
 <text x="464.0" y="292" text-anchor="middle">1500</text>
 <text x="260.0" y="312" text-anchor="middle">Median prompt tokens the model read</text>
-<polyline points="100.1,184.6 120.2,202.9 146.2,184.6 166.2,184.6 295.1,148.0 365.0,148.0" fill="none" stroke="#2a6fdb" stroke-width="2.5"/>
+<polyline points="100.1,184.6 120.2,202.9 146.2,184.6 166.2,184.6 295.1,166.3 365.0,166.3" fill="none" stroke="#2a6fdb" stroke-width="2.5"/>
 <circle cx="100.1" cy="184.6" r="3.5" fill="#2a6fdb"/>
 <circle cx="120.2" cy="202.9" r="3.5" fill="#2a6fdb"/>
 <circle cx="146.2" cy="184.6" r="3.5" fill="#2a6fdb"/>
 <circle cx="166.2" cy="184.6" r="3.5" fill="#2a6fdb"/>
-<circle cx="295.1" cy="148.0" r="3.5" fill="#2a6fdb"/>
-<circle cx="365.0" cy="148.0" r="3.5" fill="#2a6fdb"/>
+<circle cx="295.1" cy="166.3" r="3.5" fill="#2a6fdb"/>
+<circle cx="365.0" cy="166.3" r="3.5" fill="#2a6fdb"/>
 <line x1="476" x2="494" y1="36" y2="36" stroke="#2a6fdb" stroke-width="2.5"/>
 <text x="500" y="40">B</text>
-<polyline points="100.7,202.9 123.9,202.9 155.7,184.6 206.4,184.6 297.4,148.0 385.7,148.0" fill="none" stroke="#c77c02" stroke-width="2.5"/>
+<polyline points="100.7,202.9 123.9,202.9 155.7,184.6 206.4,184.6 297.4,166.3 385.7,166.3" fill="none" stroke="#c77c02" stroke-width="2.5"/>
 <circle cx="100.7" cy="202.9" r="3.5" fill="#c77c02"/>
 <circle cx="123.9" cy="202.9" r="3.5" fill="#c77c02"/>
 <circle cx="155.7" cy="184.6" r="3.5" fill="#c77c02"/>
 <circle cx="206.4" cy="184.6" r="3.5" fill="#c77c02"/>
-<circle cx="297.4" cy="148.0" r="3.5" fill="#c77c02"/>
-<circle cx="385.7" cy="148.0" r="3.5" fill="#c77c02"/>
+<circle cx="297.4" cy="166.3" r="3.5" fill="#c77c02"/>
+<circle cx="385.7" cy="166.3" r="3.5" fill="#c77c02"/>
 <line x1="476" x2="494" y1="56" y2="56" stroke="#c77c02" stroke-width="2.5"/>
 <text x="500" y="60">C</text>
 <polyline points="274.4,166.3 274.4,166.3 275.0,166.3 274.6,166.3 351.3,166.3 437.3,166.3" fill="none" stroke="#1a9e5c" stroke-width="2.5"/>

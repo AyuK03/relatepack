@@ -43,11 +43,7 @@ def _numbered(rows: Iterable[Mapping[str, object]]) -> Context:
 
 
 def _vector_rows(sources: Sources, question: str, k: int) -> list[Mapping[str, object]]:
-    return sources.chunks.execute(
-        "MATCH (c:Chunk) SEARCH c IN (VECTOR INDEX chunk_vec FOR $v LIMIT $k) SCORE AS score "
-        "RETURN c.id AS id, c.text AS text, score ORDER BY score DESC, id LIMIT $k",
-        {"v": sources.embedder(question), "k": k},
-    ).fetchall()
+    return HybridSearch(sources.chunks, sources.embedder).vector_top(question, k)
 
 
 def vector_top_k(sources: Sources, question: str) -> Context:

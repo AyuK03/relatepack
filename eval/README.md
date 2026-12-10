@@ -58,64 +58,16 @@ from `eval/results/*.json`. Raw replies for every question and run are in `eval/
 | B: Relate hybrid search top-8 | 8 of 14 (57%) | 57% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 2,291.5 | 2,512 ms |
 | C: Two-hop dump at the same budget | 4 of 14 (29%) | 29% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 229.5 | 210 ms |
 | D: Vector top-8 plus one hop | 8 of 14 (57%) | 57% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 2,652.5 | 2,772 ms |
-| G: RelatePack | 4 of 14 (29%) | 29% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 589.0 | 478 ms |
-| H: RelatePack with verifier gate | 4 of 14 (29%) | 29% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 589.0 | 478 ms |
-
-**D2, dev split, budget1200, qwen2.5:3b** (14 questions, 1 runs; Apple M5, 16 GB).
-
-| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| B: Relate hybrid search top-8 | 7 of 14 (50%) | 50% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 1,136.0 | 942 ms |
-| C: Two-hop dump at the same budget | 7 of 14 (50%) | 50% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 1,212.0 | 990 ms |
-| G: RelatePack | 6 of 14 (43%) | 43% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 1,402.0 | 1,121 ms |
-
-**D2, dev split, budget150, qwen2.5:3b** (14 questions, 1 runs; Apple M5, 16 GB).
-
-| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| B: Relate hybrid search top-8 | 5 of 14 (36%) | 36% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 162.0 | 112 ms |
-| C: Two-hop dump at the same budget | 4 of 14 (29%) | 29% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 164.5 | 140 ms |
-| G: RelatePack | 6 of 14 (43%) | 43% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 803.0 | 581 ms |
-
-**D2, dev split, budget300, qwen2.5:3b** (14 questions, 1 runs; Apple M5, 16 GB).
-
-| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| B: Relate hybrid search top-8 | 4 of 14 (29%) | 29% | 0 of 4 (0%) | 2 of 3 (67%) | 2 of 3 (67%) | 236.0 | 193 ms |
-| C: Two-hop dump at the same budget | 4 of 14 (29%) | 29% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 249.5 | 185 ms |
-| G: RelatePack | 6 of 14 (43%) | 43% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 803.0 | 580 ms |
-
-**D2, dev split, budget450, qwen2.5:3b** (14 questions, 1 runs; Apple M5, 16 GB).
-
-| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| B: Relate hybrid search top-8 | 5 of 14 (36%) | 36% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 331.5 | 265 ms |
-| C: Two-hop dump at the same budget | 5 of 14 (36%) | 36% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 366.5 | 236 ms |
-| G: RelatePack | 6 of 14 (43%) | 43% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 805.0 | 637 ms |
-
-**D2, dev split, budget600, qwen2.5:3b** (14 questions, 1 runs; Apple M5, 16 GB).
-
-| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| B: Relate hybrid search top-8 | 5 of 14 (36%) | 36% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 405.0 | 327 ms |
-| C: Two-hop dump at the same budget | 5 of 14 (36%) | 36% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 553.0 | 383 ms |
-| G: RelatePack | 6 of 14 (43%) | 43% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 803.5 | 659 ms |
-
-**D2, dev split, budget900, qwen2.5:3b** (14 questions, 1 runs; Apple M5, 16 GB).
-
-| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| B: Relate hybrid search top-8 | 7 of 14 (50%) | 50% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 879.0 | 701 ms |
-| C: Two-hop dump at the same budget | 7 of 14 (50%) | 50% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 887.5 | 700 ms |
-| G: RelatePack | 6 of 14 (43%) | 43% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 1,085.5 | 859 ms |
+| G: RelatePack | 3 of 14 (21%) | 21% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 589.0 | 478 ms |
+| H: RelatePack with verifier gate | 3 of 14 (21%) | 21% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 589.0 | 478 ms |
 
 **D2, dev split, round1, qwen2.5:3b** (14 questions, 3 runs; Apple M5, 16 GB).
 
 | Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | C: Two-hop dump at the same budget | 4 of 14 (29%) | 29% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 500.0 | 597 ms |
-| G: RelatePack | 5 of 14 (36%) | 36% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 609.0 | 578 ms |
-| H: RelatePack with verifier gate | 5 of 14 (36%) | 36% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 609.0 | 578 ms |
+| G: RelatePack | 4 of 14 (29%) | 29% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 609.0 | 578 ms |
+| H: RelatePack with verifier gate | 4 of 14 (29%) | 29% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 609.0 | 578 ms |
 
 **D2, dev split, round2, qwen2.5:3b** (14 questions, 3 runs; Apple M5, 16 GB).
 
@@ -124,6 +76,24 @@ from `eval/results/*.json`. Raw replies for every question and run are in `eval/
 | C: Two-hop dump at the same budget | 5 of 14 (36%) | 36% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 366.5 | 248 ms |
 | G: RelatePack | 6 of 14 (43%) | 43% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 805.0 | 598 ms |
 | H: RelatePack with verifier gate | 6 of 14 (43%) | 43% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 805.0 | 598 ms |
+
+**D2, dev split, round3, qwen2.5:3b** (14 questions, 3 runs; Apple M5, 16 GB).
+
+| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| G: RelatePack | 5 of 14 (36%) | 36% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 607.5 | 385 ms |
+| H: RelatePack with verifier gate | 5 of 14 (36%) | 36% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 607.5 | 385 ms |
+
+**D2, test split, qwen2.5:3b** (32 questions, 3 runs; Apple M5, 16 GB).
+
+| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A: Vector top-8 | 15 of 32 (47%) | 47% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,001.5 | 1,608 ms |
+| B: Relate hybrid search top-8 | 20 of 32 (62%) | 62% | 1 of 7 (14%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,528.5 | 1,886 ms |
+| C: Two-hop dump at the same budget | 8 of 32 (25%) | 25% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 246.5 | 195 ms |
+| D: Vector top-8 plus one hop | 17 of 32 (53%) | 53% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,742.5 | 596 ms |
+| G: RelatePack | 8 of 32 (25%) | 25% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 613.0 | 487 ms |
+| H: RelatePack with verifier gate | 8 of 32 (25%) | 25% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 613.0 | 487 ms |
 <!-- benchmark-results:end -->
 
 ## Budget curve
@@ -135,8 +105,8 @@ size. Generated by `uv run python eval/make_report.py` into this table and `docs
 <!-- budget-curve:start -->
 | Arm | 150 tokens | 300 tokens | 450 tokens | 600 tokens | 900 tokens | 1200 tokens |
 | --- | --- | --- | --- | --- | --- | --- |
-| B | 36% (162.0) | 29% (236.0) | 36% (331.5) | 36% (405.0) | 50% (879.0) | 50% (1,136.0) |
-| C | 29% (164.5) | 29% (249.5) | 36% (366.5) | 36% (553.0) | 50% (887.5) | 50% (1,212.0) |
+| B | 36% (162.0) | 29% (236.0) | 36% (331.5) | 36% (405.0) | 43% (879.0) | 43% (1,136.0) |
+| C | 29% (164.5) | 29% (249.5) | 36% (366.5) | 36% (553.0) | 43% (887.5) | 43% (1,212.0) |
 | G | 43% (803.0) | 43% (803.0) | 43% (805.0) | 43% (803.5) | 43% (1,085.5) | 43% (1,402.0) |
 
 Each cell: share correct on the first run (median prompt tokens).

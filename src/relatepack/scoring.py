@@ -27,7 +27,12 @@ def node_aliases(label: str, props: Mapping[str, Any]) -> list[str]:
         found += [f"relate {word}", word]
     elif label in ("Page", "CookbookRecipe"):  # by title or URL path
         path = urlparse(str(props.get("url") or "")).path.strip("/").removeprefix("docs/")
-        found += [props.get("title"), path or None]
+        title = props.get("title")
+        # D-054: a one-word title ("Search") would match almost any reply, so such a page is
+        # matched by its URL path only.
+        if title and len(re.findall(r"[a-z0-9]+", title.lower())) < 2:
+            title = None
+        found += [title, path or None]
     elif label == "Section":
         found += [props.get("heading"), props.get("anchor")]
     else:  # Term, Capability, CookbookRecipe and any other label: by name, title or term

@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | Checkpoint: D2 tuning done (rounds 1 and 2; round 3 not needed); budget curve on dev; decision on the over-budget proof core before the one D2 test run | Freeze the method, D2 test run (3B, then 7B), report; then D1 questions (Stage 1), Phase 12, traps (Stage 2), D3, explorer | Member 1's decision on the budget rule; 7B model downloading |
+| M1 | D2 test split, once per model (D-055): the 3B run, then the 7B run | Report into the README; headline wording (Member 1's call); video script and Devpost draft; then D1 questions (Stage 1), Phase 12, traps (Stage 2), D3, explorer | The 7B run takes over an hour: Member 1 is asked first |
 | M2 | Handed over all open steps to M1 (D-045) | None | None |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
@@ -286,3 +286,5 @@ Cut from the top first:
 | 2026-12-10 | P3.6, P8.1, P8.2, P8.3 | pending | Benchmark built: the Ollama client streams and returns the model's token counts and time to first token; one shared answer instruction; baselines A to E inside Relate (D-048); D2 aliases generated (D-039); `eval/run_benchmark.py` with frozen-file and protocol guards, raw replies and resume; `eval/make_report.py` writes README tables. Timing rules D-047; test runs wait for P12.5 and P12.6 (D-049). |
 | 2026-12-10 | Ops | pending | Heavy jobs made laptop-friendly: the baseline index caches embeddings batch by batch (16 at a time, 2 s pauses) and resumes after a stop; the benchmark pauses 1 s between model calls and resumes; Ollama runs with one model and one request at a time. |
 | 2026-12-10 | P3.2, P3.3, P6.3, P9.2, P9.3, P8.3 | pending | `relatepack doctor`, `demo` and `graph`; MCP server with `compile_context`, `verify_citations` and two resources; JUDGES.md; `requirements.txt` from `uv.lock`; README in the official template; D2 tuning rounds 1 and 2 (D-050 to D-052) and the dev budget curve (`docs/budget-curve.svg`). |
+| 2026-12-10 | Audit | pending | Repo audit fixes: a cut-off model stream is an error, not a 0-token answer; a half-written raw line no longer stops a resume; the three unimplemented commands are gone; `polars` removed; one vector query for arms A and D; budget runs left out of the main tables; command line and MCP use the benchmark's search (D-053). |
+| 2026-12-10 | P8.2 | pending | D2 test split run once on the 3B model under the frozen protocol (D-055); raw replies and summaries committed, README tables generated. |

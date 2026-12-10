@@ -705,7 +705,7 @@ relatepack/
 ├── README.md                 # 60-second tour, generated results, how it uses Relate, setup
 ├── JUDGES.md                 # copy-paste commands and expected output per OS
 ├── LICENSE                   # MIT or Apache-2.0
-├── pyproject.toml            # Python 3.11, relate-db==1.5.0, mcp>=2, tiktoken, polars, pyyaml; dev: pytest, ruff
+├── pyproject.toml            # Python 3.11, relate-db==1.5.0, mcp>=2, tiktoken, pyyaml; dev: pytest, ruff
 ├── mcp_config.example.json
 ├── SKILL.md                  # P1: when coding agents should call compile_context
 ├── .env.example

@@ -1,0 +1,172 @@
+{
+ "arm": "H",
+ "arm_name": "RelatePack with verifier gate",
+ "split": "dev",
+ "tag": "round3",
+ "dataset": "D2",
+ "questions_sha256": "adeabdcfefe0044c948e32d0f863b95361c74b858db135f5dc4d3f80e16b4ce3",
+ "aliases_sha256": "831be5c7226e28927c1924ca38fad4d678a540e853262c7bf17be8d67a9a4d5e",
+ "instruction_sha256": "00978fdef4d98bb391bf60be14ac20f6be08a3fb37258a34eb5589dfba6117c8",
+ "model": "qwen2.5:3b",
+ "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+ "embed_model_digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+ "options": {
+  "temperature": 0,
+  "seed": 0,
+  "num_ctx": 16384
+ },
+ "budget": 450,
+ "relate_db": "1.5.0",
+ "commit": "c0a9d7f391c7a9bcf60a55093796c1785b39f178",
+ "machine": {
+  "chip": "Apple M5",
+  "memory_gb": "16",
+  "os": "Darwin 27.0.1"
+ },
+ "index": {
+  "chunks": 4319,
+  "chunks_sha256": "2d31ea4107984e9b897723db141823a05b7f369e32462eb160395e608ec87097",
+  "dataset": "D2",
+  "dims": 768,
+  "model": "nomic-embed-text"
+ },
+ "raw": "eval/results/raw/d2-dev-round3-qwen2.5-3b-H.jsonl",
+ "summary": {
+  "questions": 14,
+  "runs": 3,
+  "accuracy": {
+   "run1": {
+    "k": 5,
+    "n": 14,
+    "rate": 0.3571
+   },
+   "over_runs": {
+    "mean": 0.3571,
+    "min": 0.35714285714285715,
+    "max": 0.35714285714285715
+   }
+  },
+  "positive_accuracy": {
+   "run1": {
+    "k": 2,
+    "n": 11,
+    "rate": 0.1818
+   },
+   "over_runs": {
+    "mean": 0.1818,
+    "min": 0.18181818181818182,
+    "max": 0.18181818181818182
+   }
+  },
+  "by_group": {
+   "negative": {
+    "run1": {
+     "k": 3,
+     "n": 3,
+     "rate": 1.0
+    },
+    "over_runs": {
+     "mean": 1.0,
+     "min": 1.0,
+     "max": 1.0
+    }
+   },
+   "one_hop": {
+    "run1": {
+     "k": 0,
+     "n": 3,
+     "rate": 0.0
+    },
+    "over_runs": {
+     "mean": 0.0,
+     "min": 0.0,
+     "max": 0.0
+    }
+   },
+   "three_four_hop": {
+    "run1": {
+     "k": 0,
+     "n": 5,
+     "rate": 0.0
+    },
+    "over_runs": {
+     "mean": 0.0,
+     "min": 0.0,
+     "max": 0.0
+    }
+   },
+   "two_hop": {
+    "run1": {
+     "k": 2,
+     "n": 3,
+     "rate": 0.6667
+    },
+    "over_runs": {
+     "mean": 0.6667,
+     "min": 0.6666666666666666,
+     "max": 0.6666666666666666
+    }
+   }
+  },
+  "needs_chain": {
+   "run1": {
+    "k": 1,
+    "n": 4,
+    "rate": 0.25
+   },
+   "over_runs": {
+    "mean": 0.25,
+    "min": 0.25,
+    "max": 0.25
+   }
+  },
+  "negatives": {
+   "strict": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   },
+   "lenient": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   },
+   "deny": 0
+  },
+  "false_abstentions": 7,
+  "abstention_strict": {
+   "precision": {
+    "k": 3,
+    "n": 10,
+    "rate": 0.3
+   },
+   "recall": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   }
+  },
+  "abstention_lenient": {
+   "precision": {
+    "k": 3,
+    "n": 10,
+    "rate": 0.3
+   },
+   "recall": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   }
+  },
+  "prompt_tokens": {
+   "median": 607.5,
+   "mean": 622.1,
+   "max": 826
+  },
+  "ttft_ms_median": 384.9,
+  "prepare_ms_median": 1737.2199999999998,
+  "truncated": 0,
+  "grounding_score_mean": 0.0,
+  "no_grounded_path": 0
+ }
+}

@@ -7,7 +7,7 @@ import sys
 import pytest
 import relate
 
-from relatepack.cli import PLANNED, main
+from relatepack.cli import main
 from relatepack.cypher import FIXTURE, run_script
 
 CASES = {
@@ -116,13 +116,6 @@ def test_no_grounded_path_abstains(tmp_path):
     out, answer = compile_to(tmp_path, "Did PR 420 cause INC-88?")
     assert answer.read_text() == "Not enough information.\n"
     assert main(["verify", "--answer", str(answer), "--compilation", str(out)]) == 0
-
-
-@pytest.mark.parametrize("command", PLANNED)
-def test_planned_commands_exit_2(command, capsys):
-    assert main([command]) == 2
-    assert main([command, "--any", "argument"]) == 2
-    assert "not implemented" in capsys.readouterr().err
 
 
 def test_errors_exit_2_and_write_nothing(tmp_path, monkeypatch, capsys):

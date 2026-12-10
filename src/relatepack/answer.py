@@ -1,5 +1,6 @@
 """Answer a compiled prompt: a deterministic stub for tests and CI, or a local Ollama model."""
 
+import http.client
 import json
 import os
 import time
@@ -144,8 +145,11 @@ def generate(prompt: str, *, model: str | None = None, timeout: float = 300) -> 
         ended = time.perf_counter()
     except urllib.error.HTTPError as error:
         raise AnswererUnavailable(f"Ollama refused {model}: {error}") from error
-    except (OSError, ValueError, KeyError) as error:
+    except (OSError, ValueError, KeyError, http.client.HTTPException) as error:
         raise AnswererUnavailable(f"Ollama at {host} did not answer: {error}") from error
+    if not last:
+        # The stream ended without its final message: the answer and its counts are incomplete.
+        raise AnswererUnavailable(f"Ollama at {host} stopped before finishing the answer")
     return Generation(
         text="".join(parts).strip() + "\n",
         model=model,
