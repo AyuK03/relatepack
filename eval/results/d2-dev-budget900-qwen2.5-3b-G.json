@@ -5,7 +5,7 @@
  "tag": "budget900",
  "dataset": "D2",
  "questions_sha256": "adeabdcfefe0044c948e32d0f863b95361c74b858db135f5dc4d3f80e16b4ce3",
- "aliases_sha256": "26b53cc8becfc5b30383984eb75d9e9a6a3b7fd8c2e238e526beec3934f49b8d",
+ "aliases_sha256": "831be5c7226e28927c1924ca38fad4d678a540e853262c7bf17be8d67a9a4d5e",
  "instruction_sha256": "00978fdef4d98bb391bf60be14ac20f6be08a3fb37258a34eb5589dfba6117c8",
  "model": "qwen2.5:3b",
  "model_digest": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",

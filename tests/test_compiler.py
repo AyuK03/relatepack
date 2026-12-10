@@ -1,3 +1,4 @@
+import itertools
 import json
 import random
 from dataclasses import replace
@@ -457,7 +458,7 @@ def test_search_anchors_are_dropped_until_the_proof_fits_but_named_ones_are_not(
     long = "a long description of this document " * 3
     ids = [f"doc-{i}" for i in range(8)]
     nodes = [Node(i, ("Doc",), {"name": i, "summary": long}) for i in ids]
-    edges = [Edge(a, "LINKS_TO", b) for a, b in zip(ids, ids[1:], strict=False)]
+    edges = [Edge(a, "LINKS_TO", b) for a, b in itertools.pairwise(ids)]
     write_graph(db, Subgraph(nodes, edges))
     search = FakeSearch(["doc-0", "doc-2", "doc-4"])
     guessed = compile_question(db, "Which document is it?", max_tokens=150, search=search)

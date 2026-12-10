@@ -105,7 +105,6 @@
   "schema-procedures"
  ],
  "reference/cypher/search": [
-  "Search",
   "reference/cypher/search"
  ],
  "reference/cypher/types-and-values#temporal-types": [

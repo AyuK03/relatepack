@@ -1,5 +1,6 @@
 """The benchmark, offline: baseline arms, alias scoring, raw replies, resuming and the summary."""
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -35,6 +36,18 @@ from relatepack.tokens import count_tokens
             "Page",
             {"title": "Script the CLI", "url": "https://x/docs/guides/cli/scripting"},
             "The 'Script the CLI' guide.",
+            True,
+        ),
+        (
+            "Page",
+            {"title": "Search", "url": "https://x/docs/reference/cypher/search"},
+            "Use full-text search.",
+            False,
+        ),
+        (
+            "Page",
+            {"title": "Search", "url": "https://x/docs/reference/cypher/search"},
+            "See reference/cypher/search.",
             True,
         ),
         (
@@ -244,3 +257,33 @@ def test_budget_curve_from_tagged_dev_runs():
     svg = report.curve_svg(points)
     assert svg.count("<polyline") == 3 and svg.startswith("<svg")
     assert "| G | 25% (141) | 75% (441) |" in report.curve_table(points)
+
+
+def test_the_test_split_runs_only_under_its_protocol(tmp_path, monkeypatch):
+    """Audit finding 5: the guard of the one test-split run."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("rb", bench.ROOT / "eval" / "run_benchmark.py")
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    protocol = {
+        "instruction_sha256": "i",
+        "datasets": {"D2": {"questions_sha256": "q", "aliases_sha256": "a"}},
+    }
+    env = {
+        "questions_sha256": "q",
+        "aliases_sha256": "a",
+        "instruction_sha256": "i",
+        "commit": "abc",
+    }
+    monkeypatch.setattr(runner, "PROTOCOL", tmp_path / "protocol.json")
+    with pytest.raises(SystemExit, match="no eval/protocol.json"):
+        runner.check_protocol("D2", "m", env)
+    (tmp_path / "protocol.json").write_text(json.dumps(protocol))
+    runner.check_protocol("D2", "m", env)  # matches: allowed
+    with pytest.raises(SystemExit, match="aliases_sha256 differs"):
+        runner.check_protocol("D2", "m", {**env, "aliases_sha256": "changed"})
+    with pytest.raises(SystemExit, match="clean, committed tree"):
+        runner.check_protocol("D2", "m", {**env, "commit": "abc-dirty"})
+    with pytest.raises(SystemExit, match="not in eval/protocol.json"):
+        runner.check_protocol("D1", "m", env)

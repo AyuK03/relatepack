@@ -35,6 +35,8 @@ def check_protocol(dataset: str, model: str, env: dict) -> None:
             "no eval/protocol.json: the test split runs only under a committed protocol"
         )
     protocol = json.loads(PROTOCOL.read_text("utf-8"))
+    if dataset not in protocol.get("datasets", {}):
+        raise SystemExit(f"{dataset} is not in eval/protocol.json: run eval/make_protocol.py first")
     for key in ("questions_sha256", "aliases_sha256", "instruction_sha256"):
         expected = (
             protocol["datasets"][dataset][key] if key != "instruction_sha256" else protocol[key]
