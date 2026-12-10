@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 import relate
-from test_bridges import random_graph
+from test_bridges import AGAINST, FOLLOW, random_graph
 
 from relatepack.compiler import (
     BridgeSearch,
@@ -114,8 +114,9 @@ def test_at_most_three_anchors_in_question_order(seed_db):
 # Bridges in Relate
 
 
+@pytest.mark.parametrize("direction", [False, True])
 @pytest.mark.parametrize("time", list(TimeRule))
-def test_relate_bridges_match_the_python_search(time):
+def test_relate_bridges_match_the_python_search(time, direction):
     rng = random.Random(5)
     types = frozenset({"CAUSED_BY", "MODIFIED", "READS"})
     stats, rerouted, missing = Stats(), 0, 0
@@ -126,9 +127,11 @@ def test_relate_bridges_match_the_python_search(time):
             anchors = ["n0", "n3", "n7"]
             edge_types = types if i % 2 else None
             timeline = read_timeline(db)
-            rule = PathRule.build(timeline, anchors, time, edge_types=edge_types)
+            # P12.1: the causal direction, on top of the time rule.
+            way = {"follow": FOLLOW, "against": AGAINST} if direction else {}
+            rule = PathRule.build(timeline, anchors, time, edge_types=edge_types, **way)
             found = BridgeSearch(db, rule, edge_types, timeline).all_pairs(anchors, stats)
-            whole = PathRule.build(graph, anchors, time, edge_types=edge_types)
+            whole = PathRule.build(graph, anchors, time, edge_types=edge_types, **way)
             expected = find_bridges(graph, anchors, rule=whole)
             as_keys = [[e.key for e in p.edges] for p in found.paths]
             assert as_keys == [[e.key for e in p.edges] for p in expected.paths]
@@ -144,7 +147,7 @@ def test_relate_bridges_match_the_python_search(time):
     if time is TimeRule.CAUSE_NOT_AFTER_INCIDENT:
         assert rerouted > 0  # the sample has cases where the rule forces a longer path
     assert stats.relate_bridges > stats.python_fallbacks
-    if time is TimeRule.NONE:
+    if time is TimeRule.NONE and not direction:
         assert stats.python_fallbacks == 0  # with no time rule, the shortest paths always settle it
 
 
@@ -467,3 +470,101 @@ def test_search_anchors_are_dropped_until_the_proof_fits_but_named_ones_are_not(
     assert any(w.startswith("dropped search anchor doc-4") for w in guessed.warnings)
     named = compile_question(db, "How are doc-0 and doc-4 linked?", max_tokens=150, search=search)
     assert named.result.anchors == ("doc-0", "doc-4") and named.result.used > 150
+
+
+def test_a_change_to_a_service_that_only_depends_on_the_failing_one_is_not_a_cause():
+    """P12.1 (L-020): an effect spreads from a dependency to what depends on it, not back."""
+    db = relate.connect(":memory:")
+    nodes = [
+        Node("inc-1", ("Incident",), {"occurred_at": "2026-12-05T00:00:00Z"}),
+        Node("svc-failing", ("Service",)),
+        Node("svc-dep", ("Service",)),
+        Node("svc-caller", ("Service",)),
+        Node("pr-dep", ("PR",), {"merged_at": "2026-12-04T00:00:00Z"}),
+        Node("pr-caller", ("PR",), {"merged_at": "2026-12-04T00:00:00Z"}),
+    ]
+    edges = [
+        Edge("inc-1", "AFFECTED", "svc-failing"),
+        Edge("svc-failing", "DEPENDS_ON", "svc-dep"),  # the failing service calls svc-dep
+        Edge("svc-caller", "DEPENDS_ON", "svc-failing"),  # svc-caller only calls the failing one
+        Edge("pr-dep", "MODIFIED", "svc-dep"),
+        Edge("pr-caller", "MODIFIED", "svc-caller"),
+    ]
+    write_graph(db, Subgraph(nodes, edges))
+    compilation = compile_question(db, "Which PR caused inc-1?", max_tokens=450)
+    candidates = [p.end for p in compilation.result.candidates]
+    assert candidates == ["pr-dep"]
+    data = compilation.to_json()
+    alias = {v: k for k, v in data["aliases"].items()}
+    ok = verify(f"PR pr-dep [{alias['pr-dep']}] caused Incident inc-1 [{alias['inc-1']}].", data)
+    assert ok.ok
+
+
+def test_search_hits_reach_the_prompt_even_without_a_path():
+    """D-060: when search found the anchors, its top hits join the prompt as nodes while they fit;
+    a question that names its entity is unchanged."""
+    db = relate.connect(":memory:")
+    ids = ("doc-a", "doc-b", "doc-c", "lone-answer")
+    nodes = [Node(i, ("Doc",), {"name": i}) for i in ids]
+    edges = [Edge("doc-a", "LINKS_TO", "doc-b"), Edge("doc-b", "LINKS_TO", "doc-c")]
+    write_graph(db, Subgraph(nodes, edges))
+    search = FakeSearch(list(ids))  # the lone node is the 4th hit: not an anchor
+    guessed = compile_question(db, "Which document says so?", max_tokens=450, search=search)
+    assert "lone-answer" not in guessed.result.anchors
+    assert "lone-answer" in guessed.result.citations.values()
+    named = compile_question(db, "What links to doc-b?", max_tokens=450, search=search)
+    assert "lone-answer" not in named.result.citations.values()
+    data = guessed.to_json()
+    assert verify(f"Doc doc-a [{next(iter(guessed.result.citations))}] is here.", data).findings
+
+
+def test_causal_questions_see_only_facts_valid_at_the_incident():
+    """P12.3: an expired dependency and a change rolled back before the incident are not causes;
+    the live change is, with its value at that time; a later fix is still found."""
+    db = relate.connect(":memory:")
+    day = "2026-12-05T00:00:00Z"
+    nodes = [
+        Node("inc-1", ("Incident",), {"occurred_at": day}),
+        Node("svc-a", ("Service",)),
+        Node("svc-old", ("Service",)),
+        Node("cfg-x", ("Config",), {"updated_at": "2026-10-01T00:00:00Z"}),
+        Node("cfg-y", ("Config",), {"updated_at": "2026-11-20T00:00:00Z"}),
+        Node("pr-x", ("PR",), {"merged_at": "2026-10-01T00:00:00Z"}),
+        Node("pr-rolled", ("PR",), {"merged_at": "2026-11-20T00:00:00Z"}),
+        Node("pr-live", ("PR",), {"merged_at": "2026-12-01T00:00:00Z"}),
+        Node("pr-fix", ("PR",), {"merged_at": "2026-12-06T00:00:00Z"}),
+    ]
+    edges = [
+        Edge("inc-1", "AFFECTED", "svc-a"),
+        Edge("svc-a", "DEPENDS_ON", "svc-old", {"valid_to": "2026-11-01T00:00:00Z"}),  # expired
+        Edge("svc-old", "READS", "cfg-x"),
+        Edge("pr-x", "MODIFIED", "cfg-x", {"value": "1"}),
+        Edge("svc-a", "READS", "cfg-y"),
+        Edge("pr-rolled", "MODIFIED", "cfg-y", {"value": "5", "valid_to": "2026-11-25T00:00:00Z"}),
+        Edge("pr-live", "MODIFIED", "cfg-y", {"value": "60", "valid_from": "2026-12-01T00:00:00Z"}),
+        Edge("inc-1", "RESOLVED_BY", "pr-fix"),
+    ]
+    write_graph(db, Subgraph(nodes, edges))
+    cause = compile_question(db, "Which PR caused inc-1?", max_tokens=450)
+    assert [p.end for p in cause.result.candidates] == ["pr-live"]
+    assert "as_of=2026-12-05T00:00:00Z" in cause.result.text and "value=60" in cause.result.text
+    assert "value=5" not in cause.result.text
+    data = cause.to_json()
+    assert data["as_of"] == "2026-12-05T00:00:00Z"
+    alias = {v: k for k, v in data["aliases"].items()}
+    assert verify(
+        f"PR pr-live [{alias['pr-live']}] modified Config cfg-y [{alias['cfg-y']}].", data
+    ).ok
+    fix = compile_question(db, "Did pr-fix fix inc-1?", max_tokens=450)
+    assert fix.result.status is Status.GROUNDED and fix.result.as_of is None
+    assert "pr-fix" in fix.result.citations.values()
+
+
+def test_causal_compilations_carry_prevention_points(seed_db):
+    """P12.4: the compilation names the links whose removal cuts every valid route from the cause
+    to the incident; the prompt itself is unchanged."""
+    data = compile_question(seed_db, "Which PR caused INC-88?", max_tokens=450).to_json()
+    assert data["prevention"]["cause"] == "pr-412" and data["prevention"]["effect"] == "INC-88"
+    assert ["pr-412", "MODIFIED", "cfg-jwt-ttl"] in data["prevention"]["links"]
+    lookup = compile_question(seed_db, "Who owns checkout-api?", max_tokens=450).to_json()
+    assert lookup["prevention"] is None

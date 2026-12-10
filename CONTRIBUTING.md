@@ -38,12 +38,12 @@ milestones set the order, not a reduced scope.
 
 ## What RelatePack is
 
-**Checked explanations and prevention points from a small local model.**
+**A small local model answers from a Relate graph, shows the path it used, and every sentence is checked.**
 
-RelatePack lets a small local model (3B by default, 7B as the main model) explain why something
-happened and what would have prevented it. A local Relate graph does the reasoning, the model writes
-the answer, and every claim is checked against the graph. The prompt is small, cited and
-deterministic; how much smaller, and what that does to accuracy and speed, is the measured evidence.
+RelatePack lets a small local model (3B by default, 7B as the main model) answer from a local Relate
+graph. The graph supplies the facts and the path that connects them, the model writes the answer,
+and every sentence is checked against those facts. The prompt is small, cited and deterministic; its
+size, and what that does to accuracy and speed, is measured and reported beside each other.
 Incidents are the demo domain, not the product.
 
 ## Commands
@@ -78,8 +78,9 @@ relate query -d data/eng_vault.rl --read-only                             # insp
 7. **Scope.** P0 modules first; P1 and P2 only when agreed. A new dependency goes into
    `pyproject.toml` and is recorded in [docs/SPEC.md](docs/SPEC.md) and
    [docs/DECISIONS.md](docs/DECISIONS.md), after the team agrees.
-8. **Positioning.** Lead with checked explanations and prevention points from a small local model.
-   Compression is the measured evidence. Incidents are the demo domain: never describe the project as
+8. **Positioning.** Lead with checked answers: a small local model answers from a Relate graph, shows
+   the path it used, and every sentence is checked (D-057). Always give prompt size next to accuracy,
+   never on its own, and never claim a smaller prompt or more right answers than the results show. Incidents are the demo domain: never describe the project as
    an incident tool or a citation tool. Never present a planned feature as built.
 9. **Data honesty.** D1 is synthetic and labelled so. Files in `eval/questions/` are never edited
    once frozen. The trap list is never read or used when writing questions.

@@ -1,7 +1,9 @@
+from dataclasses import replace
+
 import pytest
 
 from relatepack.graph import Edge, Node, Subgraph
-from relatepack.intent import Intent, Query
+from relatepack.intent import Intent, Query, default_profile
 from relatepack.packer import Scoring, pack, score_edges
 
 CAUSAL = Query(Intent.CAUSAL)
@@ -112,7 +114,12 @@ def test_fill_still_works_when_two_bridges_hold_unrelated_times():
             Edge("later", "MODIFIED", "x"),
         ],
     )
-    result = pack(graph, ["i1", "i2", "x"], max_tokens=450, query=CAUSAL)
+    # This test is about times, not direction: the x-i2 bridge reads against the causal direction
+    # (P12.1), so the direction lists are switched off here.
+    base = default_profile()
+    causal = replace(base.intents[Intent.CAUSAL], follow=frozenset(), against=frozenset())
+    profile = replace(base, intents={**base.intents, Intent.CAUSAL: causal})
+    result = pack(graph, ["i1", "i2", "x"], max_tokens=450, query=CAUSAL, profile=profile)
     assert {"i1", "late"} <= {i for e in result.proof_edges for i in (e.src_id, e.dst_id)}
     assert [e.key for e in result.fill_edges] == [("team", "OWNS", "x")]
 

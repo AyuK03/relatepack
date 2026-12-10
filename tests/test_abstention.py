@@ -69,9 +69,9 @@ def test_classify(reply, negative, names_gold, expected):
 def test_no_arm_context_contains_the_marker_or_a_denial(bench_sources):
     """Each arm's context, without the shared answer instruction, must not prompt an abstention.
     Arm G (RelatePack) and every baseline arm (A to E) are checked; a new arm is added here."""
-    for arm in ("A", "B", "C", "D", "E", "G"):
+    for arm, strict in (("A", 0), ("B", 0), ("C", 0), ("D", 0), ("E", 0), ("G", 0), ("G", 1)):
         for question in QUESTIONS:
-            prompt = prepare(arm, question, bench_sources).prompt
+            prompt = prepare(arm, question, bench_sources, constrained=bool(strict)).prompt
             assert prompt.startswith(SHARED_INSTRUCTION)
             context = prompt.removeprefix(SHARED_INSTRUCTION).rsplit("Question: ", 1)[0]
             assert not has_marker(context), (arm, question)

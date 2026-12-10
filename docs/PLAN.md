@@ -65,7 +65,7 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 
 | # | Module | Priority | Status | Owner | Plan steps |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M1 | P4.4 |
+| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Built | M1 | P4.4 |
 | 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | In progress: exact anchors; works on the seed graph | M1 | P5.0 to P5.2 |
 | 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Built; causal direction to fix | M1 | P2.1 to P2.6, P12.1 |
 | 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Done: seven checks, grounding score and gate; measured on the seed graph | M1 | P6.0 to P6.2 |
@@ -141,7 +141,7 @@ Audited against the repo on 8 Dec 2026.
 | P4.1 | M2 | P1.2, P1.3, P1.4 | D1 is in `data/vault/`: about 50 notes and 8 services per the spec schema, with 15+ traps per the spec's trap table. The trap list is in `data/traps/`, committed on `m2/d1-vault` and kept off Member 1's disk until Stage 2 (D-044). `data/eng_vault.rl` and `data/MANIFEST.json` are built; the vault is committed after the first open. **Schema addition (8 Dec, from P2.6):** resolved incidents link to their fix with `(Incident)-[:RESOLVED_BY]->(PR)`, where the PR's `merged_at` is not before `occurred_at`. **Schema addition (9 Dec, for Phase 12):** validity intervals, the value each `MODIFIED` edge set, resolved past incidents, and no `CAUSED_BY` on incidents used in root-cause questions; see "Data and schema" in the spec. New trap types: expired dependency, redundant route, and the same pattern with a different cause | [x] | m2/d1-vault | 2026-12-09 |
 | P4.2 | M1 | P1.1 | D2 (Relate docs graph) has a fetch script (`python -m relatepack.d2 fetch`, pinned by SHA-256) and loads into its own `.rl` (`build`); the licence allows a copy, which is committed in `data/external/d2/` with its licence (Q-004, D-035) | [x] | m1/d2-docs-graph | 2026-12-09 |
 | P4.3 | M1 (from M2) | P1.2 | D3 (relate-ideas vault, CC-BY-4.0) has a fetch script and a `.rl`. First dataset to cut | [ ] | | |
-| P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` only if time allows | [ ] | | |
+| P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` only if time allows. Built as `src/relatepack/adapters.py`: `open_source` takes a store or a vault folder; `schema` reads labels and types. No Obsidian adapter: a vault is already markdown | [x] | m1/night | 2026-12-11 |
 
 ## Phase 5: Compiler integration
 
@@ -216,12 +216,12 @@ Numbered last, but not done last: P12.1 comes before any other feature work, and
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P12.1 | M1 (from M2) | P2.6 | Causal direction per edge type in `intent.yaml`, enforced in `_search`, `edge_ok` and the compiler's `SHORTEST` pattern, and consistent with the verifier. A test shows that a PR to a service that only depends on the failing one is not a cause, and that a PR to a dependency still is. The brute-force and Relate comparisons cover direction. Settles Q-009, with M1's agreement | [ ] | | |
+| P12.1 | M1 (from M2) | P2.6 | Causal direction per edge type in `intent.yaml`, enforced in `_search`, `edge_ok` and the compiler's `SHORTEST` pattern, and consistent with the verifier. A test shows that a PR to a service that only depends on the failing one is not a cause, and that a PR to a dependency still is. The brute-force and Relate comparisons cover direction. Settles Q-009, with M1's agreement | [x] | m1/night | 2026-12-11 |
 | P12.2 | M1 (from M2) | P3.5 | Probes are recorded: how Relate returns dates and validity intervals on edges, including from a vault, and how Ollama handles enums, abstention and cut-off output on the 3B model | [ ] | | |
-| P12.3 | M1 (from M2) | P12.1, P12.2, P3.4 | Time-valid facts, compiled as of the incident. Tests reject expired links and changes rolled back before the incident, show the value at that time, and still find the later fix | [ ] | | |
-| P12.4 | M1 (from M2) | P12.3 | Prevention points on the full time-valid graph, without `CAUSED_BY`. Results match brute force on random graphs, and a redundant route gives "no single prevention point" | [ ] | | |
-| P12.5 | M1 (from M2) | P12.4 | Graph-drafted answer: every filled slot cites graph facts, a missing one says "unknown", and it works without a model | [ ] | | |
-| P12.6 | M1 (from M2) | P12.2, P12.5, P3.6, P6.1 | Constrained output: answers use only the pack's steps and entities or abstain; output that does not parse falls back to the draft; the verifier checks the sentences | [ ] | | |
+| P12.3 | M1 (from M2) | P12.1, P12.2, P3.4 | Time-valid facts, compiled as of the incident. Tests reject expired links and changes rolled back before the incident, show the value at that time, and still find the later fix | [x] | m1/night | 2026-12-11 |
+| P12.4 | M1 (from M2) | P12.3 | Prevention points on the full time-valid graph, without `CAUSED_BY`. Results match brute force on random graphs, and a redundant route gives "no single prevention point" | [x] | m1/night | 2026-12-11 |
+| P12.5 | M1 (from M2) | P12.4 | Graph-drafted answer: every filled slot cites graph facts, a missing one says "unknown", and it works without a model | [x] | m1/night | 2026-12-11 |
+| P12.6 | M1 (from M2) | P12.2, P12.5, P3.6, P6.1 | Constrained output: answers use only the pack's steps and entities or abstain; output that does not parse falls back to the draft; the verifier checks the sentences | [x] | m1/night | 2026-12-11 |
 | P12.7 | M1 (from M2) | P12.6, P5.3, P7.2 | Spreading activation is deterministic and compared on the dev split; kept only if results improve, and the decision is logged either way | [ ] | | |
 | P12.8 | M1 (from M2) | P12.6, P5.3, P7.2, P4.1 | Pattern memory uses only incidents resolved before the one asked about, and is compared on the dev split; kept only if results improve, and the decision is logged either way | [ ] | | |
 
@@ -288,3 +288,12 @@ Cut from the top first:
 | 2026-12-10 | P3.2, P3.3, P6.3, P9.2, P9.3, P8.3 | pending | `relatepack doctor`, `demo` and `graph`; MCP server with `compile_context`, `verify_citations` and two resources; JUDGES.md; `requirements.txt` from `uv.lock`; README in the official template; D2 tuning rounds 1 and 2 (D-050 to D-052) and the dev budget curve (`docs/budget-curve.svg`). |
 | 2026-12-10 | Audit | pending | Repo audit fixes: a cut-off model stream is an error, not a 0-token answer; a half-written raw line no longer stops a resume; the three unimplemented commands are gone; `polars` removed; one vector query for arms A and D; budget runs left out of the main tables; command line and MCP use the benchmark's search (D-053). |
 | 2026-12-10 | P8.2 | pending | D2 test split run once on the 3B model under the frozen protocol (D-055); raw replies and summaries committed, README tables generated. |
+| 2026-12-11 | P12.1, D-056 to D-058 | pending | Causal direction built and shared with the verifier (D-058); timing rule with no cross-arm caching (D-056); headline that holds and generated result sentence (D-057). |
+| 2026-12-11 | P4.4 | pending | Adapters: `--store` takes a Relate store or a markdown vault folder, which is built into a temporary store and never written; the vault build moved to `src/relatepack/vault.py`, with `scripts/build_store.py` kept as its command. |
+| 2026-12-11 | P7.1 | pending | D1 Stage 1: 42 questions drawn blind by `eval/draw_d1_questions.py` (D-059); all pass the D-038 checks and the gold-id test; disclosure in the eval README. Waiting for Member 1's confirmation; not frozen. |
+| 2026-12-11 | D1 method | pending | Top search hits join the prompt when search found the anchors (D-060), built and tested; evaluated on D1 dev once the D1 questions are frozen. Video script and Devpost draft kept local, outside git. |
+| 2026-12-11 | P12.3 | pending | Time-valid facts (D-061): causal questions compiled as of the incident; expired links and rolled-back changes excluded; `as_of` in header and hash. Quick-start hash in README and JUDGES.md updated. |
+| 2026-12-11 | P12.5 | pending | Graph-drafted answer and arm I (D-062): no model, the best candidate first, every sentence checkable. |
+| 2026-12-11 | P12.6 | pending | Constrained output and arm J (D-063), tested against a stand-in server; the real-model check waits for the 7B run to finish. |
+| 2026-12-11 | P12.4 | pending | Prevention points (D-064) in the compilation file and `compile` output; matches brute force; a redundant route gives none. |
+| 2026-12-11 | P8.2 | pending | D2 test split run once on the 7B model (D-056 timing), verified against the frozen method: 576 of 576 prompt hashes equal the 3B run's (D-065). Local commits `26ebe92`, `da3a75b` and `f38ebb1` carry partial copies of the 7B raw files, staged while the run was writing; all 18 are exact byte prefixes of the final files, so nothing in them disagrees with the committed results. History is not rewritten. |

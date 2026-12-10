@@ -251,8 +251,9 @@ def readme_text(readme: str, questions_path: Path, results: Sequence[Result]) ->
     name = questions_path.resolve().relative_to(ROOT).as_posix()
     questions = load_questions(questions_path)
     dataset = questions[0]["dataset"] if questions else questions_path.stem.upper()
-    readme = with_table(readme, COUNTS, counts(questions, dataset))
-    return with_table(readme, CHECKS, summary(results, name))
+    suffix = dataset.lower()  # one pair of tables per dataset
+    readme = with_table(readme, f"{COUNTS}-{suffix}", counts(questions, dataset))
+    return with_table(readme, f"{CHECKS}-{suffix}", summary(results, name))
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -128,3 +128,48 @@ def test_a_stream_cut_off_before_its_end_is_an_error(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_graph_draft_leads_with_a_checkable_answer(seed_db):
+    """P12.5 (arm I): the graph's own answer, with no model, names the best candidate first in a
+    sentence the verifier supports, then the facts behind it; no path means abstaining."""
+    from relatepack.answer import graph_draft
+
+    data = compile_question(seed_db, "Which PR caused INC-88?", max_tokens=450).to_json()
+    draft = graph_draft(data)
+    first = draft.splitlines()[0]
+    assert first.startswith("PR pr-412 [") and " caused Incident INC-88 [" in first
+    assert verify(draft, data).ok
+    none = compile_question(seed_db, "Did PR 420 cause INC-88?", max_tokens=450).to_json()
+    assert graph_draft(none) == "Not enough information.\n"
+
+
+def test_constrained_answer_keeps_only_the_prompts_citations(seed_db):
+    """P12.6: the schema allows only this prompt's aliases; a stray one is removed, an abstention
+    gives the marker, and output that does not parse falls back to the graph draft."""
+    import json as _json
+
+    from relatepack.answer import answer_schema, from_structured, graph_draft
+
+    data = compile_question(seed_db, "Which PR caused INC-88?", max_tokens=450).to_json()
+    alias = {v: k for k, v in data["aliases"].items()}
+    enum = answer_schema(data)["properties"]["sentences"]["items"]["properties"]["cites"]
+    assert set(enum["items"]["enum"]) == set(data["aliases"])
+    reply = {
+        "abstain": False,
+        "sentences": [
+            {
+                "text": f"PR pr-412 [{alias['pr-412']}] modified Config cfg-jwt-ttl [N999].",
+                "cites": [],
+            },
+            {
+                "text": "Service svc-cache reads Config cfg-jwt-ttl.",
+                "cites": [alias["svc-cache"], alias["cfg-jwt-ttl"]],
+            },
+        ],
+    }
+    text = from_structured(_json.dumps(reply), data)
+    assert "N999" not in text and f"[{alias['pr-412']}]" in text
+    assert text.splitlines()[1].endswith(f"[{alias['svc-cache']}, {alias['cfg-jwt-ttl']}].")
+    assert from_structured('{"abstain": true}', data) == "Not enough information.\n"
+    assert from_structured("not json", data) == graph_draft(data)

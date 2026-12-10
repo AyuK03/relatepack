@@ -54,6 +54,17 @@ def parse_time(value: object, node_id: str, prop: str) -> tuple[datetime, dateti
         raise ValueError(f"{node_id}.{prop} is not an ISO 8601 time: {value!r}") from error
 
 
+def valid_at(edge: Edge, moment: datetime | None) -> bool:
+    """True if the edge holds at the moment: valid_from (included) to valid_to (excluded), a
+    missing end open (P12.3). Without a moment every edge holds."""
+    if moment is None:
+        return True
+    start, end = edge.props.get("valid_from"), edge.props.get("valid_to")
+    if start is not None and parse_time(start, edge.src_id, "valid_from")[0] > moment:
+        return False
+    return end is None or moment < parse_time(end, edge.src_id, "valid_to")[0]
+
+
 def node_time(node: Node, props: Mapping[str, str]) -> tuple[datetime, datetime] | None:
     """Return the node's time, read from the property of its first label that has one."""
     for label in node.labels:
@@ -84,6 +95,9 @@ class PathState:
     bound: datetime | None = None  # the incident time that changes are compared with
     on_path: bool = False  # True if the bound comes from the incidents on the path
     change: datetime | None = None  # the latest cause so far; kept only while the bound can move
+    # With a direction (P12.1): which readings are still possible. "effect_first" reads the path
+    # from its start as the effect; "cause_first" from its start as the cause.
+    readings: frozenset[str] = frozenset({"effect_first", "cause_first"})
 
 
 @dataclass(frozen=True)
@@ -102,6 +116,9 @@ class PathRule:
     excused: frozenset[str] = frozenset()  # anchors that are not claimed as the fix
     barred: frozenset[str] = frozenset()  # nodes an anchor incident links as the opposite
     undated: frozenset[str] = frozenset()  # nodes the rule covers that have no time
+    follow: frozenset[str] = frozenset()  # direction (P12.1): along the arrow, effect to cause
+    against: frozenset[str] = frozenset()
+    as_of: datetime | None = None  # P12.3: a causal question sees only edges valid then
 
     @classmethod
     def build(
@@ -112,10 +129,12 @@ class PathRule:
         *,
         edge_types: frozenset[str] | None = None,
         target: str | None = None,
+        follow: frozenset[str] = frozenset(),
+        against: frozenset[str] = frozenset(),
     ) -> "PathRule":
         """Read the times a rule needs from the candidate graph."""
         if time is TimeRule.NONE:
-            return cls(edge_types=edge_types)
+            return cls(edge_types=edge_types, follow=follow, against=against)
         ids = set(anchors)
         causal = time is TimeRule.CAUSE_NOT_AFTER_INCIDENT
         undated = set()
@@ -155,6 +174,9 @@ class PathRule:
         if not causal:
             # With a PR as the target, the candidate is the fix, so no anchor is.
             excused = frozenset(ids if target in PRS else ids & {dst for _, dst in opposite})
+        # P12.3: a causal question about an incident is compiled as of that incident.
+        moments = [bounds[i] for i in sorted(incident_anchors) if bounds[i] is not None]
+        as_of = min(moments) if causal and moments else None
         return cls(
             time,
             edge_types,
@@ -164,6 +186,9 @@ class PathRule:
             excused,
             frozenset(dst for src, dst in opposite if src in incident_anchors) - ids,
             frozenset(undated),
+            follow,
+            against,
+            as_of,
         )
 
     @property
@@ -178,7 +203,7 @@ class PathRule:
     def edge_ok(self, edge: Edge) -> bool:
         """Return True if a path may use the edge."""
         allowed = self.edge_types is None or edge.rel_type in self.edge_types
-        return allowed and self._claim_ok(edge)
+        return allowed and self._claim_ok(edge) and valid_at(edge, self.as_of)
 
     def _claim_ok(self, edge: Edge) -> bool:
         """Check a CAUSED_BY or RESOLVED_BY edge against the incident it starts from."""
@@ -200,8 +225,27 @@ class PathRule:
             return PathState()
         return PathState(min(known) if self._causal == bool(own) else max(known))
 
-    def extend(self, state: PathState, node_id: str) -> PathState | None:
-        """Return the state after adding a node, or None if no path may continue this way."""
+    def _readings(self, state: PathState, node_id: str, edge: Edge | None) -> frozenset[str]:
+        """The readings of the path that still hold after walking the edge to node_id."""
+        if edge is None or not (self.follow or self.against):
+            return state.readings
+        came_from = edge.other(node_id)
+
+        def walks(start: str) -> bool:  # walking the edge away from start, effect to cause
+            along = edge.src_id == start
+            return (edge.rel_type in self.follow and along) or (
+                edge.rel_type in self.against and not along
+            )
+
+        ok = {"effect_first": walks(came_from), "cause_first": walks(node_id)}
+        return frozenset(r for r in state.readings if ok[r])
+
+    def extend(self, state: PathState, node_id: str, edge: Edge | None = None) -> PathState | None:
+        """Return the state after adding a node, reached by edge, or None if no path may continue
+        this way."""
+        readings = self._readings(state, node_id, edge)
+        if not readings:
+            return None
         bound, change = state.bound, state.change
         if self._causal:
             change = max(filter(None, (change, self.changes.get(node_id))), default=None)
@@ -210,7 +254,7 @@ class PathRule:
             bound = (min if self._causal else max)(times, default=None)
         if self._causal and not self._in_order(change, bound):
             return None
-        return PathState(bound, state.on_path, change if state.on_path else None)
+        return PathState(bound, state.on_path, change if state.on_path else None, readings)
 
     def ends_ok(self, start: str, end: str, state: PathState) -> bool:
         """Return True if a path in this state may stop at end."""
@@ -228,7 +272,7 @@ class PathRule:
             if state is None or not self.edge_ok(edge):
                 return False
             node_id = edge.other(node_id)
-            state = self.extend(state, node_id)
+            state = self.extend(state, node_id, edge)
         return state is not None and node_id == end and self.ends_ok(start, end, state)
 
     def fill_ok(self, edge: Edge, new: Iterable[str], packed: Iterable[str]) -> bool:
@@ -236,7 +280,7 @@ class PathRule:
 
         Edge types do not limit the fill: an owner or a policy is useful context next to a proof.
         """
-        if not self._claim_ok(edge):
+        if not self._claim_ok(edge) or not valid_at(edge, self.as_of):
             return False
         if not self._causal and edge.rel_type == OPPOSITE.get(self.time):
             return True  # the prompt itself says that this PR is the cause, not the fix

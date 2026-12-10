@@ -12,22 +12,21 @@ from pathlib import Path
 
 import relate
 
-from relatepack import doctor, view
+from relatepack import adapters, doctor, view
 from relatepack.answer import AnswererUnavailable, ollama_answer, stub_answer
 from relatepack.compiler import FORMAT, compile_question
 from relatepack.cypher import open_fixture
 from relatepack.search import search_for
-from relatepack.store import open_store
 from relatepack.verifier import verify
 
 ANSWERERS = {"stub": stub_answer, "ollama": ollama_answer}
 
 
 def open_source(store: str) -> relate.Connection:
-    """Open the seed fixture in memory, or an existing store read-only."""
+    """Open the seed fixture in memory, a store read-only, or a markdown vault (P4.4)."""
     if store == "fixture":
         return open_fixture()
-    return open_store(store)
+    return adapters.open_source(store)
 
 
 def _compile(args: argparse.Namespace) -> int:
@@ -46,6 +45,12 @@ def _compile(args: argparse.Namespace) -> int:
     text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     args.out.write_text(text, encoding="utf-8")
     print(data["ir"], end="")
+    if data.get("prevention") and data["prevention"]["links"] is not None:
+        links = data["prevention"]["links"]
+        found = "; ".join(f"{s} {r} {d}" for s, r, d in links) or "none: another route remains"
+        print(
+            f"prevention points ({data['prevention']['cause']} to {data['prevention']['effect']}): {found}"
+        )
     if answer is not None:
         args.answer.write_text(answer, encoding="utf-8")
         print(f"\n{answer}", end="")

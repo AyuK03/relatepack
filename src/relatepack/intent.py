@@ -49,6 +49,8 @@ class IntentRules:
     edge_types: frozenset[str] | None = None  # None allows every type
     phrases: tuple[str, ...] = ()
     weak_phrases: tuple[str, ...] = ()
+    follow: frozenset[str] = frozenset()  # direction (P12.1): along the arrow, effect to cause
+    against: frozenset[str] = frozenset()  # against the arrow, effect to cause
 
 
 @dataclass(frozen=True)
@@ -76,7 +78,7 @@ def parse_profile(text: str) -> Profile:
 
     intents = {}
     for name, rules in raw_intents.items():
-        known = {"time_rule", "edge_types", "phrases", "weak_phrases"}
+        known = {"time_rule", "edge_types", "phrases", "weak_phrases", "direction"}
         if not isinstance(rules, dict) or not {"time_rule", "edge_types"} <= set(rules) <= known:
             raise ValueError(f"{name} needs time_rule and edge_types, and allows only {known}")
         types = rules["edge_types"]
@@ -85,6 +87,8 @@ def parse_profile(text: str) -> Profile:
             None if types == "all" else frozenset(_strings(types, f"{name}.edge_types")),
             _strings(rules.get("phrases", []), f"{name}.phrases"),
             _strings(rules.get("weak_phrases", []), f"{name}.weak_phrases"),
+            frozenset(_strings(rules.get("direction", {}).get("follow", []), f"{name}.follow")),
+            frozenset(_strings(rules.get("direction", {}).get("against", []), f"{name}.against")),
         )
     targets = {str(k): _strings(v, f"targets.{k}") for k, v in dict(raw_targets or {}).items()}
     return Profile(intents, targets)

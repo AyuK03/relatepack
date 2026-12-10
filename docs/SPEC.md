@@ -1,6 +1,6 @@
 # RelatePack: Technical Documentation
 
-**Checked explanations and prevention points from a small local model.**
+**A small local model answers from a Relate graph, shows the path it used, and every sentence is checked.**
 
 9 Dec 2026
 
@@ -45,9 +45,9 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 
 ## Positioning
 
-**Tagline:** Checked explanations and prevention points from a small local model.
+**Tagline:** A small local model answers from a Relate graph, shows the path it used, and every sentence is checked. (D-057)
 
-**One line:** A small model on a laptop explains what happened and what would have prevented it, with every claim checked against the graph.
+**One line:** A small model on a laptop answers from a Relate graph, shows the path it used, and every sentence is checked against that graph. Prevention points are mentioned only once they are built and measured.
 
 **What RelatePack is:** a local reasoning layer on a knowledge graph. An embedded compiler built on Relate finds the chain that explains an outcome and the links whose removal would have prevented it. A small model writes the answer, and a verifier checks each claim against the same graph without another model. Compression is the measured evidence that a small model is enough.
 
@@ -344,7 +344,7 @@ The phrases are in `src/relatepack/profiles/verbs.yaml`:
 
 ### Reasoning features (planned)
 
-None of this is built yet. The steps are in Phase 12 of [PLAN.md](PLAN.md).
+Causal direction (P12.1, D-058), time-valid facts (P12.3, D-061) the graph-drafted answer (P12.5, D-062) constrained output (P12.6, D-063) and prevention points (P12.4, D-064) are built; spreading activation and pattern memory (P12.7, P12.8) are not. The steps are in Phase 12 of [PLAN.md](PLAN.md).
 
 **Causal direction (P12.1).** `intent.yaml` gives each causal edge type the direction in which an effect spreads. `_search`, `edge_ok` and the compiler's `SHORTEST` pattern enforce it on causal paths, which may only run one way. It must match the direction the verifier uses for causal claims.
 

@@ -113,6 +113,7 @@ class Renderer:
     form: Form = Form.TEXT
     display: Display = field(default=DEFAULT_DISPLAY)
     query: Query = LOOKUP
+    as_of: str | None = None  # P12.3: shown and hashed only when the question has a moment
 
     def pack(
         self,
@@ -160,6 +161,8 @@ class Renderer:
         """
         intent, target = self.query.intent, self.query.target
         fixed = f"{self.form} {status} {intent} {target or 'none'} {self.budget} {proof} {fill}"
+        if self.as_of:
+            fixed += f" as_of={self.as_of}"
         content = "\n".join([fixed, *body])
         sha256 = hashlib.sha256(content.encode()).hexdigest()
         used = 0
@@ -176,6 +179,7 @@ class Renderer:
                     (
                         f"# RelatePack IR  hash={sha256[:HASH_CHARS]}  intent={intent}"
                         f"  target={target or 'none'}  budget={self.budget}  used={used}  proof_edges={proof}  fill_edges={fill}"
+                        + (f"  as_of={self.as_of}" if self.as_of else "")
                     )
                 ]
             text = "\n".join([*header, *body]) + "\n"

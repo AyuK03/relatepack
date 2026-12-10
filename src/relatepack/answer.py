@@ -3,6 +3,7 @@
 import http.client
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -79,6 +80,92 @@ def stub_answer(compilation: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def graph_draft(compilation: Mapping[str, Any]) -> str:
+    """The graph's own answer, with no model (P12.5, arm I): the best candidate first, as a
+    sentence the verifier can check, then the facts that connect it. With no grounded path it
+    abstains; with anchors that do not connect, it names them."""
+    status = compilation["status"]
+    if status not in (Status.GROUNDED, Status.UNCONNECTED):
+        return f"{ABSTENTION}.\n"
+    aliases = {node_id: alias for alias, node_id in compilation["aliases"].items()}
+    labels = {
+        n["id"]: next((x for x in n["labels"] if x != "Entity"), "Node")
+        for n in compilation["nodes"]
+    }
+
+    def name(node_id: str) -> str:
+        return f"{labels.get(node_id, 'Node')} {node_id} [{aliases[node_id]}]"
+
+    lead = []
+    if compilation["candidates"]:
+        best, anchor = compilation["candidates"][0]["id"], compilation["anchors"][0]
+        if compilation["intent"] == "causal":
+            lead = [f"{name(best)} caused {name(anchor)}."]
+        else:
+            lead = [f"The answer is {name(best)}."]
+    body = stub_answer({**compilation, "status": Status.GROUNDED})
+    return "\n".join(lead) + ("\n" if lead else "") + body
+
+
+# P12.6: how a constrained answer is laid out. The citations a sentence may use are limited to the
+# aliases of this prompt; that prevents unknown ids, not false sentences, so the verifier still
+# checks every sentence.
+STRUCTURE = (
+    'Reply in JSON: {"abstain": true} if the facts do not answer the question, otherwise '
+    '{"abstain": false, "sentences": [{"text": "...", "cites": ["N..."]}]}. Each text is one short '
+    'sentence in plain words, not a copied fact line, for example "PR pr-1 modified Config cfg-a."'
+)
+_ALIAS = re.compile(r"\[(N\d+(?:\s*[,;]\s*N\d+)*)\]")
+
+
+def answer_schema(compilation: Mapping[str, Any]) -> dict[str, Any]:
+    """The JSON schema for a constrained answer to this prompt (Ollama's `format` field)."""
+    aliases = sorted(compilation["aliases"])
+    sentence = {
+        "type": "object",
+        "properties": {
+            "text": {"type": "string"},
+            "cites": {"type": "array", "items": {"type": "string", "enum": aliases}},
+        },
+        "required": ["text", "cites"],
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "abstain": {"type": "boolean"},
+            "sentences": {"type": "array", "items": sentence, "maxItems": 6},
+        },
+        "required": ["abstain"],
+    }
+
+
+def from_structured(text: str, compilation: Mapping[str, Any]) -> str:
+    """Turn a constrained reply into cited sentences. A reference that is not in the prompt is
+    removed; a reply that does not parse falls back to the graph's own draft (P12.5)."""
+    try:
+        data = json.loads(text)
+        if data.get("abstain"):
+            return f"{ABSTENTION}.\n"
+        sentences = data["sentences"]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return graph_draft(compilation)
+    known = set(compilation["aliases"])
+
+    def keep(match: re.Match[str]) -> str:
+        ids = [a for a in re.findall(r"N\d+", match[1]) if a in known]
+        return f"[{', '.join(ids)}]" if ids else ""
+
+    lines = []
+    for s in sentences if isinstance(sentences, list) else []:
+        body = _ALIAS.sub(keep, str(s.get("text", ""))).strip()
+        cites = [c for c in s.get("cites", []) if c in known]
+        if not _ALIAS.search(body) and cites:
+            body = body.rstrip(".") + f" [{', '.join(cites)}]."
+        if body:
+            lines.append(body)
+    return "\n".join(lines) + "\n" if lines else f"{ABSTENTION}.\n"
+
+
 def prompt_for(context: str, question: str) -> str:
     """The prompt every arm sends: the shared instruction, the arm's context, the question."""
     return f"{SHARED_INSTRUCTION}\n\n{context.rstrip()}\n\nQuestion: {question}\nAnswer:"
@@ -116,13 +203,22 @@ class Generation:
     load_ms: float  # time Ollama spent loading the model, reported by the server
 
 
-def generate(prompt: str, *, model: str | None = None, timeout: float = 300) -> Generation:
-    """Stream one answer from Ollama. Raises AnswererUnavailable if OLLAMA_HOST is not usable."""
+def generate(
+    prompt: str,
+    *,
+    model: str | None = None,
+    timeout: float = 300,
+    schema: Mapping[str, Any] | None = None,
+) -> Generation:
+    """Stream one answer from Ollama, in the JSON schema if one is given (P12.6). Raises
+    AnswererUnavailable if OLLAMA_HOST is not usable."""
     host = ollama_host()
     if host is None:
         raise AnswererUnavailable("OLLAMA_HOST is not set")
     model = model or os.environ.get("RELATEPACK_MODEL") or DEFAULT_MODEL
     body = {"model": model, "prompt": prompt, "stream": True, "options": OPTIONS}
+    if schema is not None:
+        body["format"] = dict(schema)
     try:
         _request(f"{host}/api/version", None, 2)
         request = urllib.request.Request(

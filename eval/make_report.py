@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "eval" / "results"
 MAIN, EVAL = ROOT / "README.md", ROOT / "eval" / "README.md"
 MARK = "benchmark-results"
+UNLOAD_EACH_CALL = "unload-each-call"  # D-056
 CURVE_MARK = "budget-curve"
 CURVE_SVG = ROOT / "docs" / "budget-curve.svg"
 CURVE_ARMS = {"B": "#2a6fdb", "C": "#c77c02", "G": "#1a9e5c"}  # colour-blind-safe trio
@@ -47,6 +48,50 @@ def _ms(value: Any) -> str:
     return "–" if value is None else f"{round(value):,} ms"
 
 
+KIND = {"D1": "engineering incident questions", "D2": "documentation questions"}
+FRACTIONS = (
+    (0.1, "a tenth"),
+    (0.2, "a fifth"),
+    (0.25, "a quarter"),
+    (1 / 3, "a third"),
+    (0.5, "half"),
+)
+
+
+def _share(ratio: float) -> str:
+    """A ratio in words: a simple fraction when it is close to one, else a percentage."""
+    word = next((w for f, w in FRACTIONS if abs(ratio - f) <= 0.1 * f), None)
+    return f"about {word}" if word else f"{round(100 * ratio)}%"
+
+
+def verdict(dataset: str, rows: list[Mapping[str, Any]]) -> str:
+    """One plain sentence: accuracy beside prompt size, RelatePack against the best other arm."""
+    by_arm = {r["arm"]: r["summary"] for r in rows}
+    # D-066: a constrained G can decline through a JSON field, so the fair comparison with the
+    # baselines is J, the same prompt as free text.
+    ours = "J" if any(r.get("constrained") for r in rows) and "J" in by_arm else "G"
+    if ours not in by_arm or len(by_arm) < 2:
+        return ""
+    g = by_arm[ours]
+    best_arm, best = max(
+        ((a, s) for a, s in by_arm.items() if a not in ("G", "H", "I", "J")),
+        key=lambda x: (x[1]["accuracy"]["run1"]["k"], x[0]),
+    )
+    gk, bk, n = g["accuracy"]["run1"]["k"], best["accuracy"]["run1"]["k"], g["questions"]
+    size = _share(g["prompt_tokens"]["median"] / best["prompt_tokens"]["median"])
+    name = next(r["arm_name"] for r in rows if r["arm"] == best_arm)
+    kind = KIND.get(dataset, "these questions")
+    if bk > gk:
+        return (
+            f"On {kind}, {name} ({best_arm}) answers more ({bk} of {n} against {gk}), while "
+            f"RelatePack's prompts are {size} of the size."
+        )
+    return (
+        f"On {kind}, RelatePack answers {gk} of {n} against {bk} for {name} ({best_arm}), "
+        f"with prompts {size} of the size."
+    )
+
+
 def table(results: Iterable[Mapping[str, Any]]) -> str:
     """One table per dataset, split and model, one row per arm."""
     groups: dict[tuple[str, str, str, str], list[Mapping[str, Any]]] = defaultdict(list)
@@ -61,10 +106,12 @@ def table(results: Iterable[Mapping[str, Any]]) -> str:
         label = f"{split} split, {tag}" if tag else f"{split} split"
         first = rows[0]
         s0 = first["summary"]
+        commit = first.get("commit", "")[:7] or "unknown"
         parts += [
             (
                 f"**{dataset}, {label}, {model}** ({s0['questions']} questions, "
-                f"{s0['runs']} runs; {first['machine']['chip']}, {first['machine']['memory_gb']} GB)."
+                f"{s0['runs']} runs; {first['machine']['chip']}, {first['machine']['memory_gb']} GB; "
+                f"method commit `{commit}`)."
             ),
             "",
             (
@@ -82,6 +129,21 @@ def table(results: Iterable[Mapping[str, Any]]) -> str:
                 f"| {_rate(s['negatives']['strict'])} | {_rate(s['negatives']['lenient'])} "
                 f"| {s['prompt_tokens']['median']:,} | {_ms(s['ttft_ms_median'])} |"
             )
+        if any(r["arm"] == "D" and r.get("timing") != UNLOAD_EACH_CALL for r in rows):
+            parts.append(
+                "\nArm D's time to first token here is too low: its prompt begins with arm A's "
+                "chunks, which the model server still had cached. Runs after D-056 unload the "
+                "model after every call."
+            )
+        if any(r.get("constrained") for r in rows):
+            parts.append(
+                "\nArm G answers in a JSON schema and can decline by setting a field, while the other "
+                "arms must write the exact phrase, which makes G's strict decline rate easier to reach. "
+                "Arm J, the same prompt as free text, is the fair comparison with the baselines; read "
+                "the strict and lenient columns side by side (D-066)."
+            )
+        if split == "test" and (line := verdict(dataset, rows)):
+            parts.append(f"\n{line}")
         parts.append("")
     return "\n".join(parts).rstrip()
 

@@ -53,14 +53,16 @@ def test_rules_catch_echo_and_answers():
     assert ask("What is opening a store read-only called?", "t").term_words == ("only", "read")
 
 
-def test_counts_table_is_generated_and_current():
-    """The counts table needs no store, so it is checked even where D2 is not built."""
-    questions = checker.load_questions(D2_QUESTIONS)
-    table = checker.counts(questions, "D2")
+def test_counts_tables_are_generated_and_current():
+    """The counts tables need no store, so they are checked even where no store is built."""
     readme = checker.README.read_text("utf-8")
-    assert checker.with_table(readme, checker.COUNTS, table) == readme
-    assert table.splitlines()[0].split(" | ")[1:3] == ["Questions", "One-hop"]
-    assert f"| D2 | {len(questions)} |" in table
+    for path in sorted(D2_QUESTIONS.parent.glob("d*.jsonl")):
+        questions = checker.load_questions(path)
+        dataset = questions[0]["dataset"]
+        table = checker.counts(questions, dataset)
+        assert checker.with_table(readme, f"{checker.COUNTS}-{dataset.lower()}", table) == readme
+        assert table.splitlines()[0].split(" | ")[1:3] == ["Questions", "One-hop"]
+        assert f"| {dataset} | {len(questions)} |" in table
 
 
 @pytest.mark.skipif(

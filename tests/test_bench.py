@@ -116,7 +116,7 @@ def test_baseline_arms(bench_sources):
     assert search_words("Which PR caused INC-88?") == "pr caused inc 88"
 
 
-def stub_model(prompt: str) -> Generation:
+def stub_model(prompt: str, schema=None) -> Generation:
     """Names pr-412 when the context has it, abstains otherwise; counts words as tokens."""
     question = prompt.rsplit("Question: ", 1)[1]
     if "GraphQL" in question:
@@ -133,14 +133,16 @@ def test_run_arms_writes_raw_replies_resumes_and_summarises(bench_dataset, bench
     aliases = {"pr-412": ["pr-412"], "team-payments": ["team-payments"]}
     calls = []
 
-    def generator(prompt):
+    def generator(prompt, schema=None):
         calls.append(prompt)
-        return stub_model(prompt)
+        return stub_model(prompt, schema)
 
     kwargs = {"model": "stub:1", "runs": 2, "sources": sources, "aliases": aliases, "out": tmp_path}
-    arms = ["A", "C", "G", "H"]
+    arms = ["A", "C", "G", "H", "I"]
     paths = bench.run_arms(ds, "dev", arms, generator=generator, progress=lambda _: None, **kwargs)
-    assert len(calls) == 2 * 3 * 3  # H reuses G's reply
+    assert len(calls) == 2 * 3 * 3  # H reuses G's reply; I calls no model
+    drafts = bench.read_raw(paths["I"])
+    assert {r["prompt_tokens"] for r in drafts} == {0} and len(drafts) == 6
     rows = bench.read_raw(paths["G"])
     assert [(r["id"], r["run"]) for r in rows][:3] == [("q-1", 1), ("q-2", 1), ("q-3", 1)]
     assert {r["score"] for r in rows if r["id"] == "q-1"} == {"CORRECT"}
@@ -198,7 +200,9 @@ def test_report_tables_come_from_result_files(bench_dataset, bench_sources, tmp_
     env = {"dataset": "T", "model": "stub:1", "machine": {"chip": "M", "memory_gb": "16"}}
     bench.write_summaries(paths, bench.load_questions(ds, "dev"), env, "dev", tmp_path)
     text = report.table(report.load(tmp_path))
-    assert "**T, dev split, stub:1** (3 questions, 1 runs; M, 16 GB)." in text
+    assert (
+        "**T, dev split, stub:1** (3 questions, 1 runs; M, 16 GB; method commit `unknown`)." in text
+    )
     assert (
         "| G: RelatePack | 1 of 3 (33%) | 33% | 1 of 1 (100%) | 0 of 1 (0%) | 1 of 1 (100%) |"
         in text
@@ -287,3 +291,123 @@ def test_the_test_split_runs_only_under_its_protocol(tmp_path, monkeypatch):
         runner.check_protocol("D2", "m", {**env, "commit": "abc-dirty"})
     with pytest.raises(SystemExit, match="not in eval/protocol.json"):
         runner.check_protocol("D1", "m", env)
+
+
+def test_time_to_first_token_leaves_out_the_model_load():
+    """D-056: the model is unloaded after every call, so each call reloads it; that load time is
+    not part of the arm's time to first token."""
+    q = [{"id": "q", "group": "one_hop", "expects_abstain": False, "needs_chain": None}]
+    row = {"id": "q", "run": 1, "score": "CORRECT", "prompt_tokens": 10, "prepare_ms": 1.0}
+    rows = [{**row, "ttft_ms": 900.0, "load_ms": 700.0, "truncated": False}]
+    assert bench.summarise(rows, q)["ttft_ms_median"] == 200.0
+    old = [{**row, "ttft_ms": 900.0, "truncated": False}]  # 3B runs recorded no load time
+    assert bench.summarise(old, q)["ttft_ms_median"] == 900.0
+
+
+def test_verdict_puts_prompt_size_beside_accuracy():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_report", bench.ROOT / "eval" / "make_report.py"
+    )
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)
+
+    def row(arm, name, k, tokens):
+        summary = {
+            "accuracy": {"run1": {"k": k}},
+            "questions": 32,
+            "prompt_tokens": {"median": tokens},
+        }
+        return {"arm": arm, "arm_name": name, "summary": summary}
+
+    rows = [row("B", "Hybrid", 20, 2528), row("C", "Dump", 8, 246), row("G", "RelatePack", 8, 613)]
+    assert report.verdict("D2", rows) == (
+        "On documentation questions, Hybrid (B) answers more (20 of 32 against 8), while "
+        "RelatePack's prompts are about a quarter of the size."
+    )
+    rows[2] = row("G", "RelatePack", 21, 613)
+    assert report.verdict("D2", rows).startswith(
+        "On documentation questions, RelatePack answers 21"
+    )
+    assert report._share(0.37) == "37%"
+
+
+def test_constrained_arm_g_and_free_arm_j(bench_dataset, bench_sources, tmp_path):
+    """P12.6: with constrained=True, arm G sends the schema and its JSON reply is parsed; arm J is
+    the same prompt without the schema, answered as free text."""
+    import json as _json
+
+    ds = bench_dataset[0]
+    aliases = {"pr-412": ["pr-412"], "team-payments": ["team-payments"]}
+    seen = {}
+
+    def generator(prompt, schema=None):
+        seen[prompt] = schema
+        if schema is None:
+            return stub_model(prompt)
+        enum = schema["properties"]["sentences"]["items"]["properties"]["cites"]["items"]["enum"]
+        body = {
+            "abstain": False,
+            "sentences": [{"text": "PR pr-412 caused INC-88.", "cites": enum[:1]}],
+        }
+        return Generation(_json.dumps(body), "stub", 10, 5, 1.0, 2.0, 0.0)
+
+    paths = bench.run_arms(
+        ds,
+        "dev",
+        ["G", "J"],
+        model="stub:1",
+        runs=1,
+        sources=bench_sources,
+        aliases=aliases,
+        generator=generator,
+        out=tmp_path,
+        progress=lambda _: None,
+        constrained=True,
+    )
+    g, j = bench.read_raw(paths["G"]), bench.read_raw(paths["J"])
+    assert g[0]["reply"].startswith("PR pr-412 caused INC-88 [N") and g[0]["score"] == "CORRECT"
+    assert j[0]["reply"] == "PR pr-412 caused INC-88.\n"
+    assert sum(s is not None for s in seen.values()) == 3 and len(seen) == 6
+
+
+def test_constrained_runs_compare_through_arm_j():
+    """D-066: with a constrained G, the sentence compares J with the best baseline, and a note
+    explains why the strict decline rate favours G."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_report", bench.ROOT / "eval" / "make_report.py"
+    )
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)
+
+    def row(arm, k, tokens):
+        rate = {"k": k, "n": 10, "rate": k / 10}
+        summary = {
+            "accuracy": {"run1": rate, "over_runs": {"mean": k / 10, "min": k / 10, "max": k / 10}},
+            "questions": 10,
+            "runs": 1,
+            "prompt_tokens": {"median": tokens},
+            "needs_chain": {"run1": rate},
+            "negatives": {"strict": rate, "lenient": rate},
+            "ttft_ms_median": 1.0,
+        }
+        return {
+            "arm": arm,
+            "arm_name": arm,
+            "summary": summary,
+            "dataset": "D1",
+            "split": "test",
+            "model": "m",
+            "constrained": True,
+            "machine": {"chip": "M", "memory_gb": "16"},
+            "timing": "unload-each-call",
+        }
+
+    rows = [row("B", 6, 2000), row("G", 9, 500), row("J", 5, 500)]
+    assert report.verdict("D1", rows).startswith(
+        "On engineering incident questions, B (B) answers more (6 of 10 against 5)"
+    )
+    assert "Arm J, the same prompt as free text, is the fair comparison" in report.table(rows)

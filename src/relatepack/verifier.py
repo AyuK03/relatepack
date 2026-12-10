@@ -24,7 +24,7 @@ import yaml
 
 from relatepack.cypher import ALIAS, write_graph
 from relatepack.graph import Edge, Node, Subgraph
-from relatepack.intent import Intent, Query, TimeRule
+from relatepack.intent import Intent, Query, TimeRule, default_profile
 from relatepack.packer import MAX_HOPS, Status
 from relatepack.quantities import Quantity, blank, find_days, find_quantities, property_quantities
 from relatepack.render import Renderer
@@ -242,11 +242,15 @@ def load_verbs() -> Verbs:
     text = files("relatepack").joinpath("profiles", "verbs.yaml").read_text(encoding="utf-8")
     data = yaml.safe_load(text)
     phrases: dict[str, tuple[Relation, bool]] = {}
-    known = {"forward", "reverse", "follow", "against", "last", "max_hops", "time"}
+    known = {"forward", "reverse", "follow", "against", "direction", "last", "max_hops", "time"}
+    intents = default_profile().intents
     for name, rules in data["relations"].items():
         if set(rules) - known:
             raise ValueError(f"{name}: unknown keys {sorted(set(rules) - known)}")
         follow, against = tuple(rules.get("follow", ())), tuple(rules.get("against", ()))
+        if "direction" in rules:  # the packer's own lists, from intent.yaml
+            source = intents[Intent(rules["direction"])]
+            follow, against = tuple(sorted(source.follow)), tuple(sorted(source.against))
         hops = rules.get("max_hops", 1)
         relation = Relation(
             name,
@@ -280,7 +284,8 @@ def packed_graph(compilation: Mapping[str, Any]) -> Subgraph:
         missing = {n.id for n in graph.nodes} - aliases.keys()
         if missing:
             raise ValueError(f"the compilation has no alias for {', '.join(sorted(missing))}")
-        rendered = Renderer(aliases, compilation["budget"], query=query).pack(
+        as_of = compilation.get("as_of")
+        rendered = Renderer(aliases, compilation["budget"], query=query, as_of=as_of).pack(
             graph, parts["proof"], parts["fill"], compilation["status"]
         )
         if (rendered.sha256, rendered.text) != (compilation["sha256"], compilation["ir"]):

@@ -24,12 +24,22 @@ from relatepack.intent import (
     classify,
     default_profile,
 )
-from relatepack.packer import MAX_HOPS, Bridges, PackResult, Path, Status, pack, shortest_bridge
+from relatepack.packer import (
+    MAX_HOPS,
+    Bridges,
+    PackResult,
+    Path,
+    Status,
+    pack,
+    prevention_points,
+    shortest_bridge,
+)
 from relatepack.render import make_aliases
 from relatepack.time_order import CHANGED_BY, CLAIM, CONFIGS, INCIDENTS, PRS, PathRule
 
 FORMAT = 1  # version of the compilation JSON
 MAX_ANCHORS = 3
+TOP_HITS = 5  # search hits shown in the prompt when search found the anchors (D-060)
 NEAR_HOPS = 2  # candidate graph around each anchor
 CANDIDATE_LIMIT = 200  # nodes per expansion, nearest first
 NO_LIMIT = 2**53
@@ -168,6 +178,9 @@ class Compilation:
     stats: Stats
     warnings: tuple[str, ...] = ()
     matches: tuple[AnchorMatch, ...] = ()
+    # P12.4: for a causal question, the links whose removal leaves no valid route from the cause
+    # to the incident; empty means another route remains. None when not computed.
+    prevention: dict[str, Any] | None = None
 
     def to_json(self) -> dict[str, Any]:
         """Return everything the verifier needs, so an answer can be checked without the store."""
@@ -187,6 +200,7 @@ class Compilation:
             "question": self.question,
             "status": str(r.status),
             "intent": str(r.query.intent),
+            "as_of": r.as_of,
             "target": r.query.target,
             "anchors": list(r.anchors),
             "anchor_matches": [{**asdict(m), "words": list(m.words)} for m in self.matches],
@@ -210,6 +224,7 @@ class Compilation:
             ],
             "time_unknown": list(r.time_unknown),
             "warnings": list(self.warnings),
+            "prevention": self.prevention,
             "stats": asdict(self.stats),
         }
 
@@ -609,11 +624,17 @@ def compile_question(
         target = query.target if len(anchors) == 1 else None
         timeline = Subgraph() if rules.time_rule is TimeRule.NONE else read_timeline(db)
         rule = PathRule.build(
-            timeline, anchors, rules.time_rule, edge_types=rules.edge_types, target=target
+            timeline,
+            anchors,
+            rules.time_rule,
+            edge_types=rules.edge_types,
+            target=target,
+            follow=rules.follow,
+            against=rules.against,
         )
         bridges = BridgeSearch(db, rule, types, timeline).all_pairs(anchors, stats)
 
-        ids = {*anchors, *(i for path in bridges.paths for i in path.node_ids)}
+        ids = {*anchors, *(i for path in bridges.paths for i in path.node_ids), *hits}
         # Candidates can be 4 hops away, and so can the nodes that explain a missing bridge.
         far = bool(target or bridges.missing)
         for anchor in anchors:
@@ -629,7 +650,7 @@ def compile_question(
             warnings += (
                 (
                     f"{stats.python_fallbacks} bridge(s) searched in Python: every shortest path "
-                    "Relate returned broke the time rule"
+                    "Relate returned broke the time rule or the causal direction"
                 ),
             )
         graph = read_graph(db, ids)
@@ -647,11 +668,29 @@ def compile_question(
             # D-052: without a time rule there is nothing a loose pack could break, so anchors that do
             # not connect get the facts nearest them instead of an early abstention.
             fallback=rules.time_rule is TimeRule.NONE,
+            include=hits,
         )
         if result.status is Status.UNCONNECTED:
             warnings += ("the anchors do not connect: the prompt holds the facts nearest each one",)
-        return Compilation(question, result, stats, warnings + result.warnings, matches)
+        prevention = None
+        if query.intent is Intent.CAUSAL and result.status is Status.GROUNDED:
+            effect = next(iter(sorted(rule.incident_anchors & set(anchors))), None)
+            if result.candidates:
+                cause = result.candidates[0].end
+            else:
+                cause = next((a for a in anchors if a != effect), None)
+            if effect and cause:
+                links = prevention_points(graph, cause, effect, rule=rule)
+                prevention = {
+                    "cause": cause,
+                    "effect": effect,
+                    "links": None if links is None else [list(e.key) for e in links],
+                }
+        return Compilation(question, result, stats, warnings + result.warnings, matches, prevention)
 
+    # D-060: when search found the anchors, its top hits also go into the prompt as nodes.
+    guessed = bool(matches) and all(m.by == "hybrid" for m in matches)
+    hits = tuple(str(h["id"]) for h in search.top(question, TOP_HITS)) if guessed else ()
     compilation = build(matches, found_warnings)
     # D-053: anchors that search guessed do not get the budget-floor exemption of a named entity.
     # While the proof joining them is over budget, the lowest-ranked guess is dropped.

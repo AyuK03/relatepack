@@ -1,7 +1,7 @@
 """Pack a candidate subgraph into a small, connected, deterministic context."""
 
 import heapq
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
@@ -70,7 +70,7 @@ def _search(
                 if not rule.edge_ok(edge):
                     continue
                 other = edge.other(node_id)
-                reached = rule.extend(state, other)
+                reached = rule.extend(state, other, edge)
                 if reached is None or (other, reached) in seen:
                     continue
                 seen.add((other, reached))
@@ -127,6 +127,34 @@ def find_bridges(
         else:
             paths.append(path)
     return Bridges(tuple(paths), tuple(missing))
+
+
+def prevention_points(
+    graph: Subgraph,
+    cause: str,
+    effect: str,
+    *,
+    max_hops: int = MAX_HOPS,
+    rule: PathRule = ANY_PATH,
+) -> tuple[Edge, ...] | None:
+    """The links whose removal leaves no valid route of at most max_hops from cause to effect
+    (P12.4), on the graph as given, which should be the time-valid candidate graph.
+
+    CAUSED_BY is left out: it records the conclusion, not a mechanism. Such a link lies on every
+    valid route, so only the shortest route's links are tested. Returns None when there is no route
+    at all, and () when another route remains whichever link is removed ("no single prevention
+    point"). The claim holds for this graph and this hop limit only.
+    """
+    mechanism = Subgraph(graph.nodes, [e for e in graph.edges if e.rel_type != "CAUSED_BY"])
+    route = shortest_bridge(mechanism, cause, effect, max_hops=max_hops, rule=rule)
+    if route is None:
+        return None
+    points = []
+    for edge in route.edges:
+        without = Subgraph(mechanism.nodes, [e for e in mechanism.edges if e != edge])
+        if shortest_bridge(without, cause, effect, max_hops=max_hops, rule=rule) is None:
+            points.append(edge)
+    return tuple(sorted(points, key=lambda e: e.sort_key))
 
 
 def find_candidates(
@@ -529,6 +557,7 @@ class PackResult:
     time_unknown: tuple[str, ...] = ()  # proof nodes the time rule covers that have no time
     gaps: GapsReport | None = None
     warnings: tuple[str, ...] = ()
+    as_of: str | None = None  # P12.3: the moment a causal question was compiled for
 
 
 def pack(
@@ -546,6 +575,7 @@ def pack(
     rule: PathRule | None = None,
     bridges: Bridges | None = None,
     fallback: bool = False,
+    include: Sequence[str] = (),
 ) -> PackResult:
     """Compile a candidate graph into a prompt of at most max_tokens.
 
@@ -562,11 +592,18 @@ def pack(
     target = query.target if len(set(anchors)) == 1 else None
     if rule is None:
         rule = PathRule.build(
-            graph, anchors, intent.time_rule, edge_types=intent.edge_types, target=target
+            graph,
+            anchors,
+            intent.time_rule,
+            edge_types=intent.edge_types,
+            target=target,
+            follow=intent.follow,
+            against=intent.against,
         )
     if aliases is None:
         aliases = make_aliases(n.id for n in graph.nodes)
-    renderer = Renderer(aliases, max_tokens, form, display, query)
+    as_of = rule.as_of.isoformat().replace("+00:00", "Z") if rule.as_of else None
+    renderer = Renderer(aliases, max_tokens, form, display, query, as_of)
 
     def result(rendered: Rendered, **kwargs: Any) -> PackResult:
         return PackResult(
@@ -576,6 +613,7 @@ def pack(
             used=rendered.tokens,
             query=query,
             citations=MappingProxyType({aliases[i]: i for i in rendered.node_ids}),
+            as_of=as_of,
             **kwargs,
         )
 
@@ -608,6 +646,14 @@ def pack(
         )
 
     core, packed, added = proof.core, proof.core, ()
+    # D-060: search hits named in `include` join the core as nodes, in rank order, while they fit,
+    # so a hit that is itself the answer reaches the prompt even when no path leads to it.
+    for node_id in include:
+        if proof.tokens > max_tokens or node_id in {n.id for n in core.nodes}:
+            continue
+        trial = Subgraph((*core.nodes, graph.node(node_id)), core.edges)
+        if renderer.pack(trial, core.edges).tokens <= max_tokens:
+            core = packed = trial
     if proof.tokens <= max_tokens:
         packed, added = fill(
             graph,

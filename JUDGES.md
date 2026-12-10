@@ -44,8 +44,10 @@ uv run relatepack verify --answer answer.txt --compilation compilation.json
 ```
 
 The first command finds the chain of facts in a small test graph, packs it into a prompt of at most
-450 tokens with a hash, and writes a sample answer made from the graph (no model is needed). The
-second checks every sentence of that answer against the facts in the prompt. You should see:
+450 tokens with a hash, and writes a sample answer made from the graph (no model is needed). For a
+"why" question it also prints the prevention points: the links whose removal would cut every route
+from the cause to the incident, such as `pr-412 MODIFIED cfg-jwt-ttl`. The second command checks
+every sentence of that answer against the facts in the prompt. You should see:
 
 ```text
 SUPPORTED     PR pr-412 [N570] modified Config cfg-jwt-ttl [N950].
@@ -53,7 +55,7 @@ SUPPORTED     Service svc-cache [N227] reads Config cfg-jwt-ttl [N950].
 SUPPORTED     Service svc-checkout [N851] depends on Service svc-cache [N227].
 SUPPORTED     Incident INC-88 [N695] affected Service svc-checkout [N851].
 
-Sentences: 4 SUPPORTED  (hash b819b03b0f3a)
+Sentences: 4 SUPPORTED  (hash 94096ba396ae)
 Grounding score: 1.00
 ```
 
