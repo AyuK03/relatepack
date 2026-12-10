@@ -83,6 +83,17 @@ from `eval/results/*.json`. Raw replies for every question and run are in `eval/
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | G: RelatePack | 5 of 14 (36%) | 36% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 607.5 | 385 ms |
 | H: RelatePack with verifier gate | 5 of 14 (36%) | 36% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 607.5 | 385 ms |
+
+**D2, test split, qwen2.5:3b** (32 questions, 3 runs; Apple M5, 16 GB).
+
+| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A: Vector top-8 | 15 of 32 (47%) | 47% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,001.5 | 1,608 ms |
+| B: Relate hybrid search top-8 | 20 of 32 (62%) | 62% | 1 of 7 (14%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,528.5 | 1,886 ms |
+| C: Two-hop dump at the same budget | 8 of 32 (25%) | 25% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 246.5 | 195 ms |
+| D: Vector top-8 plus one hop | 17 of 32 (53%) | 53% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,742.5 | 596 ms |
+| G: RelatePack | 8 of 32 (25%) | 25% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 613.0 | 487 ms |
+| H: RelatePack with verifier gate | 8 of 32 (25%) | 25% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 613.0 | 487 ms |
 <!-- benchmark-results:end -->
 
 ## Budget curve
