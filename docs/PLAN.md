@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | Checkpoint: D2 tuning done (rounds 1 and 2; round 3 not needed); budget curve on dev; decision on the over-budget proof core before the one D2 test run | Freeze the method, D2 test run (3B, then 7B), report; then D1 questions (Stage 1), Phase 12, traps (Stage 2), D3, explorer | Member 1's decision on the budget rule; 7B model downloading |
+| M1 | D2 test split, once per model (D-055): the 3B run, then the 7B run | Report into the README; headline wording (Member 1's call); video script and Devpost draft; then D1 questions (Stage 1), Phase 12, traps (Stage 2), D3, explorer | The 7B run takes over an hour: Member 1 is asked first |
 | M2 | Handed over all open steps to M1 (D-045) | None | None |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
