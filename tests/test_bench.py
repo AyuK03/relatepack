@@ -135,6 +135,11 @@ def test_run_arms_writes_raw_replies_resumes_and_summarises(bench_dataset, bench
     # A second call resumes: nothing is asked again.
     bench.run_arms(ds, "dev", arms, generator=generator, progress=lambda _: None, **kwargs)
     assert len(calls) == 18
+    # A run stopped mid-write leaves half a line: that reply is asked again, nothing else breaks.
+    lines = paths["A"].read_text().splitlines(keepends=True)
+    paths["A"].write_text("".join(lines[:-1]) + lines[-1][:20])
+    bench.run_arms(ds, "dev", arms, generator=generator, progress=lambda _: None, **kwargs)
+    assert len(calls) == 19 and len(bench.read_raw(paths["A"])) == 6
     summary = bench.summarise(rows, bench.load_questions(ds, "dev"))
     assert summary["runs"] == 2
     assert summary["accuracy"]["run1"] == {"k": 1, "n": 3, "rate": 0.3333}

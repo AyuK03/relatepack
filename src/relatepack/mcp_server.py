@@ -20,6 +20,7 @@ from mcp.server.mcpserver import MCPServer
 from relatepack.compiler import compile_question
 from relatepack.cypher import open_fixture, plain
 from relatepack.datasets import ROOT
+from relatepack.search import search_for
 from relatepack.store import open_store
 from relatepack.verifier import verify
 
@@ -55,10 +56,15 @@ def compile_context(question: str, max_tokens: int = MAX_TOKENS) -> dict[str, An
     if not 50 <= max_tokens <= 4000:
         raise ValueError("max_tokens must be between 50 and 4000")
     db = _open()
+    search, note = search_for(store_path(), question)
     try:
-        compilation = compile_question(db, question, max_tokens=max_tokens).to_json()
+        compilation = compile_question(db, question, max_tokens=max_tokens, search=search).to_json()
     finally:
         db.close()
+        if search is not None:
+            search.chunks.close()
+    if note:
+        compilation["warnings"].append(note)
     return {
         "ir": compilation["ir"],
         "sha256": compilation["sha256"],

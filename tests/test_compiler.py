@@ -430,3 +430,39 @@ def test_unconnected_anchors_get_the_facts_nearest_each_without_a_time_rule():
     seed = open_fixture()
     causal = compile_question(seed, "Why did INC-88 happen after pr-999?", max_tokens=450)
     assert causal.result.status is not Status.UNCONNECTED
+
+
+def test_command_line_search_matches_the_benchmark_or_says_why_not(monkeypatch, tmp_path):
+    """Finding 1 of the audit: compile and MCP use the benchmark's hybrid search when they can."""
+    from relatepack import search as search_module
+    from relatepack.datasets import Dataset
+
+    assert search_module.search_for("fixture", "Which PR?") == (None, None)
+    store = tmp_path / "x.rl"
+    store.write_text("")
+    chunks = tmp_path / "x_chunks.rl"
+    ds = Dataset("X", store, tmp_path / "q.jsonl", False)
+    monkeypatch.setattr(search_module, "DATASETS", {"X": ds})
+    monkeypatch.setattr(Dataset, "chunk_store", property(lambda self: chunks))
+    assert search_module.search_for(str(store), "Which PR?") == (None, None)  # no index built
+    chunks.write_text("")
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    found, note = search_module.search_for(str(store), "Which PR?")
+    assert found is None and "hybrid search needs Ollama" in note
+
+
+def test_search_anchors_are_dropped_until_the_proof_fits_but_named_ones_are_not():
+    """D-053: the budget floor protects entities the question names, not search guesses."""
+    db = relate.connect(":memory:")
+    long = "a long description of this document " * 3
+    ids = [f"doc-{i}" for i in range(8)]
+    nodes = [Node(i, ("Doc",), {"name": i, "summary": long}) for i in ids]
+    edges = [Edge(a, "LINKS_TO", b) for a, b in zip(ids, ids[1:], strict=False)]
+    write_graph(db, Subgraph(nodes, edges))
+    search = FakeSearch(["doc-0", "doc-2", "doc-4"])
+    guessed = compile_question(db, "Which document is it?", max_tokens=150, search=search)
+    assert guessed.result.anchors in {("doc-0", "doc-2"), ("doc-0",)}
+    assert guessed.result.used <= 150
+    assert any(w.startswith("dropped search anchor doc-4") for w in guessed.warnings)
+    named = compile_question(db, "How are doc-0 and doc-4 linked?", max_tokens=150, search=search)
+    assert named.result.anchors == ("doc-0", "doc-4") and named.result.used > 150

@@ -4,12 +4,15 @@ reciprocal rank (WRRF). Baseline B and RelatePack's anchor step use this one que
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import relate
 
+from relatepack.answer import AnswererUnavailable
 from relatepack.baselines.embed import QUERY, embed
 from relatepack.compiler import STOP_WORDS
+from relatepack.datasets import DATASETS
 
 SOURCE_K = 32  # candidates from each source before fusion
 RRF_CONSTANT = 60
@@ -28,16 +31,21 @@ class HybridSearch:
     chunks: relate.Connection
     embedder: Callable[[str], list[float]] = field(default=lambda text: embed([QUERY + text])[0])
 
+    def vector_top(self, question: str, k: int) -> list[dict[str, Any]]:
+        """The k chunks nearest the question by vector alone (arms A and D)."""
+        rows = self.chunks.execute(
+            "MATCH (c:Chunk) SEARCH c IN (VECTOR INDEX chunk_vec FOR $v LIMIT $k) SCORE AS score "
+            "RETURN c.id AS id, c.text AS text, score ORDER BY score DESC, id LIMIT $k",
+            {"v": self.embedder(question), "k": k},
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def top(self, question: str, k: int) -> list[dict[str, Any]]:
         """The k best chunks for the question: id, text and fused score, best first."""
         words = search_words(question)
-        vector = self.embedder(question)
         if not words:
-            query = (
-                "MATCH (c:Chunk) SEARCH c IN (VECTOR INDEX chunk_vec FOR $v LIMIT $k) SCORE AS score "
-                "RETURN c.id AS id, c.text AS text, score ORDER BY score DESC, id LIMIT $k"
-            )
-            return [dict(r) for r in self.chunks.execute(query, {"v": vector, "k": k}).fetchall()]
+            return self.vector_top(question, k)
+        vector = self.embedder(question)
         rows = self.chunks.execute(
             "MATCH (c:Chunk) SEARCH c IN (COMBINE ("
             "VECTOR INDEX chunk_vec FOR $v LIMIT $n WEIGHT 0.5, "
@@ -47,3 +55,22 @@ class HybridSearch:
             {"v": vector, "t": words, "n": SOURCE_K, "k": k},
         ).fetchall()
         return [dict(r) for r in rows]
+
+
+def search_for(store: str, question: str) -> tuple[HybridSearch | None, str | None]:
+    """The hybrid search the benchmark's RelatePack uses (D-050, D-052), for the command line and
+    the MCP server: available when the store is a known dataset with a built index and Ollama is
+    set. The question is embedded now, before any answer model loads. Returns the search (close
+    its chunks connection when done) or None with the reason."""
+    if store == "fixture":
+        return None, None
+    path = Path(store).resolve()
+    dataset = next((d for d in DATASETS.values() if d.store.resolve() == path), None)
+    if dataset is None or not dataset.chunk_store.exists():
+        return None, None
+    try:
+        vector = embed([QUERY + question])[0]
+    except AnswererUnavailable as error:
+        return None, f"anchors by name and full text only (hybrid search needs Ollama: {error})"
+    chunks = relate.connect(str(dataset.chunk_store), read_only=True, preview="hybrid-search")
+    return HybridSearch(chunks, embedder=lambda _text: vector), None

@@ -16,14 +16,10 @@ from relatepack import doctor, view
 from relatepack.answer import AnswererUnavailable, ollama_answer, stub_answer
 from relatepack.compiler import FORMAT, compile_question
 from relatepack.cypher import open_fixture
+from relatepack.search import search_for
 from relatepack.store import open_store
 from relatepack.verifier import verify
 
-PLANNED = {
-    "index": "build a store from a vault",
-    "bench": "run the benchmark",
-    "report": "write the results tables",
-}
 ANSWERERS = {"stub": stub_answer, "ollama": ollama_answer}
 
 
@@ -36,11 +32,16 @@ def open_source(store: str) -> relate.Connection:
 
 def _compile(args: argparse.Namespace) -> int:
     db = open_source(args.store)
+    search, note = search_for(args.store, args.question)
     try:
-        compilation = compile_question(db, args.question, max_tokens=args.max_tokens)
+        compilation = compile_question(db, args.question, max_tokens=args.max_tokens, search=search)
     finally:
         db.close()
+        if search is not None:
+            search.chunks.close()
     data = compilation.to_json()
+    if note:
+        data["warnings"].append(note)
     answer = ANSWERERS[args.answerer](data) if args.answer else None
     text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     args.out.write_text(text, encoding="utf-8")
@@ -173,16 +174,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--out", type=Path, help="write a Markdown file instead of printing")
     p.set_defaults(run=_graph)
 
-    for name, summary in PLANNED.items():
-        commands.add_parser(name, help=f"{summary} (not implemented yet)")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args, extra = build_parser().parse_known_args(argv)
-    if args.command in PLANNED:
-        print(f"relatepack {args.command} is not implemented yet", file=sys.stderr)
-        return 2
     if extra:
         build_parser().error(f"unrecognized arguments: {' '.join(extra)}")
     try:

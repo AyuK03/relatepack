@@ -7,7 +7,7 @@ rule that one Cypher pattern cannot express, and packs the result.
 
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import combinations
 from typing import Any, Protocol
 
@@ -590,59 +590,78 @@ def compile_question(
     if not aliases:
         raise ValueError("the store has no :Entity nodes with an id")
     stats.store_nodes = len(aliases)
-    query, warnings = resolve_query(db, question, profile)
+    query, found_warnings = resolve_query(db, question, profile)
     matches, notes = match_anchors(db, question, profile, search)
-    anchors = tuple(sorted(m.id for m in matches))
-    warnings += notes
+    found_warnings += notes
     if stats.default_profile:
-        warnings += ("the store has none of the profile's relationship types: generic profile",)
-
-    rules = profile.intents[query.intent]
-    rows = db.execute("CALL db.relationshipTypes()").fetchall()
-    in_store = frozenset(row["relationshipType"] for row in rows)
-    types = None if rules.edge_types is None else rules.edge_types & in_store
-    target = query.target if len(anchors) == 1 else None
-    timeline = Subgraph() if rules.time_rule is TimeRule.NONE else read_timeline(db)
-    rule = PathRule.build(
-        timeline, anchors, rules.time_rule, edge_types=rules.edge_types, target=target
-    )
-    bridges = BridgeSearch(db, rule, types, timeline).all_pairs(anchors, stats)
-
-    ids = {*anchors, *(i for path in bridges.paths for i in path.node_ids)}
-    # Candidates can be 4 hops away, and so can the nodes that explain a missing bridge.
-    far = bool(target or bridges.missing)
-    for anchor in anchors:
-        scopes = [(NEAR_HOPS, None), *([(MAX_HOPS, types)] if far else [])]
-        for hops, allowed in scopes:
-            found = expand(db, anchor, hops, allowed, limit=CANDIDATE_LIMIT)
-            stats.truncated_expansions += len(found.keys() - {anchor}) >= CANDIDATE_LIMIT
-            ids.update(found)
-    if stats.truncated_expansions:
-        warnings += (f"candidate graph limited to the nearest {CANDIDATE_LIMIT} nodes",)
-    if stats.python_fallbacks:
-        # Never silent: the count is also in stats, which every result file records.
-        warnings += (
-            (
-                f"{stats.python_fallbacks} bridge(s) searched in Python: every shortest path "
-                "Relate returned broke the time rule"
-            ),
+        found_warnings += (
+            "the store has none of the profile's relationship types: generic profile",
         )
-    graph = read_graph(db, ids)
-    stats.candidate_nodes, stats.candidate_edges = len(graph.nodes), len(graph.edges)
+    base = stats
 
-    result = pack(
-        graph,
-        anchors,
-        max_tokens=max_tokens,
-        query=query,
-        profile=profile,
-        aliases=aliases,
-        rule=rule,
-        bridges=bridges,
-        # D-052: without a time rule there is nothing a loose pack could break, so anchors that do
-        # not connect get the facts nearest them instead of an early abstention.
-        fallback=rules.time_rule is TimeRule.NONE,
-    )
-    if result.status is Status.UNCONNECTED:
-        warnings += ("the anchors do not connect: the prompt holds the facts nearest each one",)
-    return Compilation(question, result, stats, warnings + result.warnings, matches)
+    def build(matches: tuple[AnchorMatch, ...], warnings: tuple[str, ...]) -> Compilation:
+        stats = replace(base)
+        anchors = tuple(sorted(m.id for m in matches))
+        rules = profile.intents[query.intent]
+        rows = db.execute("CALL db.relationshipTypes()").fetchall()
+        in_store = frozenset(row["relationshipType"] for row in rows)
+        types = None if rules.edge_types is None else rules.edge_types & in_store
+        target = query.target if len(anchors) == 1 else None
+        timeline = Subgraph() if rules.time_rule is TimeRule.NONE else read_timeline(db)
+        rule = PathRule.build(
+            timeline, anchors, rules.time_rule, edge_types=rules.edge_types, target=target
+        )
+        bridges = BridgeSearch(db, rule, types, timeline).all_pairs(anchors, stats)
+
+        ids = {*anchors, *(i for path in bridges.paths for i in path.node_ids)}
+        # Candidates can be 4 hops away, and so can the nodes that explain a missing bridge.
+        far = bool(target or bridges.missing)
+        for anchor in anchors:
+            scopes = [(NEAR_HOPS, None), *([(MAX_HOPS, types)] if far else [])]
+            for hops, allowed in scopes:
+                found = expand(db, anchor, hops, allowed, limit=CANDIDATE_LIMIT)
+                stats.truncated_expansions += len(found.keys() - {anchor}) >= CANDIDATE_LIMIT
+                ids.update(found)
+        if stats.truncated_expansions:
+            warnings += (f"candidate graph limited to the nearest {CANDIDATE_LIMIT} nodes",)
+        if stats.python_fallbacks:
+            # Never silent: the count is also in stats, which every result file records.
+            warnings += (
+                (
+                    f"{stats.python_fallbacks} bridge(s) searched in Python: every shortest path "
+                    "Relate returned broke the time rule"
+                ),
+            )
+        graph = read_graph(db, ids)
+        stats.candidate_nodes, stats.candidate_edges = len(graph.nodes), len(graph.edges)
+
+        result = pack(
+            graph,
+            anchors,
+            max_tokens=max_tokens,
+            query=query,
+            profile=profile,
+            aliases=aliases,
+            rule=rule,
+            bridges=bridges,
+            # D-052: without a time rule there is nothing a loose pack could break, so anchors that do
+            # not connect get the facts nearest them instead of an early abstention.
+            fallback=rules.time_rule is TimeRule.NONE,
+        )
+        if result.status is Status.UNCONNECTED:
+            warnings += ("the anchors do not connect: the prompt holds the facts nearest each one",)
+        return Compilation(question, result, stats, warnings + result.warnings, matches)
+
+    compilation = build(matches, found_warnings)
+    # D-053: anchors that search guessed do not get the budget-floor exemption of a named entity.
+    # While the proof joining them is over budget, the lowest-ranked guess is dropped.
+    while (
+        len(matches) > 1
+        and all(m.by == "hybrid" for m in matches)
+        and compilation.result.used > max_tokens
+    ):
+        dropped, matches = matches[-1], matches[:-1]
+        note = f"dropped search anchor {dropped.id}: the proof joining it was over the budget"
+        found_warnings += (note,)
+        compilation = build(matches, found_warnings)
+    return compilation

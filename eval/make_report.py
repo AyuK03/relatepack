@@ -51,6 +51,8 @@ def table(results: Iterable[Mapping[str, Any]]) -> str:
     """One table per dataset, split and model, one row per arm."""
     groups: dict[tuple[str, str, str, str], list[Mapping[str, Any]]] = defaultdict(list)
     for r in results:
+        if r.get("tag", "").startswith("budget"):
+            continue  # shown once, in the budget curve
         groups[r["dataset"], r["split"], r.get("tag", ""), r["model"]].append(r)
     if not groups:
         return "No benchmark results yet."

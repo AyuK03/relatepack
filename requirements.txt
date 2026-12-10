@@ -47,10 +47,6 @@ mcp-types==2.3.0
     # via mcp
 opentelemetry-api==1.46.1
     # via mcp
-polars==2.2.0
-    # via relatepack
-polars-runtime-32==2.2.0
-    # via polars
 pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
     # via cffi
 pydantic==2.14.4
