@@ -60,4 +60,12 @@ from `eval/results/*.json`. Raw replies for every question and run are in `eval/
 | D: Vector top-8 plus one hop | 8 of 14 (57%) | 57% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 2,652.5 | 2,772 ms |
 | G: RelatePack | 4 of 14 (29%) | 29% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 589.0 | 478 ms |
 | H: RelatePack with verifier gate | 4 of 14 (29%) | 29% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 589.0 | 478 ms |
+
+**D2, dev split, round1, qwen2.5:3b** (14 questions, 3 runs; Apple M5, 16 GB).
+
+| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| C: Two-hop dump at the same budget | 4 of 14 (29%) | 29% | 0 of 4 (0%) | 3 of 3 (100%) | 3 of 3 (100%) | 500.0 | 597 ms |
+| G: RelatePack | 5 of 14 (36%) | 36% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 609.0 | 578 ms |
+| H: RelatePack with verifier gate | 5 of 14 (36%) | 36% | 1 of 4 (25%) | 3 of 3 (100%) | 3 of 3 (100%) | 609.0 | 578 ms |
 <!-- benchmark-results:end -->

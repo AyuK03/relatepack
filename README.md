@@ -34,7 +34,7 @@ flowchart LR
 2. **Pack** those paths first, then the best nearby facts, into a prompt with a token budget. The same question on the same graph always gives the same prompt, and its hash proves it.
 3. **Check** every sentence of the answer against the facts in the prompt: the cited entities, the type and direction of each relationship, time order, values and supersession.
 
-## Why
+## Use case
 
 Small local models are cheap, private and fast, but they fail on multi-hop questions. The facts that connect a symptom to its cause rarely share its words, so similarity search misses them, and the text it does return fills the prompt. RelatePack replaces thousands of tokens of loosely related text with the few facts that form the explanation, and tells the user which claims the graph supports.
 
@@ -93,9 +93,15 @@ UNSUPPORTED   INC-88 [N695] caused PR 412 [N570].
 
 ## How it uses Relate
 
-- **Mode:** single file, `data/eng_vault.rl`, cloned from a Relate markdown-vault store in `data/vault/`.
-- **Why this mode:** people edit readable Markdown in Git or Obsidian, and Relate opens that folder as a graph directly. `relate clone` turns it into one portable, durable file that judges can open and query in milliseconds. In-memory databases hold only the test graph, ablations and the verifier's copy of each prompt's facts, never the store.
-- **What the graph models:** services, configs, PRs, incidents, ADRs and teams, and the dependencies, reads, changes, causes, policies and supersessions that connect them.
+RelatePack uses Relate as an embedded library, in three storage modes, each for a reason:
+
+| Mode | Where | Why this mode |
+| --- | --- | --- |
+| Directory (Markdown vault) | `data/vault/`, D1's notes | People write and review readable Markdown in Git; Relate opens the folder as a graph with `--snapshot-format markdown`, so the notes are the source of truth |
+| Single file (`.rl`) | `data/eng_vault.rl` (D1, committed), `data/d2_docs.rl` (D2, built in 2 s), `data/d2_chunks.rl` (the baselines' search index) | One portable file that a judge can open and query read-only in milliseconds; `relate clone` makes it from the vault |
+| In memory (`:memory:`) | The verifier's copy of each prompt's facts, the seed graph, the tests | Each answer is checked against exactly the facts the model saw, and nothing touches a store on disk |
+
+**What the graph models.** D1 is an engineering team's notes: services, configs, PRs, incidents, decision records and teams, with the dependencies, reads, changes, causes, fixes, policies and supersessions between them. D2 is Relate's own documentation: pages, sections, commands, flags, glossary terms, capabilities and cookbook recipes, and the links between them. RelatePack follows these links to explain an answer; the baselines read the same nodes as plain text.
 
 ### What is in the graph
 
@@ -123,7 +129,7 @@ flowchart LR
 | --- | --- | --- |
 | Load | Embedded library: `relate.connect(path, read_only=True)`, or `:memory:` for the seed graph | No server, and a compile cannot change the store |
 | Classify | `CALL db.labels()`, `CALL db.relationshipTypes()` | A question can only target labels, and follow types, that the store has |
-| Resolve anchors | Unique constraint on `:Entity(id)`, then a full-text index (`SEARCH ... FULLTEXT INDEX`) | Exact lookups across all labels; an entity the question describes instead of naming is still found, and a tie is reported, not guessed |
+| Resolve anchors | Unique constraint on `:Entity(id)`, then Relate's hybrid search (`SEARCH ... COMBINE` of a vector and a full-text index, fused with `WRRF`) | Exact lookups across all labels; an entity the question describes instead of naming is still found (D-050) |
 | Find bridges | `ALL SHORTEST` over a quantified path pattern with inline predicates, inside the nodes near both ends | Relate searches around changes that came too late, so it finds the longer valid path, and stays fast around hubs |
 | Expand | One hop at a time from the nodes found so far, sorted before `LIMIT` | The candidate graph is the same on every run, in milliseconds even on a 4,000-node store |
 | Verify | A separate `:memory:` database per compilation, and a quantified pattern with a direction for each type | Each claim is checked against exactly the facts the model saw |

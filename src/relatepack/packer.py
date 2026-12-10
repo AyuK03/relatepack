@@ -330,6 +330,9 @@ def gaps_report(
 class Status(StrEnum):
     GROUNDED = "GROUNDED"
     NO_GROUNDED_PATH = "NO_GROUNDED_PATH"
+    # The anchors do not connect, so the prompt holds the facts nearest each one, and the model
+    # decides (D-052). Only where no time rule applies.
+    UNCONNECTED = "UNCONNECTED"
 
 
 @dataclass(frozen=True)
@@ -357,6 +360,7 @@ def prove(
     target: str | None = None,
     times: Mapping[str, str] = ALL_TIMES,
     bridges: Bridges | None = None,
+    fallback: bool = False,
 ) -> Proof:
     """Build the proof core, or report why there is none.
 
@@ -383,6 +387,10 @@ def prove(
         ranked = find_candidates(graph, *ids, target, max_hops=max_hops, rule=rule, times=times)
         candidates = ranked[:CANDIDATES]
         edges = Bridges(candidates, ()).edges
+    if ids and fallback and (bridges.missing or (target and not candidates)):
+        # D-052: no early abstention; the facts nearest each anchor fill the budget instead.
+        core = _subgraph(graph, ids, ())
+        return Proof(Status.UNCONNECTED, ids, core, (), (), count_tokens(core))
     if not ids or bridges.missing or (target and not candidates):
         report = gaps_report(graph, ids, max_hops=max_hops, rule=rule, target=target)
         return Proof(Status.NO_GROUNDED_PATH, ids, gaps=report)
@@ -537,6 +545,7 @@ def pack(
     display: Display = DEFAULT_DISPLAY,
     rule: PathRule | None = None,
     bridges: Bridges | None = None,
+    fallback: bool = False,
 ) -> PackResult:
     """Compile a candidate graph into a prompt of at most max_tokens.
 
@@ -580,6 +589,7 @@ def pack(
         target=target,
         times=scoring.times,
         bridges=bridges,
+        fallback=fallback,
     )
     if proof.core is None:
         rendered = renderer.gaps(graph, proof.anchors, proof.gaps)
@@ -607,7 +617,7 @@ def pack(
             rule=rule,
         )
     return result(
-        renderer.pack(packed, core.edges, added),
+        renderer.pack(packed, core.edges, added, str(proof.status)),
         status=proof.status,
         anchors=proof.anchors,
         graph=packed,

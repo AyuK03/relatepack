@@ -18,12 +18,13 @@ from relatepack.compiler import (
     read_timeline,
     resolve_anchors,
 )
-from relatepack.cypher import plain, read_graph, write_graph
+from relatepack.cypher import open_fixture, plain, read_graph, write_graph
 from relatepack.graph import Edge, Node, Subgraph
 from relatepack.intent import Intent, TimeRule, default_profile
 from relatepack.packer import Status, find_bridges, pack
 from relatepack.render import make_aliases
 from relatepack.time_order import PathRule
+from relatepack.verifier import verify
 
 
 def store(graph):
@@ -397,15 +398,35 @@ class FakeSearch:
 
 
 def test_hybrid_search_finds_the_anchor_only_when_no_name_matches(seed_db):
-    """D-050: an exact id or name wins; otherwise the best hybrid hit is the anchor."""
+    """D-050, D-052: an exact id or name wins; otherwise the best hybrid hits are the anchors."""
     search = FakeSearch(["svc-cache", "svc-checkout"])
     named = compile_question(seed_db, "Which PR caused INC-88?", max_tokens=450, search=search)
     assert named.result.anchors == ("INC-88",) and search.calls == 0
     vague = compile_question(
         seed_db, "Why are tokens expiring too soon?", max_tokens=450, search=search
     )
-    assert vague.result.anchors == ("svc-cache",)
-    assert [m.by for m in vague.matches] == ["hybrid"]
+    assert vague.result.anchors == ("svc-cache", "svc-checkout")
+    assert [m.by for m in vague.matches] == ["hybrid", "hybrid"]
     assert any("hybrid search" in w for w in vague.warnings)
     offline = compile_question(seed_db, "Why are tokens expiring too soon?", max_tokens=450)
     assert offline.result.anchors == ()
+
+
+def test_unconnected_anchors_get_the_facts_nearest_each_without_a_time_rule():
+    """D-052: with no time rule, anchors that do not connect give a budget-limited pack of the
+    facts near each, which the verifier checks as usual; a time rule keeps the gaps report."""
+    db = relate.connect(":memory:")
+    nodes = [Node(i, ("Doc",), {"name": i.upper()}) for i in ("a-1", "b-1", "c-1", "d-1")]
+    write_graph(db, Subgraph(nodes, [Edge("a-1", "LINKS_TO", "b-1"), Edge("c-1", "CITES", "d-1")]))
+    compilation = compile_question(db, "How are a-1 and c-1 related?", max_tokens=450)
+    result = compilation.result
+    assert result.status is Status.UNCONNECTED
+    assert {"a-1", "b-1", "c-1", "d-1"} <= set(result.citations.values())
+    assert any("do not connect" in w for w in compilation.warnings)
+    data = compilation.to_json()
+    alias = {v: k for k, v in data["aliases"].items()}
+    report = verify(f"Doc a-1 [{alias['a-1']}] links to Doc b-1 [{alias['b-1']}].", data)
+    assert report.ok
+    seed = open_fixture()
+    causal = compile_question(seed, "Why did INC-88 happen after pr-999?", max_tokens=450)
+    assert causal.result.status is not Status.UNCONNECTED

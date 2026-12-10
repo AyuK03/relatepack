@@ -85,7 +85,7 @@ def is_connected_to(graph, start):
 
 
 def test_packs_are_connected_minimal_and_within_budget():
-    seen = {status: 0 for status in Status}
+    seen = {status: 0 for status in (Status.GROUNDED, Status.NO_GROUNDED_PATH)}  # no fallback
     filled = pinned = 0
     for nodes, edges, anchors, query in cases(400):
         graph = Subgraph(nodes, edges)

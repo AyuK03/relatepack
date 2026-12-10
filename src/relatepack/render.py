@@ -114,14 +114,20 @@ class Renderer:
     display: Display = field(default=DEFAULT_DISPLAY)
     query: Query = LOOKUP
 
-    def pack(self, graph: Subgraph, proof: Sequence[Edge], fill: Sequence[Edge] = ()) -> Rendered:
+    def pack(
+        self,
+        graph: Subgraph,
+        proof: Sequence[Edge],
+        fill: Sequence[Edge] = (),
+        status: str = "GROUNDED",
+    ) -> Rendered:
         """Render proof edges first, then fill edges in pack order."""
         if self.form is Form.TOON:
             body = self._toon_pack(graph, proof, fill)
         else:
             body = self._text_pack(graph, (*proof, *fill))
         shown = [n.id for n in graph.nodes]
-        return self._finish("GROUNDED", body, shown, len(proof), len(fill))
+        return self._finish(status, body, shown, len(proof), len(fill))
 
     def gaps(self, graph: Subgraph, anchors: Sequence[str], report: "GapsReport") -> Rendered:
         """Render a NO_GROUNDED_PATH notice.

@@ -24,7 +24,7 @@ from relatepack.intent import (
     classify,
     default_profile,
 )
-from relatepack.packer import MAX_HOPS, Bridges, PackResult, Path, pack, shortest_bridge
+from relatepack.packer import MAX_HOPS, Bridges, PackResult, Path, Status, pack, shortest_bridge
 from relatepack.render import make_aliases
 from relatepack.time_order import CHANGED_BY, CLAIM, CONFIGS, INCIDENTS, PRS, PathRule
 
@@ -268,8 +268,9 @@ def match_anchors(
        least TEXT_WORDS words with the question and its score is TEXT_LEAD times the next one. A weak
        or tied result is reported in a warning, never guessed. Words of the profile's own phrases,
        such as "caused", describe the question, not an entity, and are left out.
-    3. With a search (D-050): when no exact match is found, the best hit of Relate's hybrid search
-       over the dataset's chunk index is the anchor instead of step 2, and a warning says so.
+    3. With a search (D-050, D-052): when no exact match is found, the best MAX_ANCHORS hits of
+       Relate's hybrid search over the dataset's chunk index are the anchors instead of step 2, and
+       a warning says so.
     """
     phrases = _phrases(question)
 
@@ -312,10 +313,11 @@ def match_anchors(
         warnings.append(f"more than {MAX_ANCHORS} entities in the question; ignored {dropped}")
         matches = matches[:MAX_ANCHORS]
     if not matches and search is not None:
-        hit = next(iter(search.top(question, 1)), None)
-        if hit is not None:
-            matches = [AnchorMatch(str(hit["id"]), "hybrid")]
-            warnings.append(f"{hit['id']} was found by hybrid search, not by its name")
+        hits = search.top(question, MAX_ANCHORS)
+        if hits:
+            matches = [AnchorMatch(str(hit["id"]), "hybrid") for hit in hits]
+            found = ", ".join(m.id for m in matches)
+            warnings.append(f"{found} found by hybrid search, not by name")
             return tuple(matches), tuple(warnings)
     if len(matches) < MAX_ANCHORS:
         rest = question
@@ -637,5 +639,10 @@ def compile_question(
         aliases=aliases,
         rule=rule,
         bridges=bridges,
+        # D-052: without a time rule there is nothing a loose pack could break, so anchors that do
+        # not connect get the facts nearest them instead of an early abstention.
+        fallback=rules.time_rule is TimeRule.NONE,
     )
+    if result.status is Status.UNCONNECTED:
+        warnings += ("the anchors do not connect: the prompt holds the facts nearest each one",)
     return Compilation(question, result, stats, warnings + result.warnings, matches)
