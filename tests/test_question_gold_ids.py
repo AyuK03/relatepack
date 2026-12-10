@@ -13,7 +13,6 @@ from typing import Any
 import pytest
 import relate
 
-from relatepack import d2
 from relatepack.cypher import open_fixture
 from relatepack.store import open_store
 
@@ -144,15 +143,14 @@ def test_typos_are_found(seed, change, problem):
 
 
 @pytest.fixture(scope="module")
-def stores(tmp_path_factory):
+def stores(request):
     """The store for each dataset that questions use, or the reason it is missing."""
     opened: dict[str, relate.Connection | str] = {}
     datasets = {q["dataset"] for q in load_questions()}
     if "D1" in datasets:
         opened["D1"] = open_store(D1_STORE) if D1_STORE.exists() else f"{D1_STORE} is not built"
     if "D2" in datasets:
-        path = tmp_path_factory.mktemp("d2") / "d2_docs.rl"
-        d2.build(store=path)
+        path, _ = request.getfixturevalue("d2_build")
         opened["D2"] = open_store(path)
     yield opened
     for db in opened.values():

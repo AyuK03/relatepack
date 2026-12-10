@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml/badge.svg)](https://github.com/AyuK03/relatepack/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg) ![Relate 1.5.0](https://img.shields.io/badge/relate--db-1.5.0-green.svg)
 
-RelatePack lets a 3B–8B model running on a laptop answer multi-hop questions about a system, such as why an incident happened, from a small, cited prompt. A local Relate graph does the reasoning: it finds the chain of facts that connects the question's entities. The model only puts that chain into words, and every claim in its answer is checked against the graph, with no second model.
+RelatePack lets a 3B–7B model running on a laptop answer multi-hop questions about a system, such as why an incident happened, from a small, cited prompt. A local Relate graph does the reasoning: it finds the chain of facts that connects the question's entities. The model only puts that chain into words, and every claim in its answer is checked against the graph, with no second model.
 
 RelatePack is an independent project built on Relate by Neo4j; it is not affiliated with or endorsed by Neo4j.
 

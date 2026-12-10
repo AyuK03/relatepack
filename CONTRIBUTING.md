@@ -40,7 +40,7 @@ milestones set the order, not a reduced scope.
 
 **Checked explanations and prevention points from a small local model.**
 
-RelatePack lets a small local model (3B by default, 8B as the main model) explain why something
+RelatePack lets a small local model (3B by default, 7B as the main model) explain why something
 happened and what would have prevented it. A local Relate graph does the reasoning, the model writes
 the answer, and every claim is checked against the graph. The prompt is small, cited and
 deterministic; how much smaller, and what that does to accuracy and speed, is the measured evidence.

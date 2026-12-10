@@ -1,14 +1,24 @@
 """D2, the Relate documentation graph: the pinned file, the build and compiling on it."""
 
+import json
+import statistics
 import time
+from itertools import combinations
+from pathlib import Path
 
 import pytest
 import relate
 
 from relatepack import d2
-from relatepack.compiler import compile_question
-from relatepack.cypher import run_script
+from relatepack.compiler import BridgeSearch, compile_question
+from relatepack.cypher import read_graph, run_script
+from relatepack.graph import Subgraph
+from relatepack.intent import TimeRule
+from relatepack.packer import shortest_bridge
+from relatepack.time_order import PathRule
 from relatepack.verifier import verify
+
+D2_QUESTIONS = Path(__file__).resolve().parents[1] / "eval" / "questions" / "d2.jsonl"
 
 pytestmark = pytest.mark.skipif(
     not d2.SOURCE.exists(), reason="data/external/d2/graph.cypher is missing"
@@ -47,9 +57,8 @@ def test_a_changed_file_is_refused(tmp_path):
 
 
 @pytest.fixture(scope="module")
-def d2_store(tmp_path_factory):
-    path = tmp_path_factory.mktemp("d2") / "d2_docs.rl"
-    counts = d2.build(store=path)
+def d2_store(d2_build):
+    path, counts = d2_build
     assert counts == {"nodes": 4319, "rels": 9521, "renamed_ids": 22}
     with pytest.raises(FileExistsError):
         d2.build(store=path)
@@ -96,3 +105,34 @@ def test_ordinary_words_are_not_names(d2_store):
         d2_store, "How are hybrid search and full-text search related?", max_tokens=450
     )
     assert not any(a.endswith("#related") for a in related.result.anchors)
+
+
+def test_every_d2_question_compiles_within_2_seconds_and_relate_finds_the_paths(d2_store):
+    """The benchmark questions: each compiles in under 2 s on the reference laptop, and every
+    bridge Relate finds, between the anchors and between the ends of each gold chain, is the one
+    the Python search finds over the same nodes (L-026)."""
+    questions = [json.loads(line) for line in D2_QUESTIONS.read_text("utf-8").splitlines()]
+    times, pairs = {}, 0
+    for q in questions:
+        started = time.perf_counter()
+        compilation = compile_question(d2_store, q["question"], max_tokens=450)
+        times[q["id"]] = time.perf_counter() - started
+        assert compilation.stats.python_fallbacks == 0, q["id"]
+        # D2 gets the generic profile: every relationship type, no time rule.
+        rule = PathRule.build(Subgraph(), compilation.result.anchors, TimeRule.NONE)
+        search = BridgeSearch(d2_store, rule, None, Subgraph())
+        ends = [tuple(sorted((q["gold_chain"][0], q["gold_chain"][-1])))] if q["gold_chain"] else []
+        for a, b in [*combinations(sorted(compilation.result.anchors), 2), *ends]:
+            pairs += 1
+            found, settled = search.shortest(a, b)
+            assert settled
+            expected = shortest_bridge(read_graph(d2_store, search.near(a, b)), a, b, rule=rule)
+            assert (found and [e.key for e in found.edges]) == (
+                expected and [e.key for e in expected.edges]
+            ), (q["id"], a, b)
+    slowest = max(times, key=times.get)
+    print(
+        f"median {statistics.median(times.values()):.3f} s, slowest {slowest} {times[slowest]:.3f} s"
+    )
+    assert times[slowest] < 2, (slowest, times[slowest])
+    assert pairs == 41  # 13 anchor pairs and 28 gold-chain ends
