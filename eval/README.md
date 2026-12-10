@@ -17,9 +17,13 @@ drafted with AI help from the public Relate documentation, then edited and adopt
 any system ran on them. Every gold id and every step of every gold chain is checked against
 the built D2 store (`tests/test_question_gold_ids.py`).
 
+The counts, generated from the question file by the command under "Question checks":
+
+<!-- question-counts:start -->
 | Dataset | Questions | One-hop | Two-hop | Three-to-four-hop | Negative | Dev | Test | `needs_chain` true | `needs_chain` false |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D2 | 46 | 10 | 12 | 16 | 8 | 14 | 32 | 11 | 17 |
+<!-- question-counts:end -->
 
 ## Question checks
 

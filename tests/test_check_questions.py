@@ -53,6 +53,16 @@ def test_rules_catch_echo_and_answers():
     assert ask("What is opening a store read-only called?", "t").term_words == ("only", "read")
 
 
+def test_counts_table_is_generated_and_current():
+    """The counts table needs no store, so it is checked even where D2 is not built."""
+    questions = checker.load_questions(D2_QUESTIONS)
+    table = checker.counts(questions, "D2")
+    readme = checker.README.read_text("utf-8")
+    assert checker.with_table(readme, checker.COUNTS, table) == readme
+    assert table.splitlines()[0].split(" | ")[1:3] == ["Questions", "One-hop"]
+    assert f"| D2 | {len(questions)} |" in table
+
+
 @pytest.mark.skipif(
     not D2_STORE.exists(), reason="build D2 first: uv run python -m relatepack.d2 build"
 )
@@ -63,6 +73,5 @@ def test_d2_questions_pass_and_the_readme_is_current():
     finally:
         db.close()
     assert [r.id for r in results if not r.ok] == []
-    table = checker.summary(results, D2_QUESTIONS.relative_to(ROOT).as_posix())
     readme = checker.README.read_text("utf-8")
-    assert checker.with_summary(readme, table) == readme
+    assert checker.readme_text(readme, D2_QUESTIONS, results) == readme

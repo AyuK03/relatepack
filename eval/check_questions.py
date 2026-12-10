@@ -8,8 +8,9 @@ Rule B (no answer in the question): a question repeats fewer than 6 consecutive 
 node's own text, and a question whose gold is a Term uses no 3+ letter word of that term.
 A flag question may name its command and share words with the flag's own name.
 
-Writes the per-question worst values to stdout, the maximums to eval/README.md, and exits with 1
-if a rule fails.
+Writes the per-question worst values to stdout and exits with 1 if a rule fails. With
+--write-readme it also writes two tables into eval/README.md: the question counts by group, split and
+needs_chain, and the worst values over the file.
 """
 
 import argparse
@@ -25,7 +26,15 @@ import relate
 
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "eval" / "README.md"
-START, END = "<!-- question-checks:start -->", "<!-- question-checks:end -->"
+CHECKS = "question-checks"
+COUNTS = "question-counts"
+GROUPS = (
+    ("one_hop", "One-hop"),
+    ("two_hop", "Two-hop"),
+    ("three_four_hop", "Three-to-four-hop"),
+    ("policy", "Policy"),
+    ("negative", "Negative"),
+)
 STOP_WORDS = frozenset(
     [
         "a",
@@ -181,10 +190,34 @@ def check(question: Mapping[str, Any], nodes: Mapping[str, Mapping[str, Any]]) -
     return Result(question["id"], echo, echo_node, answer, term_words)
 
 
+def load_questions(path: Path) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
+
+
 def check_file(path: Path, db: relate.Connection) -> list[Result]:
     nodes = load_nodes(db)
-    questions = [json.loads(line) for line in path.read_text("utf-8").splitlines() if line.strip()]
-    return [check(q, nodes) for q in questions]
+    return [check(q, nodes) for q in load_questions(path)]
+
+
+def counts(questions: Sequence[Mapping[str, Any]], dataset: str) -> str:
+    """Return the counts table: questions by group, split and needs_chain. A group with no
+    questions in the file is left out."""
+    groups = [(key, title) for key, title in GROUPS if any(q["group"] == key for q in questions)]
+
+    def n(**match: Any) -> int:
+        return sum(all(q[k] == v for k, v in match.items()) for q in questions)
+
+    head = ["Dataset", "Questions", *(t for _, t in groups), "Dev", "Test"]
+    head += ["`needs_chain` true", "`needs_chain` false"]
+    row = [dataset, len(questions), *(n(group=k) for k, _ in groups), n(split="dev")]
+    row += [n(split="test"), n(needs_chain=True), n(needs_chain=False)]
+    return "\n".join(
+        [
+            "| " + " | ".join(head) + " |",
+            "|" + " --- |" * len(head),
+            "| " + " | ".join(map(str, row)) + " |",
+        ]
+    )
 
 
 def summary(results: Iterable[Result], name: str) -> str:
@@ -206,9 +239,20 @@ def summary(results: Iterable[Result], name: str) -> str:
     )
 
 
-def with_summary(readme: str, table: str) -> str:
-    before, rest = readme.split(START)
-    return f"{before}{START}\n{table}\n{END}{rest.split(END)[1]}"
+def with_table(readme: str, name: str, table: str) -> str:
+    """Replace the text between the <!-- name:start --> and <!-- name:end --> markers."""
+    start, end = f"<!-- {name}:start -->", f"<!-- {name}:end -->"
+    before, rest = readme.split(start)
+    return f"{before}{start}\n{table}\n{end}{rest.split(end)[1]}"
+
+
+def readme_text(readme: str, questions_path: Path, results: Sequence[Result]) -> str:
+    """Return the eval README with both generated tables brought up to date."""
+    name = questions_path.resolve().relative_to(ROOT).as_posix()
+    questions = load_questions(questions_path)
+    dataset = questions[0]["dataset"] if questions else questions_path.stem.upper()
+    readme = with_table(readme, COUNTS, counts(questions, dataset))
+    return with_table(readme, CHECKS, summary(results, name))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -227,8 +271,7 @@ def main(argv: list[str] | None = None) -> int:
         terms = f" term words: {', '.join(r.term_words)}" if r.term_words else ""
         print(f"{mark} {r.id}  echo={r.echo} ({r.echo_node})  answer={r.answer}{terms}")
     if args.write_readme:
-        name = args.questions.resolve().relative_to(ROOT).as_posix()
-        README.write_text(with_summary(README.read_text("utf-8"), summary(results, name)), "utf-8")
+        README.write_text(readme_text(README.read_text("utf-8"), args.questions, results), "utf-8")
     return 0 if all(r.ok for r in results) else 1
 
 
