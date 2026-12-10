@@ -55,9 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--test", action="store_true", help="confirm a test-split run")
     parser.add_argument("--pause", type=float, default=1.0, help="seconds between model calls")
     parser.add_argument("--tag", default="", help="a dev tuning round, such as round1 (D-051)")
-    parser.add_argument(
-        "--budget", type=int, help="token budget for B, C, G and H (budget curve)"
-    )
+    parser.add_argument("--budget", type=int, help="token budget for B, C, G and H (budget curve)")
     args = parser.parse_args(argv)
     dataset = DATASETS[args.dataset]
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]

@@ -58,10 +58,18 @@ A live explorer and the benchmark tables will be added here when they are built.
 
 ## Quick start
 
-Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). No model, key or network is needed after `uv sync`.
+Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). No model, key or network is needed after `uv sync`. [JUDGES.md](JUDGES.md) walks through the same steps with the output to expect.
+
+The whole pipeline in one command (compile, answer, check):
 
 ```bash
 uv sync
+uv run relatepack demo
+```
+
+Or step by step:
+
+```bash
 uv run relatepack compile "Which PR caused INC-88?" --store fixture --max-tokens 450 --answer answer.txt
 uv run relatepack verify --answer answer.txt --compilation compilation.json
 ```
@@ -89,6 +97,9 @@ UNSUPPORTED   INC-88 [N695] caused PR 412 [N570].
 - `--store fixture` loads the small synthetic graph in [tests/fixtures/seed.cypher](tests/fixtures/seed.cypher).
 - The default answer is a deterministic stub that states the proof as cited sentences. It shows the pipeline working, not how well a model answers. `--answerer ollama` uses a local model instead (settings in [.env.example](.env.example)).
 - `verify` exits with 1 when a sentence is unsupported or contradicted. `--gate drop` prints the answer without those sentences; `--gate flag` marks them.
+- `uv run relatepack doctor` checks this machine: Python, the Relate pin, the stores, and (optional) Ollama and its models.
+- `uv run relatepack graph --store data/eng_vault.rl` draws the store as a Mermaid diagram; [docs/graph-d1.md](docs/graph-d1.md) is D1, drawn by that command, and GitHub shows it as a picture. `--around <id>` draws one node's neighbourhood.
+- `uv run python -m relatepack.mcp_server` serves `compile_context` and `verify_citations` to an MCP client such as an agent; see [mcp_config.example.json](mcp_config.example.json).
 - More questions to try: "Did PR 415 fix INC-88?", "Why did checkout-api return 504s after PR 412?", and "Did PR 420 cause INC-88?", which has no grounded path and is answered "Not enough information".
 
 ## How it uses Relate
@@ -241,13 +252,15 @@ No benchmark results yet.
 
 | Area | Status |
 | --- | --- |
-| Compiler: anchors, bridge search in Relate, expansion, packing, prompt hash | Working, on the seed graph and on D2 |
+| Compiler: anchors (exact names, then Relate hybrid search), bridge search in Relate, expansion, packing, prompt hash | Working on the seed graph, D1 and D2; every D2 benchmark question compiles in under 2 seconds |
 | Verifier: all seven checks, grounding score, gate | Working; measured on the seed graph |
-| CLI: `compile` and `verify` | Working, in CI on every push |
-| D2, Relate documentation graph | Committed and loading on `relate-db` 1.5.0 |
-| D1, synthetic engineering vault | In progress |
-| Causal direction for candidate causes | In progress: a change to a service that only depends on the failing one can still be offered as a cause |
-| Prevention points, MCP server, benchmark, explorer, demo | Planned |
+| CLI: `compile`, `verify`, `demo`, `doctor`, `graph` | Working, in CI on every push |
+| MCP server: `compile_context`, `verify_citations`, schema and node resources | Working, tested through an MCP client |
+| Benchmark: runner, baselines A to E inside Relate, aliases, generated report | Working; D2 dev runs done, D2 test run next |
+| D2, Relate documentation graph; 46 questions frozen | Committed and loading on `relate-db` 1.5.0 |
+| D1, synthetic engineering vault (100 notes) | Committed; its questions are being written |
+| Causal direction, time-valid facts, prevention points, graph-drafted answer, constrained output | Planned, before the D1 runs |
+| Static explorer | Planned |
 
 [docs/PLAN.md](docs/PLAN.md) has every module, step, owner and status.
 
