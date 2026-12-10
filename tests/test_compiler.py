@@ -385,3 +385,27 @@ def test_expansion_matches_a_breadth_first_search_and_keeps_the_nearest():
         ranked = sorted((h, i) for i, h in expected.items() if i != "n0")
         assert set(expand(db, "n0", 4, types, limit=3)) == {"n0", *(i for _, i in ranked[:3])}
         db.close()
+
+
+class FakeSearch:
+    def __init__(self, hits):
+        self.hits, self.calls = hits, 0
+
+    def top(self, question, k):
+        self.calls += 1
+        return [{"id": h, "text": "", "score": 1.0} for h in self.hits[:k]]
+
+
+def test_hybrid_search_finds_the_anchor_only_when_no_name_matches(seed_db):
+    """D-050: an exact id or name wins; otherwise the best hybrid hit is the anchor."""
+    search = FakeSearch(["svc-cache", "svc-checkout"])
+    named = compile_question(seed_db, "Which PR caused INC-88?", max_tokens=450, search=search)
+    assert named.result.anchors == ("INC-88",) and search.calls == 0
+    vague = compile_question(
+        seed_db, "Why are tokens expiring too soon?", max_tokens=450, search=search
+    )
+    assert vague.result.anchors == ("svc-cache",)
+    assert [m.by for m in vague.matches] == ["hybrid"]
+    assert any("hybrid search" in w for w in vague.warnings)
+    offline = compile_question(seed_db, "Why are tokens expiring too soon?", max_tokens=450)
+    assert offline.result.anchors == ()

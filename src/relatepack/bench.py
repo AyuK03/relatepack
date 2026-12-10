@@ -32,6 +32,7 @@ from relatepack.baselines.embed import EMBED_MODEL
 from relatepack.compiler import compile_question
 from relatepack.datasets import FROZEN, ROOT, Dataset
 from relatepack.scoring import score_reply
+from relatepack.search import HybridSearch
 from relatepack.verifier import verify
 
 BUDGET = 450  # RelatePack's token budget; arm C is cut to the same
@@ -84,8 +85,11 @@ class Prepared:
 
 def prepare(arm: str, question: str, sources: baseline.Sources, budget: int = BUDGET) -> Prepared:
     started = time.perf_counter()
+    search = HybridSearch(sources.chunks, sources.embedder) if sources.chunks else None
     if arm in ("G", "H"):
-        compilation = compile_question(sources.store, question, max_tokens=budget).to_json()
+        compilation = compile_question(
+            sources.store, question, max_tokens=budget, search=search
+        ).to_json()
         ms = (time.perf_counter() - started) * 1000
         context = f"{CITATIONS}\n\n{compilation['ir']}"
         return Prepared(
@@ -105,9 +109,10 @@ def prepare(arm: str, question: str, sources: baseline.Sources, budget: int = BU
     return Prepared(prompt_for(context.text, question), context.node_ids, ms)
 
 
-def raw_path(out: Path, dataset: str, split: str, model: str, arm: str) -> Path:
-    tag = model.replace(":", "-").replace("/", "-")
-    return out / "raw" / f"{dataset.lower()}-{split}-{tag}-{arm}.jsonl"
+def raw_path(out: Path, dataset: str, split: str, model: str, arm: str, tag: str = "") -> Path:
+    """A tag names a tuning round (D-051), so each round keeps its own files."""
+    name = model.replace(":", "-").replace("/", "-")
+    return out / "raw" / f"{dataset.lower()}-{split}{'-' + tag if tag else ''}-{name}-{arm}.jsonl"
 
 
 def read_raw(path: Path) -> list[dict[str, Any]]:
@@ -129,11 +134,12 @@ def run_arms(
     out: Path,
     progress: Callable[[str], None] = print,
     pause: float = 0.0,
+    tag: str = "",
 ) -> dict[str, Path]:
     """Ask every question with every arm, runs times. Order: run, then question, then arm, so no
     prompt follows itself and only a question's first run is timed (D-047)."""
     questions = load_questions(dataset, split)
-    paths = {arm: raw_path(out, dataset.name, split, model, arm) for arm in arms}
+    paths = {arm: raw_path(out, dataset.name, split, model, arm, tag) for arm in arms}
     done = {arm: {(r["id"], r["run"]) for r in read_raw(p)} for arm, p in paths.items()}
     for p in paths.values():
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -334,6 +340,7 @@ def write_summaries(
     env: Mapping[str, Any],
     split: str,
     out: Path,
+    tag: str = "",
 ) -> list[Path]:
     written = []
     for arm, raw in sorted(paths.items()):
@@ -341,6 +348,7 @@ def write_summaries(
             "arm": arm,
             "arm_name": ARMS[arm],
             "split": split,
+            "tag": tag,
             **env,
             "raw": raw.relative_to(ROOT).as_posix() if raw.is_relative_to(ROOT) else str(raw),
             "summary": summarise(read_raw(raw), questions),

@@ -13,6 +13,7 @@ from relatepack.baselines import arms as baseline
 from relatepack.baselines.index import check_index
 from relatepack.cypher import FIXTURE
 from relatepack.scoring import names, node_aliases, score_reply
+from relatepack.search import search_words
 
 
 @pytest.mark.parametrize(
@@ -88,12 +89,14 @@ def test_baseline_arms(bench_sources):
     c = baseline.two_hop_dump(sources, question, budget=120)
     assert c.node_ids[0] == "INC-88" and "INC-88 RESOLVED_BY pr-415" in c.text  # nearest first
     assert len(baseline.two_hop_dump(sources, question, budget=2000).node_ids) > len(c.node_ids)
-    assert baseline.two_hop_dump(sources, "Hello there?", budget=120).node_ids == ()
+    no_index = baseline.Sources(sources.store, None)
+    assert baseline.two_hop_dump(no_index, "Hello there?", budget=120).node_ids == ()
+    assert baseline.two_hop_dump(sources, "Hello there?", budget=120).node_ids  # hybrid anchor
     d = baseline.vector_plus_one_hop(sources, question)
     assert d.node_ids == a.node_ids and "Linked facts:" in d.text
     e = baseline.full_context(sources, question)
     assert set(a.node_ids) < set(e.node_ids)
-    assert baseline.search_words("Which PR caused INC-88?") == "pr caused inc 88"
+    assert search_words("Which PR caused INC-88?") == "pr caused inc 88"
 
 
 def stub_model(prompt: str) -> Generation:

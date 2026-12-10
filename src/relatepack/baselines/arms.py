@@ -4,7 +4,6 @@ Every arm returns its own context only; the shared answer instruction and the qu
 relatepack.answer.prompt_for, identically for every arm.
 """
 
-import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
@@ -12,13 +11,12 @@ import relate
 
 from relatepack.baselines.chunks import chunk_text
 from relatepack.baselines.embed import QUERY, embed
-from relatepack.compiler import STOP_WORDS, expand, match_anchors, profile_for_store
+from relatepack.compiler import expand, match_anchors, profile_for_store
 from relatepack.intent import default_profile
+from relatepack.search import HybridSearch
 from relatepack.tokens import count_tokens
 
 TOP_K = 8  # arms A, B and D
-SOURCE_K = 32  # candidates from each source before hybrid fusion
-RRF_CONSTANT = 60
 NEIGHBOURS = 20  # arm D: links shown per retrieved node, nearest by (type, id)
 
 
@@ -52,12 +50,6 @@ def _vector_rows(sources: Sources, question: str, k: int) -> list[Mapping[str, o
     ).fetchall()
 
 
-def search_words(question: str) -> str:
-    """The question as plain words, which is all Relate's full-text search accepts (probe 12)."""
-    words = re.findall(r"[a-z0-9]+", question.lower())
-    return " ".join(dict.fromkeys(w for w in words if w not in STOP_WORDS))
-
-
 def vector_top_k(sources: Sources, question: str) -> Context:
     """Arm A: the TOP_K chunks nearest to the question."""
     return _numbered(_vector_rows(sources, question, TOP_K))
@@ -65,18 +57,7 @@ def vector_top_k(sources: Sources, question: str) -> Context:
 
 def hybrid_top_k(sources: Sources, question: str) -> Context:
     """Arm B: Relate's own hybrid search, full text and vector fused by weighted reciprocal rank."""
-    words = search_words(question)
-    if not words:
-        return vector_top_k(sources, question)
-    rows = sources.chunks.execute(
-        "MATCH (c:Chunk) SEARCH c IN (COMBINE ("
-        "VECTOR INDEX chunk_vec FOR $v LIMIT $n WEIGHT 0.5, "
-        "FULLTEXT INDEX chunk_text FOR $t LIMIT $n WEIGHT 0.5"
-        f") USING WRRF WITH CONSTANT {RRF_CONSTANT:d} LIMIT $k) SCORE AS score "
-        "RETURN c.id AS id, c.text AS text, score ORDER BY score DESC, id LIMIT $k",
-        {"v": sources.embedder(question), "t": words, "n": SOURCE_K, "k": TOP_K},
-    ).fetchall()
-    return _numbered(rows)
+    return _numbered(HybridSearch(sources.chunks, sources.embedder).top(question, TOP_K))
 
 
 def _node_lines(db: relate.Connection, ids: list[str]) -> dict[str, str]:
@@ -113,7 +94,8 @@ def two_hop_dump(sources: Sources, question: str, *, budget: int) -> Context:
     """Arm C: every node and link within two hops of the question's anchors, nearest first, cut at
     the same token budget as RelatePack. Anchors come from RelatePack's own resolver."""
     profile, _ = profile_for_store(sources.store, default_profile())
-    matches, _ = match_anchors(sources.store, question, profile)
+    search = HybridSearch(sources.chunks, sources.embedder) if sources.chunks else None
+    matches, _ = match_anchors(sources.store, question, profile, search)
     anchors = sorted(m.id for m in matches)
     if not anchors:
         return Context("Context:\n", (), ("no anchor in the question",))

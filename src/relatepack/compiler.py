@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass
 from itertools import combinations
-from typing import Any
+from typing import Any, Protocol
 
 import relate
 
@@ -153,7 +153,8 @@ class Stats:
 
 @dataclass(frozen=True)
 class AnchorMatch:
-    """How an anchor was found: by "id", "name" (or key), or "full_text" with the shared words."""
+    """How an anchor was found: by "id", "name" (or key), "full_text" with the shared words, or
+    "hybrid" search (D-050)."""
 
     id: str
     by: str
@@ -246,8 +247,17 @@ def resolve_anchors(
     return tuple(sorted(m.id for m in matches)), warnings
 
 
+class AnchorSearch(Protocol):
+    """A ranked search over the store's nodes, such as relatepack.search.HybridSearch."""
+
+    def top(self, question: str, k: int) -> list[dict[str, Any]]: ...
+
+
 def match_anchors(
-    db: relate.Connection, question: str, profile: Profile | None = None
+    db: relate.Connection,
+    question: str,
+    profile: Profile | None = None,
+    search: AnchorSearch | None = None,
 ) -> tuple[tuple[AnchorMatch, ...], tuple[str, ...]]:
     """Find up to MAX_ANCHORS entities in the question. Return how each was found, and warnings.
 
@@ -258,6 +268,8 @@ def match_anchors(
        least TEXT_WORDS words with the question and its score is TEXT_LEAD times the next one. A weak
        or tied result is reported in a warning, never guessed. Words of the profile's own phrases,
        such as "caused", describe the question, not an entity, and are left out.
+    3. With a search (D-050): when no exact match is found, the best hit of Relate's hybrid search
+       over the dataset's chunk index is the anchor instead of step 2, and a warning says so.
     """
     phrases = _phrases(question)
 
@@ -299,6 +311,12 @@ def match_anchors(
         dropped = ", ".join(m.id for m in matches[MAX_ANCHORS:])
         warnings.append(f"more than {MAX_ANCHORS} entities in the question; ignored {dropped}")
         matches = matches[:MAX_ANCHORS]
+    if not matches and search is not None:
+        hit = next(iter(search.top(question, 1)), None)
+        if hit is not None:
+            matches = [AnchorMatch(str(hit["id"]), "hybrid")]
+            warnings.append(f"{hit['id']} was found by hybrid search, not by its name")
+            return tuple(matches), tuple(warnings)
     if len(matches) < MAX_ANCHORS:
         rest = question
         for start, end, *_ in taken:
@@ -557,6 +575,7 @@ def compile_question(
     *,
     max_tokens: int,
     profile: Profile | None = None,
+    search: AnchorSearch | None = None,
 ) -> Compilation:
     """Compile a question into a prompt of at most max_tokens (see pack() for the exceptions).
 
@@ -570,7 +589,7 @@ def compile_question(
         raise ValueError("the store has no :Entity nodes with an id")
     stats.store_nodes = len(aliases)
     query, warnings = resolve_query(db, question, profile)
-    matches, notes = match_anchors(db, question, profile)
+    matches, notes = match_anchors(db, question, profile, search)
     anchors = tuple(sorted(m.id for m in matches))
     warnings += notes
     if stats.default_profile:

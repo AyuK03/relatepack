@@ -53,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--test", action="store_true", help="confirm a test-split run")
     parser.add_argument("--pause", type=float, default=1.0, help="seconds between model calls")
+    parser.add_argument("--tag", default="", help="a dev tuning round, such as round1 (D-051)")
     args = parser.parse_args(argv)
     dataset = DATASETS[args.dataset]
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
@@ -70,6 +71,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.model not in digests:
         raise SystemExit(f"{args.model} is not pulled: ollama pull {args.model}")
     env = bench.environment(dataset, args.model, digests)
+    if args.split == "test" and args.tag:
+        raise SystemExit("the test split runs once, untagged")
     if args.split == "test":
         if not args.test:
             raise SystemExit("the test split runs once: add --test to confirm")
@@ -77,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
 
     store = open_store(dataset.store)
     chunks = None
-    if set(arms) & {"A", "B", "D", "E"}:
+    if set(arms) & {"A", "B", "C", "D", "E", "G", "H"}:
         chunks = relate.connect(str(dataset.chunk_store), read_only=True, preview="hybrid-search")
         env["index"] = check_index(dataset, chunks)
     sources = Sources(store, chunks)
@@ -99,13 +102,14 @@ def main(argv: list[str] | None = None) -> int:
             generator=lambda prompt: generate(prompt, model=args.model),
             out=OUT,
             pause=args.pause,
+            tag=args.tag,
         )
     finally:
         store.close()
         if chunks is not None:
             chunks.close()
     questions = bench.load_questions(dataset, args.split)
-    for path in bench.write_summaries(paths, questions, env, args.split, OUT):
+    for path in bench.write_summaries(paths, questions, env, args.split, OUT, args.tag):
         print(f"wrote {path.relative_to(ROOT)}")
     print(f"options: {OPTIONS}")
     return 0

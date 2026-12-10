@@ -46,18 +46,19 @@ def _ms(value: Any) -> str:
 
 def table(results: Iterable[Mapping[str, Any]]) -> str:
     """One table per dataset, split and model, one row per arm."""
-    groups: dict[tuple[str, str, str], list[Mapping[str, Any]]] = defaultdict(list)
+    groups: dict[tuple[str, str, str, str], list[Mapping[str, Any]]] = defaultdict(list)
     for r in results:
-        groups[r["dataset"], r["split"], r["model"]].append(r)
+        groups[r["dataset"], r["split"], r.get("tag", ""), r["model"]].append(r)
     if not groups:
         return "No benchmark results yet."
     parts = []
-    for (dataset, split, model), rows in sorted(groups.items()):
+    for (dataset, split, tag, model), rows in sorted(groups.items()):
+        label = f"{split} split, {tag}" if tag else f"{split} split"
         first = rows[0]
         s0 = first["summary"]
         parts += [
             (
-                f"**{dataset}, {split} split, {model}** ({s0['questions']} questions, "
+                f"**{dataset}, {label}, {model}** ({s0['questions']} questions, "
                 f"{s0['runs']} runs; {first['machine']['chip']}, {first['machine']['memory_gb']} GB)."
             ),
             "",
