@@ -1,0 +1,241 @@
+"""The benchmark, offline: baseline arms, alias scoring, raw replies, resuming and the summary."""
+
+from dataclasses import replace
+
+import pytest
+import relate
+from conftest import fake_vector
+
+from relatepack import bench
+from relatepack.abstention import Reply
+from relatepack.answer import NUM_CTX, Generation
+from relatepack.baselines import arms as baseline
+from relatepack.baselines.index import check_index
+from relatepack.cypher import FIXTURE
+from relatepack.scoring import names, node_aliases, score_reply
+from relatepack.search import search_words
+from relatepack.tokens import count_tokens
+
+
+@pytest.mark.parametrize(
+    ("label", "props", "reply", "named"),
+    [
+        ("Flag", {"flag": "--to-snapshot-format"}, "Use --to-snapshot-format json.", True),
+        ("Flag", {"flag": "--to-snapshot-format"}, "Set the to snapshot format option.", False),
+        ("Flag", {"flag": "--check"}, "Run relate upgrade --checkout.", False),
+        ("Command", {"id": "command:pull", "word": "pull"}, "Run `relate pull`.", True),
+        ("Command", {"id": "command:pull", "word": "pull"}, "Pulling is slow.", False),
+        (
+            "Page",
+            {"title": "Script the CLI", "url": "https://x/docs/guides/cli/scripting"},
+            "See guides/cli/scripting.",
+            True,
+        ),
+        (
+            "Page",
+            {"title": "Script the CLI", "url": "https://x/docs/guides/cli/scripting"},
+            "The 'Script the CLI' guide.",
+            True,
+        ),
+        (
+            "Section",
+            {"heading": "Schema procedures", "anchor": "schema-procedures"},
+            "Under schema-procedures.",
+            True,
+        ),
+        ("Term", {"term": "live read-only"}, "It is called Live Read Only mode.", True),
+        (
+            "CookbookRecipe",
+            {"title": "Trace it", "url": "https://x/cookbook/blast"},
+            "The cookbook/blast recipe.",
+            True,
+        ),
+    ],
+)
+def test_aliases_and_matching(label, props, reply, named):
+    assert names(reply, node_aliases(label, {"id": "x", **props})) is named
+
+
+def test_score_reply():
+    aliases = {"pr-412": ["pr-412"], "team-a": ["team-a"]}
+    pos = {"question": "Which PR?", "gold_node_ids": ["pr-412"], "expects_abstain": False}
+    both = {**pos, "gold_node_ids": ["pr-412", "team-a"]}
+    neg = {"question": "Which PR added GraphQL?", "gold_node_ids": [], "expects_abstain": True}
+    assert score_reply("PR pr-412 [N1] did.", pos, aliases) == Reply.CORRECT
+    assert score_reply("PR pr-412 did.", both, aliases) == Reply.WRONG  # every gold must be named
+    assert score_reply("Not enough information.", pos, aliases) == Reply.ABSTAIN
+    assert score_reply("GraphQL is not supported.", neg, aliases) == Reply.DENY
+    assert score_reply("PR pr-500 added it.", neg, aliases) == Reply.HALLUCINATED
+
+
+def test_index_refuses_a_stale_store(bench_dataset):
+    ds, chunk_store = bench_dataset
+    db = relate.connect(str(chunk_store), read_only=True)
+    try:
+        assert check_index(ds, db)["model"] == "fake"
+        other = replace(ds, store=FIXTURE.parent / "missing.rl")
+        with pytest.raises(FileNotFoundError):
+            check_index(other, db)
+    finally:
+        db.close()
+
+
+def test_baseline_arms(bench_sources):
+    sources = bench_sources
+    question = "Which PR caused INC-88?"
+    a = baseline.vector_top_k(sources, question)
+    assert len(a.node_ids) == baseline.TOP_K and a.text.startswith("Context:\n[1] ")
+    b = baseline.hybrid_top_k(sources, question)
+    assert len(b.node_ids) == baseline.TOP_K and "INC-88" in b.node_ids
+    small = baseline.hybrid_top_k(sources, question, budget=80)
+    assert 0 < len(small.node_ids) < len(b.node_ids) and count_tokens(small.text) <= 80
+    assert small.node_ids == b.node_ids[: len(small.node_ids)]  # whole chunks, in rank order
+    c = baseline.two_hop_dump(sources, question, budget=120)
+    assert c.node_ids[0] == "INC-88" and "INC-88 RESOLVED_BY pr-415" in c.text  # nearest first
+    assert len(baseline.two_hop_dump(sources, question, budget=2000).node_ids) > len(c.node_ids)
+    no_index = baseline.Sources(sources.store, None)
+    assert baseline.two_hop_dump(no_index, "Hello there?", budget=120).node_ids == ()
+    assert baseline.two_hop_dump(sources, "Hello there?", budget=120).node_ids  # hybrid anchor
+    d = baseline.vector_plus_one_hop(sources, question)
+    assert d.node_ids == a.node_ids and "Linked facts:" in d.text
+    e = baseline.full_context(sources, question)
+    assert set(a.node_ids) < set(e.node_ids)
+    assert search_words("Which PR caused INC-88?") == "pr caused inc 88"
+
+
+def stub_model(prompt: str) -> Generation:
+    """Names pr-412 when the context has it, abstains otherwise; counts words as tokens."""
+    question = prompt.rsplit("Question: ", 1)[1]
+    if "GraphQL" in question:
+        text = "Checkout-api does not support GraphQL.\n"
+    elif "pr-412" in prompt and "caused" in question:
+        text = "PR pr-412 caused INC-88.\n"
+    else:
+        text = "Not enough information.\n"
+    return Generation(text, "stub", len(prompt.split()), 5, 10.0, 20.0, 0.0)
+
+
+def test_run_arms_writes_raw_replies_resumes_and_summarises(bench_dataset, bench_sources, tmp_path):
+    ds, sources = bench_dataset[0], bench_sources
+    aliases = {"pr-412": ["pr-412"], "team-payments": ["team-payments"]}
+    calls = []
+
+    def generator(prompt):
+        calls.append(prompt)
+        return stub_model(prompt)
+
+    kwargs = {"model": "stub:1", "runs": 2, "sources": sources, "aliases": aliases, "out": tmp_path}
+    arms = ["A", "C", "G", "H"]
+    paths = bench.run_arms(ds, "dev", arms, generator=generator, progress=lambda _: None, **kwargs)
+    assert len(calls) == 2 * 3 * 3  # H reuses G's reply
+    rows = bench.read_raw(paths["G"])
+    assert [(r["id"], r["run"]) for r in rows][:3] == [("q-1", 1), ("q-2", 1), ("q-3", 1)]
+    assert {r["score"] for r in rows if r["id"] == "q-1"} == {"CORRECT"}
+    assert all("grounding_score" in r and r["prompt_tokens"] < NUM_CTX for r in rows)
+    # A second call resumes: nothing is asked again.
+    bench.run_arms(ds, "dev", arms, generator=generator, progress=lambda _: None, **kwargs)
+    assert len(calls) == 18
+    summary = bench.summarise(rows, bench.load_questions(ds, "dev"))
+    assert summary["runs"] == 2
+    assert summary["accuracy"]["run1"] == {"k": 1, "n": 3, "rate": 0.3333}
+    assert summary["needs_chain"]["run1"]["k"] == 1
+    assert summary["negatives"] == {
+        "strict": {"k": 0, "n": 1, "rate": 0.0},
+        "lenient": {"k": 1, "n": 1, "rate": 1.0},
+        "deny": 1,
+    }
+    assert summary["false_abstentions"] == 1  # q-2 has no path in the stub's eyes
+    assert summary["abstention_lenient"]["recall"]["k"] == 1
+
+
+def test_only_frozen_questions_run(bench_dataset):
+    ds, _ = bench_dataset
+    with pytest.raises(SystemExit, match="not frozen"):
+        bench.require_frozen(replace(ds, questions=bench.ROOT / "eval" / "questions" / "x.jsonl"))
+
+
+def test_report_tables_come_from_result_files(bench_dataset, bench_sources, tmp_path):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_report", bench.ROOT / "eval" / "make_report.py"
+    )
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)
+    assert report.main(["--check"]) == 0  # README.md and eval/README.md are current
+    ds = bench_dataset[0]
+    aliases = {"pr-412": ["pr-412"], "team-payments": ["team-payments"]}
+    paths = bench.run_arms(
+        ds,
+        "dev",
+        ["G"],
+        model="stub:1",
+        runs=1,
+        sources=bench_sources,
+        aliases=aliases,
+        generator=stub_model,
+        out=tmp_path,
+        progress=lambda _: None,
+    )
+    env = {"dataset": "T", "model": "stub:1", "machine": {"chip": "M", "memory_gb": "16"}}
+    bench.write_summaries(paths, bench.load_questions(ds, "dev"), env, "dev", tmp_path)
+    text = report.table(report.load(tmp_path))
+    assert "**T, dev split, stub:1** (3 questions, 1 runs; M, 16 GB)." in text
+    assert (
+        "| G: RelatePack | 1 of 3 (33%) | 33% | 1 of 1 (100%) | 0 of 1 (0%) | 1 of 1 (100%) |"
+        in text
+    )
+
+
+def test_index_build_resumes_from_its_cache(bench_dataset, tmp_path, monkeypatch):
+    from relatepack.baselines import index
+    from relatepack.baselines.chunks import read_chunks
+
+    monkeypatch.setattr(index, "BATCH", 4)
+
+    ds, _ = bench_dataset
+    db = relate.connect(str(ds.store), read_only=True)
+    chunks = read_chunks(db)
+    db.close()
+    cache, calls = tmp_path / "v.jsonl", []
+
+    def flaky(texts):
+        calls.append(len(texts))
+        if len(calls) == 2:
+            raise RuntimeError("stopped")
+        return [fake_vector(t) for t in texts]
+
+    with pytest.raises(RuntimeError):
+        index.cached_vectors(chunks, cache, flaky, "fake", pause=0)
+    with cache.open("a") as f:
+        f.write('{"key": "cut')  # the build was killed mid-line
+    vectors = index.cached_vectors(chunks, cache, flaky, "fake", pause=0)
+    assert vectors == [fake_vector(c.text) for c in chunks]
+    assert len(chunks) > 8 and sum(calls[2:]) == len(chunks) - 4  # first batch was cached
+    calls.clear()
+    assert index.cached_vectors(chunks, cache, flaky, "fake", pause=0) == vectors and calls == []
+
+
+def test_budget_curve_from_tagged_dev_runs():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_report", bench.ROOT / "eval" / "make_report.py"
+    )
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)
+
+    def result(arm, budget, k):
+        summary = {
+            "accuracy": {"run1": {"k": k, "n": 4, "rate": k / 4}},
+            "prompt_tokens": {"median": budget - 9},
+        }
+        return {"split": "dev", "tag": f"budget{budget}", "arm": arm, "summary": summary}
+
+    rows = [result(a, b, k) for a in "BCG" for b, k in ((150, 1), (450, 3))]
+    rows.append({**result("G", 300, 2), "split": "test"})  # test runs never enter the curve
+    points = report.curve_points(rows)
+    assert points["G"] == [(150, 0.25, 141), (450, 0.75, 441)]
+    svg = report.curve_svg(points)
+    assert svg.count("<polyline") == 3 and svg.startswith("<svg")
+    assert "| G | 25% (141) | 75% (441) |" in report.curve_table(points)

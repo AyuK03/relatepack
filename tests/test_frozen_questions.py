@@ -4,14 +4,10 @@ A frozen file is changed only through a new DECISIONS entry, which also updates 
 """
 
 import hashlib
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-FROZEN = {
-    "eval/questions/d2.jsonl": "adeabdcfefe0044c948e32d0f863b95361c74b858db135f5dc4d3f80e16b4ce3",  # D-043
-}
+from relatepack.datasets import FROZEN, ROOT
 
 
 @pytest.mark.parametrize("path", sorted(FROZEN))

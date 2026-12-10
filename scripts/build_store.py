@@ -5,7 +5,6 @@ opens. The store and manifest are replaced only after the new graph has passed e
 """
 
 import argparse
-import hashlib
 import importlib.metadata
 import json
 import os
@@ -19,8 +18,7 @@ from typing import Any
 
 import relate
 
-from relatepack.cypher import plain
-from relatepack.store import open_store
+from relatepack.store import content_sha256, open_store
 
 ENTITY_CONSTRAINT = (
     "CREATE CONSTRAINT entity_id IF NOT EXISTS FOR (n:Entity) REQUIRE n.id IS UNIQUE"
@@ -67,24 +65,6 @@ def check_nodes(db: relate.Connection) -> None:
     problems += [f"id '{node_id}' is used {n} times" for node_id, n in ids.items() if n > 1]
     if problems:
         raise ValueError("vault has invalid notes or links:\n  " + "\n  ".join(sorted(problems)))
-
-
-def content_sha256(db: relate.Connection) -> str:
-    """Hash every node and relationship in a fixed order. The bytes of a .rl file are not stable."""
-    nodes = db.execute(
-        "MATCH (n) RETURN n.id AS id, labels(n) AS labels, properties(n) AS props"
-    ).fetchall()
-    edges = db.execute(
-        "MATCH (u)-[r]->(v) RETURN u.id AS src, type(r) AS rel, v.id AS dst, properties(r) AS props"
-    ).fetchall()
-    lines = [
-        json.dumps(row, sort_keys=True, ensure_ascii=False)
-        for row in (
-            *(["node", r["id"], sorted(r["labels"]), plain(dict(r["props"]))] for r in nodes),
-            *(["edge", r["src"], r["rel"], r["dst"], plain(dict(r["props"]))] for r in edges),
-        )
-    ]
-    return hashlib.sha256("\n".join(sorted(lines)).encode("utf-8")).hexdigest()
 
 
 def _counts(db: relate.Connection) -> dict[str, Any]:

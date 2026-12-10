@@ -10,7 +10,8 @@ from relatepack.abstention import (
     has_marker,
     normalise,
 )
-from relatepack.answer import INSTRUCTIONS, build_prompt
+from relatepack.answer import SHARED_INSTRUCTION, build_prompt
+from relatepack.bench import prepare
 from relatepack.compiler import compile_question
 from relatepack.cypher import open_fixture
 
@@ -65,15 +66,23 @@ def test_classify(reply, negative, names_gold, expected):
     assert classify(reply, question, negative=negative, names_gold=names_gold) == expected
 
 
-def test_no_arm_context_contains_the_marker_or_a_denial():
+def test_no_arm_context_contains_the_marker_or_a_denial(bench_sources):
     """Each arm's context, without the shared answer instruction, must not prompt an abstention.
-    Arm G (RelatePack) is checked here; each baseline template is added as it lands (P8.1)."""
+    Arm G (RelatePack) and every baseline arm (A to E) are checked; a new arm is added here."""
+    for arm in ("A", "B", "C", "D", "E", "G"):
+        for question in QUESTIONS:
+            prompt = prepare(arm, question, bench_sources).prompt
+            assert prompt.startswith(SHARED_INSTRUCTION)
+            context = prompt.removeprefix(SHARED_INSTRUCTION).rsplit("Question: ", 1)[0]
+            assert not has_marker(context), (arm, question)
+            assert denial_phrases(context) == [], (arm, question)
     db = open_fixture()
     try:
         for question in QUESTIONS:
             compilation = compile_question(db, question, max_tokens=450).to_json()
-            context = build_prompt(compilation).replace(INSTRUCTIONS, "")
-            assert INSTRUCTIONS not in context
+            prompt = build_prompt(compilation)
+            assert prompt.startswith(SHARED_INSTRUCTION)
+            context = prompt.removeprefix(SHARED_INSTRUCTION)
             assert not has_marker(context), question
             assert denial_phrases(context) == [], question
     finally:

@@ -274,14 +274,14 @@ def packed_graph(compilation: Mapping[str, Any]) -> Subgraph:
     for e in compilation["edges"]:
         parts[e["part"]].append(Edge(e["src"], e["rel"], e["dst"], e["props"]))
     graph = Subgraph(nodes, (*parts["proof"], *parts["fill"]))
-    if compilation["status"] == Status.GROUNDED:
+    if compilation["status"] in (Status.GROUNDED, Status.UNCONNECTED):
         aliases = {node_id: alias for alias, node_id in compilation["aliases"].items()}
         query = Query(Intent(compilation["intent"]), compilation["target"])
         missing = {n.id for n in graph.nodes} - aliases.keys()
         if missing:
             raise ValueError(f"the compilation has no alias for {', '.join(sorted(missing))}")
         rendered = Renderer(aliases, compilation["budget"], query=query).pack(
-            graph, parts["proof"], parts["fill"]
+            graph, parts["proof"], parts["fill"], compilation["status"]
         )
         if (rendered.sha256, rendered.text) != (compilation["sha256"], compilation["ir"]):
             raise ValueError("the facts in the compilation do not match its prompt and hash")

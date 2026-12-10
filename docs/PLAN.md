@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | Part A checkpoint: D2 questions checked, counts generated, abstention rules in code; freeze (P7.2) waits for Member 1 to confirm five reworded questions (D-042) | Fix the slow D2 bridge search (L-026), then P4.4 adapters, P3.3 MCP, D1 questions once D1 is merged | Freeze waits for Member 1; D1 questions wait for P4.1 (`m2/d1-vault`) |
+| M1 | Checkpoint: D2 tuning done (rounds 1 and 2; round 3 not needed); budget curve on dev; decision on the over-budget proof core before the one D2 test run | Freeze the method, D2 test run (3B, then 7B), report; then D1 questions (Stage 1), Phase 12, traps (Stage 2), D3, explorer | Member 1's decision on the budget rule; 7B model downloading |
 | M2 | Handed over all open steps to M1 (D-045) | None | None |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
@@ -69,8 +69,8 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 | 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | In progress: exact anchors; works on the seed graph | M1 | P5.0 to P5.2 |
 | 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Built; causal direction to fix | M1 | P2.1 to P2.6, P12.1 |
 | 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Done: seven checks, grounding score and gate; measured on the seed graph | M1 | P6.0 to P6.2 |
-| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M1 | P8.1 |
-| 6 | Benchmark (`eval/`) | P0 | Planned | M1 | P8.0, P8.2, P8.3 |
+| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Built: arms A to E, chunk index in Relate (D-048) | M1 | P8.1 |
+| 6 | Benchmark (`eval/`) | P0 | Runner, aliases and report built; runs pending | M1 | P8.0, P8.2, P8.3 |
 | 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
 | 8 | CLI (`src/relatepack/cli.py`) | P0 | In progress: `compile` and `verify` | M1 | P3.1, P3.2, P9.2 |
 | 9 | Static explorer (`site/`) | P0 | Planned | M1 | P9.1 |
@@ -128,11 +128,11 @@ Audited against the repo on 8 Dec 2026.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P3.1 | M1 | None | `src/relatepack/cli.py` has `index`, `compile`, `verify`, `bench`, `report`, `doctor` and `demo`; unimplemented commands exit 2; the console script is `relatepack.cli:main` | [x] | m1/skeleton | 2026-12-08 |
-| P3.2 | M1 (from M2) | P3.1, P1.2 | `doctor` prints a pass/warn/fail table for Python 3.11, the `relate-db` pin, the Relate CLI, the store and MANIFEST hash, and Ollama with `RELATEPACK_MODEL` (localhost only) | [ ] | | |
-| P3.3 | M1 | P1.1 | `src/relatepack/mcp_server.py` on MCP SDK 2.x, with names checked in the installed package: `compile_context` and `verify_citations` stubs, resources `relatepack://schema` and `relatepack://node/{id}`, in-memory client tests and `mcp_config.example.json` | [ ] | | |
+| P3.2 | M1 (from M2) | P3.1, P1.2 | `doctor` prints a pass/warn/fail table for Python 3.11, the `relate-db` pin, the Relate CLI, the store and MANIFEST hash, and Ollama with `RELATEPACK_MODEL` (localhost only) | [x] | m1/benchmark | 2026-12-10 |
+| P3.3 | M1 | P1.1 | `src/relatepack/mcp_server.py` on MCP SDK 2.x, with names checked in the installed package: `compile_context` and `verify_citations` stubs, resources `relatepack://schema` and `relatepack://node/{id}`, in-memory client tests and `mcp_config.example.json` | [x] | m1/benchmark | 2026-12-10 |
 | P3.4 | M1 | None | `tests/fixtures/seed.cypher` is a small D1-schema graph (every label and relationship type, including `RESOLVED_BY`) that loads into an in-memory Relate database. MS1 runs on it, in CI, without the vault or the built store | [x] | m1/skeleton | 2026-12-08 |
 | P3.5 | Both | None | Ollama is installed on both machines, with the 3B and 7B models pulled, and the baselines' embedding model on the benchmark machine; exact tags and digests are recorded for P8.2 | [ ] | | |
-| P3.6 | M1 (from M2) | P3.5 | The Ollama client in `src/relatepack/answer.py`, which M1 built with the stub in the skeleton, also returns the model's own token counts and timings, and is tried with the real 3B model | [~] | | |
+| P3.6 | M1 (from M2) | P3.5 | The Ollama client in `src/relatepack/answer.py`, which M1 built with the stub in the skeleton, also returns the model's own token counts and timings, and is tried with the real 3B model | [x] | m1/benchmark | 2026-12-10 |
 
 ## Phase 4: Datasets
 
@@ -160,7 +160,7 @@ Audited against the repo on 8 Dec 2026.
 | P6.1 | M1 | P2.4, P3.1, P6.0 | `src/relatepack/verifier.py` has the seven checks, verb classes in YAML, four verdicts, `grounding_score` and gate mode; `relatepack verify` works | [x] | m1/verifier | 2026-12-09 |
 | P6.2 | M1 | P6.1 | At least 20 correct and 20 wrong answers on the seed graph, covering every check; `eval/verifier_eval.py` writes detection and false-rejection rates per check to `eval/results/verifier_seed.json`, and the README table from them. An invariant test shows that the verifier accepts what the packer proves | [x] | m1/verifier | 2026-12-09 |
 | P6.4 | M1 | P3.5, P5.3, P6.2 | The verifier on real model answers: a sample of the 3B model's answers to dev questions is labelled by hand, sentence by sentence, before the verifier sees it. Its false-rejection and detection rates on these answers go to `eval/results/verifier_real.json`, beside the seed-graph table, through a generated README table. The gate deletes what it rejects, so this is the number that matters | [ ] | | |
-| P6.3 | M1 | P3.3, P5.2, P6.1 | MCP `compile_context` and `verify_citations` are implemented and tested | [ ] | | |
+| P6.3 | M1 | P3.3, P5.2, P6.1 | MCP `compile_context` and `verify_citations` are implemented and tested | [x] | m1/benchmark | 2026-12-10 |
 
 ## Phase 7: Questions
 
@@ -178,17 +178,17 @@ P7.1 and P7.2 are done by M1, who did not build the data and has not seen the tr
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P8.0 | M1 | P5.3, P7.2, P12.7, P12.8 | Scoring weights are tuned on the dev split only, then frozen: the weights and the commit hash are in `docs/DECISIONS.md` before any test-split run, and they do not change afterwards | [ ] | | |
-| P8.1 | M1 (from M2) | P4.1, P4.2, P5.1 | `src/relatepack/baselines/` has A vector top-8, B hybrid search top-8, C naive two-hop dump at the same budget, D vector plus one hop, and E full context (D1 only) | [ ] | | |
+| P8.1 | M1 (from M2) | P4.1, P4.2, P5.1 | `src/relatepack/baselines/` has A vector top-8, B hybrid search top-8, C naive two-hop dump at the same budget, D vector plus one hop, and E full context (D1 only). Built (D-048); D1 index waits for D1 questions | [~] | m1/benchmark | |
 | P8.2 | M1 (from M2) | P3.5, P12.6, P8.0, P8.1, P5.3, P6.1, P7.2, P7.4 | `eval/run_benchmark.py` runs arms A to E, G (RelatePack) and H (with verifier gate) on Ollama at temperature 0 with a fixed seed, 3 runs. It records `prompt_eval_count`, time to first token and compile time, and scores by gold ID with no LLM judge. One JSON file per dataset, model and arm is in `eval/results/`. The 3B model runs first, the 7B overnight. Hardware is recorded. **Addition (9 Dec):** arms I (graph draft, no model) and J (no constrained output); if P11.2 is built, results with and without the retry | [ ] | | |
-| P8.3 | M1 (from M2) | P8.2 | `eval/make_report.py` writes the README results tables and `docs/budget-curve.png` (150 to 1,200 tokens for arms B, C and G); all numbers come from the results files | [ ] | | |
+| P8.3 | M1 (from M2) | P8.2 | `eval/make_report.py` writes the README results tables and `docs/budget-curve.png` (150 to 1,200 tokens for arms B, C and G); all numbers come from the results files | [~] | m1/benchmark | |
 
 ## Phase 9: Judge experience
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P9.1 | M1 (from M2) | P5.3, P6.2, P8.2 | `site/` is a static explorer with precomputed compilations for 10 questions: flat chunks versus IR, token counts, graph view, and the verifier on planted-error answers. A GitHub Pages workflow exists; the live page is confirmed in P10.1, once the repo is public | [ ] | | |
-| P9.2 | M1 | P3.2, P5.3, P6.1, P8.3 | `relatepack demo` works offline (precomputed answers when Ollama is absent); the README 60-second tour is filled from results; CI compiles and verifies on the committed store | [ ] | | |
-| P9.3 | M1 (from M2) | P9.2 | `JUDGES.md` covers macOS, Linux and Windows, with copy-paste commands and the expected output of each (moved from P9.2) | [ ] | | |
+| P9.2 | M1 | P3.2, P5.3, P6.1, P8.3 | `relatepack demo` works offline (precomputed answers when Ollama is absent); the README 60-second tour is filled from results; CI compiles and verifies on the committed store | [~] | m1/benchmark | |
+| P9.3 | M1 (from M2) | P9.2 | `JUDGES.md` covers macOS, Linux and Windows, with copy-paste commands and the expected output of each (moved from P9.2) | [x] | m1/benchmark | 2026-12-10 |
 
 ## Phase 10: Submission
 
@@ -283,3 +283,6 @@ Cut from the top first:
 | 2026-12-10 | P4.1 | pending | Merged `m2/d1-vault` into `m1/d1-merge` with a normal merge, keeping Member 2's history; PLAN and DATA_GUIDE conflicts resolved keeping both sides; trap files stay hidden by sparse checkout (D-044). |
 | 2026-12-10 | P5.2, P5.3 | pending | Slow D2 bridge search fixed (L-026): all 46 D2 questions compile in under 2 s (median 0.07 s, slowest 0.22 s), Relate's bridges match the Python search on 41 pairs, and every Python fallback is a warning. 20 of 46 D2 questions find no anchor; measured in the dev pilot. |
 | 2026-12-10 | P3.5, D-046 | pending | Models chosen: Qwen 2.5 3B and 7B (one family, comparable token counts) and `nomic-embed-text` for baseline embeddings; reference machine Apple M5, 16 GB, macOS 27.0.1. Ollama installed with Homebrew. "8B" replaced by "7B" in the docs. Q-003 and Q-007 closed. |
+| 2026-12-10 | P3.6, P8.1, P8.2, P8.3 | pending | Benchmark built: the Ollama client streams and returns the model's token counts and time to first token; one shared answer instruction; baselines A to E inside Relate (D-048); D2 aliases generated (D-039); `eval/run_benchmark.py` with frozen-file and protocol guards, raw replies and resume; `eval/make_report.py` writes README tables. Timing rules D-047; test runs wait for P12.5 and P12.6 (D-049). |
+| 2026-12-10 | Ops | pending | Heavy jobs made laptop-friendly: the baseline index caches embeddings batch by batch (16 at a time, 2 s pauses) and resumes after a stop; the benchmark pauses 1 s between model calls and resumes; Ollama runs with one model and one request at a time. |
+| 2026-12-10 | P3.2, P3.3, P6.3, P9.2, P9.3, P8.3 | pending | `relatepack doctor`, `demo` and `graph`; MCP server with `compile_context`, `verify_citations` and two resources; JUDGES.md; `requirements.txt` from `uv.lock`; README in the official template; D2 tuning rounds 1 and 2 (D-050 to D-052) and the dev budget curve (`docs/budget-curve.svg`). |

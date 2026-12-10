@@ -34,7 +34,7 @@ flowchart LR
 2. **Pack** those paths first, then the best nearby facts, into a prompt with a token budget. The same question on the same graph always gives the same prompt, and its hash proves it.
 3. **Check** every sentence of the answer against the facts in the prompt: the cited entities, the type and direction of each relationship, time order, values and supersession.
 
-## Why
+## Use case
 
 Small local models are cheap, private and fast, but they fail on multi-hop questions. The facts that connect a symptom to its cause rarely share its words, so similarity search misses them, and the text it does return fills the prompt. RelatePack replaces thousands of tokens of loosely related text with the few facts that form the explanation, and tells the user which claims the graph supports.
 
@@ -58,10 +58,18 @@ A live explorer and the benchmark tables will be added here when they are built.
 
 ## Quick start
 
-Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). No model, key or network is needed after `uv sync`.
+Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). No model, key or network is needed after `uv sync`. [JUDGES.md](JUDGES.md) walks through the same steps with the output to expect.
+
+The whole pipeline in one command (compile, answer, check):
 
 ```bash
 uv sync
+uv run relatepack demo
+```
+
+Or step by step:
+
+```bash
 uv run relatepack compile "Which PR caused INC-88?" --store fixture --max-tokens 450 --answer answer.txt
 uv run relatepack verify --answer answer.txt --compilation compilation.json
 ```
@@ -89,13 +97,22 @@ UNSUPPORTED   INC-88 [N695] caused PR 412 [N570].
 - `--store fixture` loads the small synthetic graph in [tests/fixtures/seed.cypher](tests/fixtures/seed.cypher).
 - The default answer is a deterministic stub that states the proof as cited sentences. It shows the pipeline working, not how well a model answers. `--answerer ollama` uses a local model instead (settings in [.env.example](.env.example)).
 - `verify` exits with 1 when a sentence is unsupported or contradicted. `--gate drop` prints the answer without those sentences; `--gate flag` marks them.
+- `uv run relatepack doctor` checks this machine: Python, the Relate pin, the stores, and (optional) Ollama and its models.
+- `uv run relatepack graph --store data/eng_vault.rl` draws the store as a Mermaid diagram; [docs/graph-d1.md](docs/graph-d1.md) is D1, drawn by that command, and GitHub shows it as a picture. `--around <id>` draws one node's neighbourhood.
+- `uv run python -m relatepack.mcp_server` serves `compile_context` and `verify_citations` to an MCP client such as an agent; see [mcp_config.example.json](mcp_config.example.json).
 - More questions to try: "Did PR 415 fix INC-88?", "Why did checkout-api return 504s after PR 412?", and "Did PR 420 cause INC-88?", which has no grounded path and is answered "Not enough information".
 
 ## How it uses Relate
 
-- **Mode:** single file, `data/eng_vault.rl`, cloned from a Relate markdown-vault store in `data/vault/`.
-- **Why this mode:** people edit readable Markdown in Git or Obsidian, and Relate opens that folder as a graph directly. `relate clone` turns it into one portable, durable file that judges can open and query in milliseconds. In-memory databases hold only the test graph, ablations and the verifier's copy of each prompt's facts, never the store.
-- **What the graph models:** services, configs, PRs, incidents, ADRs and teams, and the dependencies, reads, changes, causes, policies and supersessions that connect them.
+RelatePack uses Relate as an embedded library, in three storage modes, each for a reason:
+
+| Mode | Where | Why this mode |
+| --- | --- | --- |
+| Directory (Markdown vault) | `data/vault/`, D1's notes | People write and review readable Markdown in Git; Relate opens the folder as a graph with `--snapshot-format markdown`, so the notes are the source of truth |
+| Single file (`.rl`) | `data/eng_vault.rl` (D1, committed), `data/d2_docs.rl` (D2, built in 2 s), `data/d2_chunks.rl` (the baselines' search index) | One portable file that a judge can open and query read-only in milliseconds; `relate clone` makes it from the vault |
+| In memory (`:memory:`) | The verifier's copy of each prompt's facts, the seed graph, the tests | Each answer is checked against exactly the facts the model saw, and nothing touches a store on disk |
+
+**What the graph models.** D1 is an engineering team's notes: services, configs, PRs, incidents, decision records and teams, with the dependencies, reads, changes, causes, fixes, policies and supersessions between them. D2 is Relate's own documentation: pages, sections, commands, flags, glossary terms, capabilities and cookbook recipes, and the links between them. RelatePack follows these links to explain an answer; the baselines read the same nodes as plain text.
 
 ### What is in the graph
 
@@ -123,7 +140,7 @@ flowchart LR
 | --- | --- | --- |
 | Load | Embedded library: `relate.connect(path, read_only=True)`, or `:memory:` for the seed graph | No server, and a compile cannot change the store |
 | Classify | `CALL db.labels()`, `CALL db.relationshipTypes()` | A question can only target labels, and follow types, that the store has |
-| Resolve anchors | Unique constraint on `:Entity(id)`, then a full-text index (`SEARCH ... FULLTEXT INDEX`) | Exact lookups across all labels; an entity the question describes instead of naming is still found, and a tie is reported, not guessed |
+| Resolve anchors | Unique constraint on `:Entity(id)`, then Relate's hybrid search (`SEARCH ... COMBINE` of a vector and a full-text index, fused with `WRRF`) | Exact lookups across all labels; an entity the question describes instead of naming is still found (D-050) |
 | Find bridges | `ALL SHORTEST` over a quantified path pattern with inline predicates, inside the nodes near both ends | Relate searches around changes that came too late, so it finds the longer valid path, and stays fast around hubs |
 | Expand | One hop at a time from the nodes found so far, sorted before `LIMIT` | The candidate graph is the same on every run, in milliseconds even on a 4,000-node store |
 | Verify | A separate `:memory:` database per compilation, and a quantified pattern with a direction for each type | Each claim is checked against exactly the facts the model saw |
@@ -141,6 +158,8 @@ uv run pytest
 
 On Windows, if Smart App Control blocks the Python that uv downloads, run the same commands in WSL.
 
+Without uv: `python3.11 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && pip install -e .` (`requirements.txt` is generated from `uv.lock`, and a test keeps them in step).
+
 To run on the Relate documentation graph (D2), a real store of about 4,300 nodes:
 
 ```bash
@@ -150,6 +169,15 @@ uv run relatepack verify --answer answer.txt --compilation compilation.json
 ```
 
 `--store` takes any Relate store whose nodes have the label `:Entity` and an `id`. A store with its own schema gets a generic profile: every question is a lookup, and targets come from its labels.
+
+To run the benchmark yourself, install [Ollama](https://ollama.com), pull the models, build the baselines' index and run a split. The test split runs only once, under the committed protocol; the dev split can be run any time:
+
+```bash
+ollama pull qwen2.5:3b && ollama pull nomic-embed-text
+uv run python -m relatepack.baselines index D2
+uv run python eval/run_benchmark.py D2 --split dev --model qwen2.5:3b
+uv run python eval/make_report.py
+```
 
 ## Where the data lives
 
@@ -216,17 +244,25 @@ The benchmark compares the same small model given each kind of context below, on
 | I | The graph's own draft answer, without a model |
 | J | RelatePack without constrained output |
 
+Test-split results, generated by `uv run python eval/make_report.py`:
+
+<!-- benchmark-results:start -->
+No benchmark results yet.
+<!-- benchmark-results:end -->
+
 ## Project status
 
 | Area | Status |
 | --- | --- |
-| Compiler: anchors, bridge search in Relate, expansion, packing, prompt hash | Working, on the seed graph and on D2 |
+| Compiler: anchors (exact names, then Relate hybrid search), bridge search in Relate, expansion, packing, prompt hash | Working on the seed graph, D1 and D2; every D2 benchmark question compiles in under 2 seconds |
 | Verifier: all seven checks, grounding score, gate | Working; measured on the seed graph |
-| CLI: `compile` and `verify` | Working, in CI on every push |
-| D2, Relate documentation graph | Committed and loading on `relate-db` 1.5.0 |
-| D1, synthetic engineering vault | In progress |
-| Causal direction for candidate causes | In progress: a change to a service that only depends on the failing one can still be offered as a cause |
-| Prevention points, MCP server, benchmark, explorer, demo | Planned |
+| CLI: `compile`, `verify`, `demo`, `doctor`, `graph` | Working, in CI on every push |
+| MCP server: `compile_context`, `verify_citations`, schema and node resources | Working, tested through an MCP client |
+| Benchmark: runner, baselines A to E inside Relate, aliases, generated report | Working; D2 dev runs done, D2 test run next |
+| D2, Relate documentation graph; 46 questions frozen | Committed and loading on `relate-db` 1.5.0 |
+| D1, synthetic engineering vault (100 notes) | Committed; its questions are being written |
+| Causal direction, time-valid facts, prevention points, graph-drafted answer, constrained output | Planned, before the D1 runs |
+| Static explorer | Planned |
 
 [docs/PLAN.md](docs/PLAN.md) has every module, step, owner and status.
 

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import relate
 
+from relatepack import doctor, view
 from relatepack.answer import AnswererUnavailable, ollama_answer, stub_answer
 from relatepack.compiler import FORMAT, compile_question
 from relatepack.cypher import open_fixture
@@ -22,8 +23,6 @@ PLANNED = {
     "index": "build a store from a vault",
     "bench": "run the benchmark",
     "report": "write the results tables",
-    "doctor": "check the installation",
-    "demo": "compile, answer and verify a sample question",
 }
 ANSWERERS = {"stub": stub_answer, "ollama": ollama_answer}
 
@@ -74,6 +73,59 @@ def _verify(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+DEMO_QUESTION = "Which PR caused INC-88?"
+
+
+def _demo(args: argparse.Namespace) -> int:
+    """The quick start in one command: compile, answer (local model if running, else the graph's
+    own sentences), then check every sentence against the prompt's facts."""
+    db = open_source(args.store)
+    try:
+        data = compile_question(db, args.question, max_tokens=450).to_json()
+    finally:
+        db.close()
+    print(
+        f"Question: {args.question}\n\n1. The prompt RelatePack compiled ({data['used']} of "
+        f"{data['budget']} tokens, hash {data['sha256'][:12]}):\n\n{data['ir']}"
+    )
+    try:
+        answer, source = ollama_answer(data), "the local model"
+    except AnswererUnavailable:
+        answer, source = stub_answer(data), "the graph itself (no model is running)"
+    print(f"2. The answer, from {source}:\n\n{answer}")
+    report = verify(answer, data)
+    print("3. Every sentence checked against the prompt's facts:\n")
+    for finding in report.findings:
+        print(f"   {finding.verdict:<12} {finding.sentence}")
+    print(
+        f"\nGrounding score {report.grounding_score:.2f}: the share of sentences the graph supports."
+    )
+    return 0 if report.ok else 1
+
+
+def _graph(args: argparse.Namespace) -> int:
+    db = open_source(args.store)
+    try:
+        title = f"{args.store}" + (
+            f", {args.hops} hop(s) around {args.around}" if args.around else ""
+        )
+        text = view.draw(db, title, args.around, args.hops)
+    finally:
+        db.close()
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+        print(f"wrote {args.out}", file=sys.stderr)
+    else:
+        print(text, end="")
+    return 0
+
+
+def _doctor(args: argparse.Namespace) -> int:
+    checks = doctor.run()
+    print(doctor.report(checks))
+    return 2 if any(c.status == doctor.FAIL for c in checks) else 0
+
+
 def _positive(text: str) -> int:
     value = int(text)
     if value <= 0:
@@ -105,6 +157,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="also print the answer without its failing sentences, or with them marked",
     )
     p.set_defaults(run=_verify)
+
+    p = commands.add_parser("doctor", help="check that this machine can run the README")
+    p.set_defaults(run=_doctor)
+
+    p = commands.add_parser("demo", help="ask, answer and check a sample question, offline")
+    p.add_argument("--question", default=DEMO_QUESTION)
+    p.add_argument("--store", default="fixture", help="default: the seed graph")
+    p.set_defaults(run=_demo)
+
+    p = commands.add_parser("graph", help="draw a store, or part of it, as a Mermaid diagram")
+    p.add_argument("--store", required=True)
+    p.add_argument("--around", help="draw only the nodes near this id")
+    p.add_argument("--hops", type=_positive, default=1, help="with --around; default: 1")
+    p.add_argument("--out", type=Path, help="write a Markdown file instead of printing")
+    p.set_defaults(run=_graph)
 
     for name, summary in PLANNED.items():
         commands.add_parser(name, help=f"{summary} (not implemented yet)")

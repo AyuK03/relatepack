@@ -1,0 +1,136 @@
+{
+ "agent-context": [
+  "relate agent-context",
+  "agent-context"
+ ],
+ "clone-markdown-body-properties": [
+  "--markdown-body-properties"
+ ],
+ "clone-to-snapshot-format": [
+  "--to-snapshot-format"
+ ],
+ "codec": [
+  "codec"
+ ],
+ "command:pull": [
+  "relate pull",
+  "pull"
+ ],
+ "command:telemetry": [
+  "relate telemetry",
+  "telemetry"
+ ],
+ "dependency-blast-radius": [
+  "Trace how vulnerabilities reach your app",
+  "cookbook/dependency-blast-radius"
+ ],
+ "extension-github": [
+  "--github"
+ ],
+ "guides/agents/agent-safety#back-up-before-a-write": [
+  "Back up before a write",
+  "back-up-before-a-write"
+ ],
+ "guides/agents/diffable-memory": [
+  "Keep a diffable memory in the repo",
+  "guides/agents/diffable-memory"
+ ],
+ "guides/agents/model-agent-memory": [
+  "Model agent memory",
+  "guides/agents/model-agent-memory"
+ ],
+ "guides/cli/scripting": [
+  "Script the CLI",
+  "guides/cli/scripting"
+ ],
+ "guides/cypher/geospatial": [
+  "Geospatial queries",
+  "guides/cypher/geospatial"
+ ],
+ "guides/cypher/import-csv": [
+  "Import a CSV",
+  "guides/cypher/import-csv"
+ ],
+ "guides/cypher/vector-search": [
+  "Search by vector similarity",
+  "guides/cypher/vector-search"
+ ],
+ "guides/embed/python": [
+  "Use the Python client",
+  "guides/embed/python"
+ ],
+ "guides/extensions/git-to-graph": [
+  "Import git history with git-to-graph",
+  "guides/extensions/git-to-graph"
+ ],
+ "guides/migrate/from-neo4j": [
+  "Migrate from Neo4j",
+  "guides/migrate/from-neo4j"
+ ],
+ "guides/storage/choose-a-store-layout#start-in-memory": [
+  "Start in memory",
+  "start-in-memory"
+ ],
+ "info-json": [
+  "--json"
+ ],
+ "label-expression": [
+  "label expression"
+ ],
+ "live-read-only": [
+  "live read-only"
+ ],
+ "notification": [
+  "notification"
+ ],
+ "push-dry-run": [
+  "--dry-run"
+ ],
+ "push-merge-key": [
+  "--merge-key"
+ ],
+ "quantified-path-pattern": [
+  "quantified path pattern"
+ ],
+ "reference/cypher/composing-clauses#subquery-expressions": [
+  "Subquery expressions",
+  "subquery-expressions"
+ ],
+ "reference/cypher/functions#spatial-functions": [
+  "Spatial functions",
+  "spatial-functions"
+ ],
+ "reference/cypher/procedures#schema-procedures": [
+  "Schema procedures",
+  "schema-procedures"
+ ],
+ "reference/cypher/search": [
+  "Search",
+  "reference/cypher/search"
+ ],
+ "reference/cypher/types-and-values#temporal-types": [
+  "Temporal types",
+  "temporal-types"
+ ],
+ "search": [
+  "search clause"
+ ],
+ "serve-auth": [
+  "--auth"
+ ],
+ "serve-max-connections": [
+  "--max-connections"
+ ],
+ "serve-read-only": [
+  "--read-only"
+ ],
+ "single-file-graph": [
+  "Single-file graph"
+ ],
+ "timeout": [
+  "--timeout"
+ ],
+ "upgrade-check": [
+  "--check"
+ ]
+}
