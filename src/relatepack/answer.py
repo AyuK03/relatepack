@@ -112,7 +112,8 @@ def graph_draft(compilation: Mapping[str, Any]) -> str:
 # checks every sentence.
 STRUCTURE = (
     'Reply in JSON: {"abstain": true} if the facts do not answer the question, otherwise '
-    '{"abstain": false, "sentences": [{"text": "...", "cites": ["N..."]}]}.'
+    '{"abstain": false, "sentences": [{"text": "...", "cites": ["N..."]}]}. Each text is one short '
+    'sentence in plain words, not a copied fact line, for example "PR pr-1 modified Config cfg-a."'
 )
 _ALIAS = re.compile(r"\[(N\d+(?:\s*[,;]\s*N\d+)*)\]")
 

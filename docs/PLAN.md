@@ -221,7 +221,7 @@ Numbered last, but not done last: P12.1 comes before any other feature work, and
 | P12.3 | M1 (from M2) | P12.1, P12.2, P3.4 | Time-valid facts, compiled as of the incident. Tests reject expired links and changes rolled back before the incident, show the value at that time, and still find the later fix | [x] | m1/night | 2026-12-11 |
 | P12.4 | M1 (from M2) | P12.3 | Prevention points on the full time-valid graph, without `CAUSED_BY`. Results match brute force on random graphs, and a redundant route gives "no single prevention point" | [x] | m1/night | 2026-12-11 |
 | P12.5 | M1 (from M2) | P12.4 | Graph-drafted answer: every filled slot cites graph facts, a missing one says "unknown", and it works without a model | [x] | m1/night | 2026-12-11 |
-| P12.6 | M1 (from M2) | P12.2, P12.5, P3.6, P6.1 | Constrained output: answers use only the pack's steps and entities or abstain; output that does not parse falls back to the draft; the verifier checks the sentences | [~] | m1/night | |
+| P12.6 | M1 (from M2) | P12.2, P12.5, P3.6, P6.1 | Constrained output: answers use only the pack's steps and entities or abstain; output that does not parse falls back to the draft; the verifier checks the sentences | [x] | m1/night | 2026-12-11 |
 | P12.7 | M1 (from M2) | P12.6, P5.3, P7.2 | Spreading activation is deterministic and compared on the dev split; kept only if results improve, and the decision is logged either way | [ ] | | |
 | P12.8 | M1 (from M2) | P12.6, P5.3, P7.2, P4.1 | Pattern memory uses only incidents resolved before the one asked about, and is compared on the dev split; kept only if results improve, and the decision is logged either way | [ ] | | |
 
