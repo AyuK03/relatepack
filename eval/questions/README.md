@@ -20,6 +20,7 @@ to a question is empty: `[]` or `""`.
 | `gold_node_ids` | `list[str]` | Expected `:Entity(id)` values (empty when `expects_abstain` is `true`). |
 | `expects_abstain` | `bool` | `true` for "not enough information" questions, `false` otherwise. |
 | `gold_chain` | `list[str]` | Node ids of the chain that explains the outcome, in order from cause to effect; at least two ids. |
+| `needs_chain` | `bool` or `null` | For a question whose `gold_chain` has two or more hops: `true` if its final ask, read on its own, does not pin down a unique answer in the docs, so the chain is needed; `false` if it does. `null` for every other question. Set before any system runs on the question, and never changed by rewording (SPEC, "Reporting the needs_chain subset"). |
 | `gold_prevention` | `list[[str, str, str]]` or `"none"` | Prevention links as `[source id, relationship type, target id]`, never `CAUSED_BY` (D-026). `"none"` when the graph has no single prevention point. |
 | `gold_rule` | `str` | Id of the ADR that a policy answer must name. |
 | `as_of` | `str` | Time the question is asked at, as UTC ISO 8601 in the form `2026-11-28T10:15:00Z`. Times are compared as text, so every value uses this one form (L-015). |
@@ -39,6 +40,7 @@ A question with `expects_abstain: true` leaves every gold field empty.
   "gold_node_ids": ["pr-412"],
   "expects_abstain": false,
   "gold_chain": ["pr-412", "jwt_ttl", "session-cache", "checkout-api", "inc-88"],
+  "needs_chain": false,
   "gold_prevention": [["pr-412", "MODIFIED", "jwt_ttl"]],
   "gold_rule": "",
   "as_of": "2026-11-28T12:00:00Z",

@@ -556,7 +556,10 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 - At least 40 per dataset; D1 has 60, including the trap questions and at least 8 "not enough information" questions.
 - Written by a teammate who did not build the data, and frozen in git (commit hash recorded) before any weight tuning.
 - Split 30% dev, used only for tuning scoring weights, and 70% test, the only numbers reported.
-- Groups: one hop, two hops, three to four hops, policy, negative.
+- Groups: one hop, two hops, three to four hops, policy, negative. A question's hop group follows the length of its gold chain in the store.
+- Checked before the freeze by `eval/check_questions.py` (D-038): no question shares 3 or more consecutive content words with any node's title, name or term, none repeats 6 or more words of its gold node's own text, and a question whose answer is a glossary term uses none of the term's words.
+- Every two-hop and three-to-four-hop question carries `needs_chain`, set before any system runs on it and never changed by rewording (D-040).
+- The freeze is one commit; the file's SHA-256 goes in DECISIONS.md, and a test fails if it changes.
 
 ### Models
 
@@ -568,6 +571,27 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 ### Scoring without an LLM judge
 
 Each question has gold node IDs (the cause, the policy, the owner) and, where they apply, the gold chain, prevention links and as-of time. An answer is correct when it names the gold entities and, for arms that cite, cites them. Negative questions are correct only when the answer abstains. No LLM-as-judge is used anywhere in scoring.
+
+### Abstention and denial scoring
+
+Decided before any arm runs on any dataset (D-039, closes Q-012).
+
+- **One instruction for every arm.** The answer instruction ends with: "If the facts do not answer the question, reply exactly: Not enough information." That marker is the one `src/relatepack/answer.py` already uses.
+- **Each reply is classified in this order:**
+  1. A positive question whose reply names a gold entity: CORRECT.
+  2. The reply contains the marker: ABSTAIN.
+  3. The reply contains one of the denial phrases and no `--flag` token or number of two or more digits that is not already in the question: DENY. The phrases are "not supported", "does not support", "doesn't support", "not documented", "not mentioned", "no information", "there is no", "not available", "does not exist", "cannot find" and "can't find".
+  4. Anything else: WRONG on a positive question, HALLUCINATED on a negative one.
+- **Negative questions** are correct when ABSTAIN or DENY. The strict rate, counting ABSTAIN only, and the number of DENY replies are reported too.
+- **Positive questions** answered ABSTAIN or DENY count as false abstentions, which feed abstention precision.
+- **Gold aliases** are generated from the store. A flag matches in its `--` form. A command matches "relate <name>" or its bare name. Terms and capabilities match by name, pages by title or URL path, and sections by heading or anchor. Matching ignores case, and a hyphen equals a space.
+- **Fixed before the first run.** The denial list and the alias files are committed before any arm runs. If either changes afterwards, a new DECISIONS entry is written, every arm is rescored, and both sets of numbers are reported.
+- **Raw replies** for every question are committed to `eval/results/`. Every percentage is shown with its count.
+- **Model-free abstention.** If an arm can abstain without calling the model, the headline token metric covers answerable questions only, and those abstentions are counted separately.
+
+### Reporting the needs_chain subset
+
+Every result is reported twice: on the full question set, and on the questions with `needs_chain` set to true, whose final ask cannot be answered without following the chain (D-040).
 
 ### Metrics
 
