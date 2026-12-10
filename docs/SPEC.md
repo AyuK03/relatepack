@@ -4,7 +4,7 @@
 
 9 Dec 2026
 
-RelatePack lets a small local model (3B default, 8B main) explain why something happened and what would have prevented it. A local Relate graph does the reasoning, the model writes the answer from a small, cited, deterministic prompt, and every claim is checked against the graph without another model. Compression is the measured evidence: about 500 prompt tokens instead of about 5,000. All performance figures in this document are targets until the benchmark measures them.
+RelatePack lets a small local model (3B default, 7B main) explain why something happened and what would have prevented it. A local Relate graph does the reasoning, the model writes the answer from a small, cited, deterministic prompt, and every claim is checked against the graph without another model. Compression is the measured evidence: about 500 prompt tokens instead of about 5,000. All performance figures in this document are targets until the benchmark measures them.
 
 > RelatePack is an independent project built on Relate by Neo4j; it is not affiliated with or endorsed by Neo4j.
 
@@ -53,7 +53,7 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 
 **What RelatePack is not:** an incident tool, a blast-radius tool, or another tool whose answers only cite a path. Engineering incidents are the demo domain, because they have causes, times and policies to check. The product is the checked explanation, the prevention points and their measured effect on small local models.
 
-**Elevator pitch (video and Devpost):** Local models are cheap, private and fast, but they fail on questions that need several facts joined together. RelatePack lets the graph do that reasoning: it finds the chain that explains what happened, works out which links would have prevented it, and checks every claim the model makes. The model reads about 500 tokens. On the same 8B model we measured \[X\]% fewer prompt tokens, \[Y\] points higher multi-hop accuracy and \[Z\]× faster time to first token. Fill X, Y and Z only from committed results, and mention prevention points only once they are built.
+**Elevator pitch (video and Devpost):** Local models are cheap, private and fast, but they fail on questions that need several facts joined together. RelatePack lets the graph do that reasoning: it finds the chain that explains what happened, works out which links would have prevented it, and checks every claim the model makes. The model reads about 500 tokens. On the same 7B model we measured \[X\]% fewer prompt tokens, \[Y\] points higher multi-hop accuracy and \[Z\]× faster time to first token. Fill X, Y and Z only from committed results, and mention prevention points only once they are built.
 
 ## Competitive edge
 
@@ -90,7 +90,7 @@ Flat retrieval fails small local models on multi-hop questions: the facts that c
 | Bottleneck | What goes wrong |
 | --- | --- |
 | Bridge-fact blindness | Similarity search finds notes that share the question's wording and drops the bridge entities two to four hops away: a shared config key, an upstream ADR, an indirect dependency. |
-| Context bloat on local hardware | 3,500 to 5,500 tokens of overlapping prose push an 8B model into "lost in the middle" errors and slow time to first token on laptop CPUs and integrated GPUs. |
+| Context bloat on local hardware | 3,500 to 5,500 tokens of overlapping prose push a 7B model into "lost in the middle" errors and slow time to first token on laptop CPUs and integrated GPUs. |
 | Naive graph dumps | Dumping every neighbour within two hops fixes recall but brings the bloat back. |
 | Unverifiable claims | Catching an invented causal link usually needs a slow, non-deterministic LLM-as-judge pass. |
 | Infrastructure overhead | A database server just to reason over a local repo, vault or private folder breaks local-first privacy. |
@@ -121,7 +121,7 @@ v1.1 succeeds when RelatePack beats the best baseline, not just vector top-8, on
 | Planted traps fallen for, with verifier gate | Vector top-8 | At most 1 in 15 |
 | Prevention points, D1 test split | Gold prevention links, with and without the model | Reported as measured |
 | Citation validity | Not checked by baselines | 100% of citations checked programmatically |
-| Time to first token, local 8B model | Vector top-8 | At least 4× faster |
+| Time to first token, local 7B model | Vector top-8 | At least 4× faster |
 | Compile time, stages 1–5 | None | Under 200 ms on D1, D2 and D3 |
 | Zero-key reproducibility | Hosted vector DB or API key | Compile, verify, explorer and MCP all run offline |
 
@@ -141,7 +141,7 @@ flowchart TD
   P --> G{"5. Check gaps<br/>valid paths within 4 hops?"}
   G -->|no| N["NO_GROUNDED_PATH<br/>context-gaps report"]
   G -->|yes| Q["6. Answer and verify<br/>typed verifier, four verdicts"]
-  Q <--> M["Local or hosted LLM<br/>3B default, 8B main"]
+  Q <--> M["Local or hosted LLM<br/>3B default, 7B main"]
 ```
 
 | Stage | Module | What it does |
@@ -564,8 +564,10 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 
 ### Models
 
-- Default: a 3B model (for example Qwen 2.5 3B or Llama 3.2 3B), so judges can reproduce on any laptop.
-- Main: an 8B model (for example Llama 3.1 8B or Qwen 2.5 7B).
+- Default: Qwen 2.5 3B (`qwen2.5:3b`), so judges can reproduce on any laptop.
+- Main: Qwen 2.5 7B (`qwen2.5:7b`). One family for both sizes keeps token counts comparable (D-046).
+- Baseline embeddings: `nomic-embed-text` through Ollama (D-046).
+- Reference machine for every timing: Apple M5, 16 GB, macOS 27.0.1; each result file records the machine and the model digests.
 - Optional reference: a hosted model with the judge's own key.
 - Temperature 0, fixed seed, three runs, mean and range reported. Exact model tags are recorded in each result file.
 
@@ -788,7 +790,7 @@ The first 15 seconds carry the whole claim: a small model on a laptop gives the 
 
 | Time | Content |
 | --- | --- |
-| 0:00–0:15 | Split screen, same 8B model, same laptop. Left: vector RAG, \[measured\] tokens, \[measured\] seconds to first token, blames the red-herring PR. Right: RelatePack, \[measured\] tokens, \[measured\] seconds, names PR 412 through `jwt_ttl` with citations, and the link that would have prevented it. |
+| 0:00–0:15 | Split screen, same 7B model, same laptop. Left: vector RAG, \[measured\] tokens, \[measured\] seconds to first token, blames the red-herring PR. Right: RelatePack, \[measured\] tokens, \[measured\] seconds, names PR 412 through `jwt_ttl` with citations, and the link that would have prevented it. |
 | 0:15–0:35 | The compiled prompt: proof core highlighted, the hash, the budget. `relate query -d data/eng_vault.rl --read-only` shows Relate running on the committed store. |
 | 0:35–0:55 | The verifier catches two planted errors: a causal claim in the wrong direction, and a PR merged after the incident. Verdicts shown per sentence. |
 | 0:55–1:15 | The same command on the Relate docs graph (D2), then an MCP call to `compile_context` from a coding assistant. |
