@@ -17,13 +17,31 @@ drafted with AI help from the public Relate documentation, then edited and adopt
 any system ran on them. Every gold id and every step of every gold chain is checked against
 the built D2 store (`tests/test_question_gold_ids.py`).
 
-The counts, generated from the question file by the command under "Question checks":
+The D1 questions come in two stages, so the main questions are written without knowing the traps
+(D-044, D-059):
 
-<!-- question-counts:start -->
+- **Stage 1, blind.** The main D1 questions (d1-001 onwards) were drawn from the vault alone by a
+  seeded script, `eval/draw_d1_questions.py`, before anyone on the question side saw the trap map.
+  Only chains whose answer the vault records as explicit links were drawn; the wording comes from
+  fixed templates. They were drafted with AI help and are adopted only once Member 1 confirms them.
+- **Stage 2, with the trap map.** The trap questions are written afterwards, with the trap map
+  open, and frozen before any method runs on D1.
+- **The traps were planted by our own team** (Member 2 built the D1 vault and its traps), and trap
+  results are reported separately from the main results.
+
+The counts, generated from each question file by the command under "Question checks":
+
+<!-- question-counts-d2:start -->
 | Dataset | Questions | One-hop | Two-hop | Three-to-four-hop | Negative | Dev | Test | `needs_chain` true | `needs_chain` false |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D2 | 46 | 10 | 12 | 16 | 8 | 14 | 32 | 11 | 17 |
-<!-- question-counts:end -->
+<!-- question-counts-d2:end -->
+
+<!-- question-counts-d1:start -->
+| Dataset | Questions | One-hop | Two-hop | Three-to-four-hop | Policy | Negative | Dev | Test | `needs_chain` true | `needs_chain` false |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D1 | 42 | 10 | 12 | 6 | 6 | 8 | 13 | 29 | 18 | 0 |
+<!-- question-counts-d1:end -->
 
 ## Question checks
 
@@ -36,13 +54,20 @@ method of finding the answer:
   own text, and a question whose answer is a glossary term uses none of that term's words.
 
 A flag question may name its command and the flag itself. The worst values over each file, generated
-by `uv run python eval/check_questions.py eval/questions/d2.jsonl --store data/d2_docs.rl --write-readme`:
+by `uv run python eval/check_questions.py eval/questions/d2.jsonl --store data/d2_docs.rl --write-readme`
+(and the same with `eval/questions/d1.jsonl --store data/eng_vault.rl` for D1):
 
-<!-- question-checks:start -->
+<!-- question-checks-d2:start -->
 | File | Questions | Longest title echo (fails at 3) | Longest answer echo (fails at 6) | Term words used | Failing |
 | --- | --- | --- | --- | --- | --- |
 | `eval/questions/d2.jsonl` | 46 | 2 | 5 | 0 | none |
-<!-- question-checks:end -->
+<!-- question-checks-d2:end -->
+
+<!-- question-checks-d1:start -->
+| File | Questions | Longest title echo (fails at 3) | Longest answer echo (fails at 6) | Term words used | Failing |
+| --- | --- | --- | --- | --- | --- |
+| `eval/questions/d1.jsonl` | 42 | 2 | 2 | 0 | none |
+<!-- question-checks-d1:end -->
 
 ## Benchmark results
 

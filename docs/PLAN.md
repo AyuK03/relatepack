@@ -290,3 +290,4 @@ Cut from the top first:
 | 2026-12-10 | P8.2 | pending | D2 test split run once on the 3B model under the frozen protocol (D-055); raw replies and summaries committed, README tables generated. |
 | 2026-12-11 | P12.1, D-056 to D-058 | pending | Causal direction built and shared with the verifier (D-058); timing rule with no cross-arm caching (D-056); headline that holds and generated result sentence (D-057). |
 | 2026-12-11 | P4.4 | pending | Adapters: `--store` takes a Relate store or a markdown vault folder, which is built into a temporary store and never written; the vault build moved to `src/relatepack/vault.py`, with `scripts/build_store.py` kept as its command. |
+| 2026-12-11 | P7.1 | pending | D1 Stage 1: 42 questions drawn blind by `eval/draw_d1_questions.py` (D-059); all pass the D-038 checks and the gold-id test; disclosure in the eval README. Waiting for Member 1's confirmation; not frozen. |
