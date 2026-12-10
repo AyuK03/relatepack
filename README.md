@@ -158,6 +158,8 @@ uv run pytest
 
 On Windows, if Smart App Control blocks the Python that uv downloads, run the same commands in WSL.
 
+Without uv: `python3.11 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && pip install -e .` (`requirements.txt` is generated from `uv.lock`, and a test keeps them in step).
+
 To run on the Relate documentation graph (D2), a real store of about 4,300 nodes:
 
 ```bash
