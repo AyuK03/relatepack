@@ -83,12 +83,16 @@ class Prepared:
     compilation: dict[str, Any] | None = None  # arms G and H
 
 
-def prepare(arm: str, question: str, sources: baseline.Sources, budget: int = BUDGET) -> Prepared:
+def prepare(
+    arm: str, question: str, sources: baseline.Sources, budget: int | None = None
+) -> Prepared:
+    """With a budget (the budget curve), B is also cut to it; G, H and C always have one."""
     started = time.perf_counter()
+    fixed = budget or BUDGET
     search = HybridSearch(sources.chunks, sources.embedder) if sources.chunks else None
     if arm in ("G", "H"):
         compilation = compile_question(
-            sources.store, question, max_tokens=budget, search=search
+            sources.store, question, max_tokens=fixed, search=search
         ).to_json()
         ms = (time.perf_counter() - started) * 1000
         context = f"{CITATIONS}\n\n{compilation['ir']}"
@@ -102,8 +106,8 @@ def prepare(arm: str, question: str, sources: baseline.Sources, budget: int = BU
         "E": baseline.full_context,
     }
     if arm == "C":
-        context = baseline.two_hop_dump(sources, question, budget=budget)
-    elif arm == "B" and budget != BUDGET:
+        context = baseline.two_hop_dump(sources, question, budget=fixed)
+    elif arm == "B" and budget is not None:
         context = baseline.hybrid_top_k(sources, question, budget=budget)
     else:
         context = make[arm](sources, question)
@@ -137,7 +141,7 @@ def run_arms(
     progress: Callable[[str], None] = print,
     pause: float = 0.0,
     tag: str = "",
-    budget: int = BUDGET,
+    budget: int | None = None,
 ) -> dict[str, Path]:
     """Ask every question with every arm, runs times. Order: run, then question, then arm, so no
     prompt follows itself and only a question's first run is timed (D-047)."""
