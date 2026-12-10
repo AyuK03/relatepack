@@ -468,12 +468,19 @@ class BridgeSearch:
             if not self.rule.ends_ok(start, end, first):
                 return None, True
             blocked = [i for i in sorted(self.rule.changes) if self.rule.extend(state, i) is None]
+        blocked_edges = [list(e.key) for e in self.timeline.edges if not self.rule.edge_ok(e)]
+        # A condition on the link inside the pattern makes ALL SHORTEST slow on large graphs even
+        # when its list is empty (L-026), so it is only written when some link is blocked.
+        link_rule = (
+            " WHERE NOT [startNode(r).id, type(r), endNode(r).id] IN $blocked_edges"
+            if blocked_edges
+            else ""
+        )
+        node_rule = " AND NOT y.id IN $blocked" if blocked else ""
         rows = self.db.execute(
             "MATCH p = ALL SHORTEST (a:Entity {id: $start})"
-            f"((x)-[r{type_filter(self.types)}]-(y:Entity WHERE y.id IN $near "
-            "AND NOT y.id IN $blocked) "
-            "WHERE NOT [startNode(r).id, type(r), endNode(r).id] IN $blocked_edges)"
-            f"{{1,{MAX_HOPS:d}}}(b:Entity {{id: $end}}) "
+            f"((x)-[r{type_filter(self.types)}]-(y:Entity WHERE y.id IN $near{node_rule})"
+            f"{link_rule}){{1,{MAX_HOPS:d}}}(b:Entity {{id: $end}}) "
             "RETURN [r IN relationships(p) | {src: startNode(r).id, rel: type(r), "
             "dst: endNode(r).id, props: properties(r)}] AS edges ORDER BY length(p)",
             {
@@ -481,9 +488,7 @@ class BridgeSearch:
                 "end": end,
                 "near": sorted(self.near(start, end)),
                 "blocked": blocked,
-                "blocked_edges": [
-                    list(e.key) for e in self.timeline.edges if not self.rule.edge_ok(e)
-                ],
+                "blocked_edges": blocked_edges,
             },
         ).fetchall()
         paths = [tuple(map(to_edge, row["edges"])) for row in rows]
@@ -593,6 +598,14 @@ def compile_question(
             ids.update(found)
     if stats.truncated_expansions:
         warnings += (f"candidate graph limited to the nearest {CANDIDATE_LIMIT} nodes",)
+    if stats.python_fallbacks:
+        # Never silent: the count is also in stats, which every result file records.
+        warnings += (
+            (
+                f"{stats.python_fallbacks} bridge(s) searched in Python: every shortest path "
+                "Relate returned broke the time rule"
+            ),
+        )
     graph = read_graph(db, ids)
     stats.candidate_nodes, stats.candidate_edges = len(graph.nodes), len(graph.edges)
 

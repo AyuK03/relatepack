@@ -281,3 +281,4 @@ Cut from the top first:
 | 2026-12-09 | P4.1 | `2ff93a9` | Built D1 vault (`data/vault/`), `data/eng_vault.rl`, `data/MANIFEST.json`, `data/vault_SOURCES.md`, and `tests/test_d1_vault.py`: 100 notes (the plan said about 50), committed without `.relate/` (Q-010 is still open). |
 | 2026-12-09 | P7.3 | `2ff93a9` | probes written; kept in `data/traps/` until P7.2, then committed. |
 | 2026-12-10 | P4.1 | pending | Merged `m2/d1-vault` into `m1/d1-merge` with a normal merge, keeping Member 2's history; PLAN and DATA_GUIDE conflicts resolved keeping both sides; trap files stay hidden by sparse checkout (D-044). |
+| 2026-12-10 | P5.2, P5.3 | pending | Slow D2 bridge search fixed (L-026): all 46 D2 questions compile in under 2 s (median 0.07 s, slowest 0.22 s), Relate's bridges match the Python search on 41 pairs, and every Python fallback is a warning. 20 of 46 D2 questions find no anchor; measured in the dev pilot. |
