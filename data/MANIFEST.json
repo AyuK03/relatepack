@@ -1,0 +1,30 @@
+{
+  "content_sha256": "5a9aa0b89787516d5d1108b43156466a00d1e56b53773b97f80bf49c8a5ff6da",
+  "counts": {
+    "by_label": {
+      "ADR": 12,
+      "Config": 15,
+      "Entity": 100,
+      "Incident": 14,
+      "PR": 45,
+      "Service": 10,
+      "Team": 4
+    },
+    "by_rel_type": {
+      "AFFECTED": 14,
+      "CAUSED_BY": 7,
+      "DEPENDS_ON": 13,
+      "GOVERNS": 12,
+      "MODIFIED": 46,
+      "OWNS": 10,
+      "READS": 15,
+      "RESOLVED_BY": 7,
+      "SUPERSEDES": 3
+    },
+    "nodes": 100,
+    "relationships": 127
+  },
+  "relate_cli_version": "Relate v1.5.0",
+  "relate_db_version": "1.5.0",
+  "store": "eng_vault.rl"
+}
