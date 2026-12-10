@@ -296,3 +296,4 @@ Cut from the top first:
 | 2026-12-11 | P12.5 | pending | Graph-drafted answer and arm I (D-062): no model, the best candidate first, every sentence checkable. |
 | 2026-12-11 | P12.6 | pending | Constrained output and arm J (D-063), tested against a stand-in server; the real-model check waits for the 7B run to finish. |
 | 2026-12-11 | P12.4 | pending | Prevention points (D-064) in the compilation file and `compile` output; matches brute force; a redundant route gives none. |
+| 2026-12-11 | P8.2 | pending | D2 test split run once on the 7B model (D-056 timing), verified against the frozen method: 576 of 576 prompt hashes equal the 3B run's (D-065). Local commits `26ebe92`, `da3a75b` and `f38ebb1` carry partial copies of the 7B raw files, staged while the run was writing; all 18 are exact byte prefixes of the final files, so nothing in them disagrees with the committed results. History is not rewritten. |

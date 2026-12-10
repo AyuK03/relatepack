@@ -1,0 +1,171 @@
+{
+ "arm": "D",
+ "arm_name": "Vector top-8 plus one hop",
+ "split": "test",
+ "tag": "",
+ "dataset": "D2",
+ "questions_sha256": "adeabdcfefe0044c948e32d0f863b95361c74b858db135f5dc4d3f80e16b4ce3",
+ "aliases_sha256": "831be5c7226e28927c1924ca38fad4d678a540e853262c7bf17be8d67a9a4d5e",
+ "instruction_sha256": "00978fdef4d98bb391bf60be14ac20f6be08a3fb37258a34eb5589dfba6117c8",
+ "model": "qwen2.5:7b",
+ "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+ "embed_model_digest": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+ "options": {
+  "temperature": 0,
+  "seed": 0,
+  "num_ctx": 16384
+ },
+ "budget": 450,
+ "relate_db": "1.5.0",
+ "commit": "913b9a8bff2d07df68f58cc01a269801808157bf",
+ "machine": {
+  "chip": "Apple M5",
+  "memory_gb": "16",
+  "os": "Darwin 27.0.1"
+ },
+ "timing": "unload-each-call",
+ "index": {
+  "chunks": 4319,
+  "chunks_sha256": "2d31ea4107984e9b897723db141823a05b7f369e32462eb160395e608ec87097",
+  "dataset": "D2",
+  "dims": 768,
+  "model": "nomic-embed-text"
+ },
+ "raw": "eval/results/raw/d2-test-qwen2.5-7b-D.jsonl",
+ "summary": {
+  "questions": 32,
+  "runs": 3,
+  "accuracy": {
+   "run1": {
+    "k": 19,
+    "n": 32,
+    "rate": 0.5938
+   },
+   "over_runs": {
+    "mean": 0.5938,
+    "min": 0.59375,
+    "max": 0.59375
+   }
+  },
+  "positive_accuracy": {
+   "run1": {
+    "k": 14,
+    "n": 27,
+    "rate": 0.5185
+   },
+   "over_runs": {
+    "mean": 0.5185,
+    "min": 0.5185185185185185,
+    "max": 0.5185185185185185
+   }
+  },
+  "by_group": {
+   "negative": {
+    "run1": {
+     "k": 5,
+     "n": 5,
+     "rate": 1.0
+    },
+    "over_runs": {
+     "mean": 1.0,
+     "min": 1.0,
+     "max": 1.0
+    }
+   },
+   "one_hop": {
+    "run1": {
+     "k": 6,
+     "n": 7,
+     "rate": 0.8571
+    },
+    "over_runs": {
+     "mean": 0.8571,
+     "min": 0.8571428571428571,
+     "max": 0.8571428571428571
+    }
+   },
+   "three_four_hop": {
+    "run1": {
+     "k": 5,
+     "n": 11,
+     "rate": 0.4545
+    },
+    "over_runs": {
+     "mean": 0.4545,
+     "min": 0.45454545454545453,
+     "max": 0.45454545454545453
+    }
+   },
+   "two_hop": {
+    "run1": {
+     "k": 3,
+     "n": 9,
+     "rate": 0.3333
+    },
+    "over_runs": {
+     "mean": 0.3333,
+     "min": 0.3333333333333333,
+     "max": 0.3333333333333333
+    }
+   }
+  },
+  "needs_chain": {
+   "run1": {
+    "k": 0,
+    "n": 7,
+    "rate": 0.0
+   },
+   "over_runs": {
+    "mean": 0.0,
+    "min": 0.0,
+    "max": 0.0
+   }
+  },
+  "negatives": {
+   "strict": {
+    "k": 5,
+    "n": 5,
+    "rate": 1.0
+   },
+   "lenient": {
+    "k": 5,
+    "n": 5,
+    "rate": 1.0
+   },
+   "deny": 0
+  },
+  "false_abstentions": 8,
+  "abstention_strict": {
+   "precision": {
+    "k": 5,
+    "n": 13,
+    "rate": 0.3846
+   },
+   "recall": {
+    "k": 5,
+    "n": 5,
+    "rate": 1.0
+   }
+  },
+  "abstention_lenient": {
+   "precision": {
+    "k": 5,
+    "n": 13,
+    "rate": 0.3846
+   },
+   "recall": {
+    "k": 5,
+    "n": 5,
+    "rate": 1.0
+   }
+  },
+  "prompt_tokens": {
+   "median": 2742.5,
+   "mean": 2729.0,
+   "max": 4153
+  },
+  "ttft_ms_median": 6243.85,
+  "prepare_ms_median": 82.07,
+  "truncated": 0
+ }
+}

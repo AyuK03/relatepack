@@ -125,6 +125,19 @@ Arm D's time to first token here is too low: its prompt begins with arm A's chun
 Arm D's time to first token here is too low: its prompt begins with arm A's chunks, which the model server still had cached. Runs after D-056 unload the model after every call.
 
 On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 32 against 8), while RelatePack's prompts are about a quarter of the size.
+
+**D2, test split, qwen2.5:7b** (32 questions, 3 runs; Apple M5, 16 GB; method commit `913b9a8`).
+
+| Arm | Correct, first run | Mean over runs | Questions that need the chain | Unanswerable, declined (strict) | Declined or denied (lenient) | Median prompt tokens | Median time to first token |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A: Vector top-8 | 17 of 32 (53%) | 53% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,001.5 | 4,229 ms |
+| B: Relate hybrid search top-8 | 20 of 32 (62%) | 62% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,528.5 | 5,826 ms |
+| C: Two-hop dump at the same budget | 7 of 32 (22%) | 22% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 246.5 | 417 ms |
+| D: Vector top-8 plus one hop | 19 of 32 (59%) | 59% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 2,742.5 | 6,244 ms |
+| G: RelatePack | 6 of 32 (19%) | 19% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 613.0 | 1,129 ms |
+| H: RelatePack with verifier gate | 6 of 32 (19%) | 19% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 613.0 | 1,129 ms |
+
+On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 32 against 6), while RelatePack's prompts are about a quarter of the size.
 <!-- benchmark-results:end -->
 
 ## Budget curve
