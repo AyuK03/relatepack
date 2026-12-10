@@ -30,6 +30,7 @@ from relatepack.time_order import CHANGED_BY, CLAIM, CONFIGS, INCIDENTS, PRS, Pa
 
 FORMAT = 1  # version of the compilation JSON
 MAX_ANCHORS = 3
+TOP_HITS = 5  # search hits shown in the prompt when search found the anchors (D-060)
 NEAR_HOPS = 2  # candidate graph around each anchor
 CANDIDATE_LIMIT = 200  # nodes per expansion, nearest first
 NO_LIMIT = 2**53
@@ -619,7 +620,7 @@ def compile_question(
         )
         bridges = BridgeSearch(db, rule, types, timeline).all_pairs(anchors, stats)
 
-        ids = {*anchors, *(i for path in bridges.paths for i in path.node_ids)}
+        ids = {*anchors, *(i for path in bridges.paths for i in path.node_ids), *hits}
         # Candidates can be 4 hops away, and so can the nodes that explain a missing bridge.
         far = bool(target or bridges.missing)
         for anchor in anchors:
@@ -653,11 +654,15 @@ def compile_question(
             # D-052: without a time rule there is nothing a loose pack could break, so anchors that do
             # not connect get the facts nearest them instead of an early abstention.
             fallback=rules.time_rule is TimeRule.NONE,
+            include=hits,
         )
         if result.status is Status.UNCONNECTED:
             warnings += ("the anchors do not connect: the prompt holds the facts nearest each one",)
         return Compilation(question, result, stats, warnings + result.warnings, matches)
 
+    # D-060: when search found the anchors, its top hits also go into the prompt as nodes.
+    guessed = bool(matches) and all(m.by == "hybrid" for m in matches)
+    hits = tuple(str(h["id"]) for h in search.top(question, TOP_HITS)) if guessed else ()
     compilation = build(matches, found_warnings)
     # D-053: anchors that search guessed do not get the budget-floor exemption of a named entity.
     # While the proof joining them is over budget, the lowest-ranked guess is dropped.

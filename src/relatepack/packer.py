@@ -1,7 +1,7 @@
 """Pack a candidate subgraph into a small, connected, deterministic context."""
 
 import heapq
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 from enum import StrEnum
@@ -546,6 +546,7 @@ def pack(
     rule: PathRule | None = None,
     bridges: Bridges | None = None,
     fallback: bool = False,
+    include: Sequence[str] = (),
 ) -> PackResult:
     """Compile a candidate graph into a prompt of at most max_tokens.
 
@@ -614,6 +615,14 @@ def pack(
         )
 
     core, packed, added = proof.core, proof.core, ()
+    # D-060: search hits named in `include` join the core as nodes, in rank order, while they fit,
+    # so a hit that is itself the answer reaches the prompt even when no path leads to it.
+    for node_id in include:
+        if proof.tokens > max_tokens or node_id in {n.id for n in core.nodes}:
+            continue
+        trial = Subgraph((*core.nodes, graph.node(node_id)), core.edges)
+        if renderer.pack(trial, core.edges).tokens <= max_tokens:
+            core = packed = trial
     if proof.tokens <= max_tokens:
         packed, added = fill(
             graph,

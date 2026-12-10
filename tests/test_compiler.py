@@ -498,3 +498,21 @@ def test_a_change_to_a_service_that_only_depends_on_the_failing_one_is_not_a_cau
     alias = {v: k for k, v in data["aliases"].items()}
     ok = verify(f"PR pr-dep [{alias['pr-dep']}] caused Incident inc-1 [{alias['inc-1']}].", data)
     assert ok.ok
+
+
+def test_search_hits_reach_the_prompt_even_without_a_path():
+    """D-060: when search found the anchors, its top hits join the prompt as nodes while they fit;
+    a question that names its entity is unchanged."""
+    db = relate.connect(":memory:")
+    ids = ("doc-a", "doc-b", "doc-c", "lone-answer")
+    nodes = [Node(i, ("Doc",), {"name": i}) for i in ids]
+    edges = [Edge("doc-a", "LINKS_TO", "doc-b"), Edge("doc-b", "LINKS_TO", "doc-c")]
+    write_graph(db, Subgraph(nodes, edges))
+    search = FakeSearch(list(ids))  # the lone node is the 4th hit: not an anchor
+    guessed = compile_question(db, "Which document says so?", max_tokens=450, search=search)
+    assert "lone-answer" not in guessed.result.anchors
+    assert "lone-answer" in guessed.result.citations.values()
+    named = compile_question(db, "What links to doc-b?", max_tokens=450, search=search)
+    assert "lone-answer" not in named.result.citations.values()
+    data = guessed.to_json()
+    assert verify(f"Doc doc-a [{next(iter(guessed.result.citations))}] is here.", data).findings
