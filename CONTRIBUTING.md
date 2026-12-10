@@ -27,7 +27,9 @@ Quality bar for every change:
 4. **Honest.** Numbers come only from committed results; misses are reported; nothing is overclaimed.
 5. **Relate at the centre.** Every stage uses Relate in process, and the docs say which feature and
    why.
-6. **Clear in 60 seconds.** The README, explorer and demo tell the story on their own.
+6. **Clear in 60 seconds.** The README, explorer and demo tell the story on their own. README.md and
+   JUDGES.md use plain words and short sentences, explain each technical term the first time, and say
+   what every number means ("7 of 10 answered correctly", not a bare "70%").
 7. **Tested and deterministic.** Same input, same output, same hash.
 8. **Worth it.** A step that moves no judging criterion waits.
 
