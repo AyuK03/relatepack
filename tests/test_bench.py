@@ -4,6 +4,7 @@ from dataclasses import replace
 
 import pytest
 import relate
+from conftest import fake_vector
 
 from relatepack import bench
 from relatepack.abstention import Reply
@@ -177,3 +178,32 @@ def test_report_tables_come_from_result_files(bench_dataset, bench_sources, tmp_
         "| G: RelatePack | 1 of 3 (33%) | 33% | 1 of 1 (100%) | 0 of 1 (0%) | 1 of 1 (100%) |"
         in text
     )
+
+
+def test_index_build_resumes_from_its_cache(bench_dataset, tmp_path, monkeypatch):
+    from relatepack.baselines import index
+    from relatepack.baselines.chunks import read_chunks
+
+    monkeypatch.setattr(index, "BATCH", 4)
+
+    ds, _ = bench_dataset
+    db = relate.connect(str(ds.store), read_only=True)
+    chunks = read_chunks(db)
+    db.close()
+    cache, calls = tmp_path / "v.jsonl", []
+
+    def flaky(texts):
+        calls.append(len(texts))
+        if len(calls) == 2:
+            raise RuntimeError("stopped")
+        return [fake_vector(t) for t in texts]
+
+    with pytest.raises(RuntimeError):
+        index.cached_vectors(chunks, cache, flaky, "fake", pause=0)
+    with cache.open("a") as f:
+        f.write('{"key": "cut')  # the build was killed mid-line
+    vectors = index.cached_vectors(chunks, cache, flaky, "fake", pause=0)
+    assert vectors == [fake_vector(c.text) for c in chunks]
+    assert len(chunks) > 8 and sum(calls[2:]) == len(chunks) - 4  # first batch was cached
+    calls.clear()
+    assert index.cached_vectors(chunks, cache, flaky, "fake", pause=0) == vectors and calls == []

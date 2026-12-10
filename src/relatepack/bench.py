@@ -128,6 +128,7 @@ def run_arms(
     generator: Generator,
     out: Path,
     progress: Callable[[str], None] = print,
+    pause: float = 0.0,
 ) -> dict[str, Path]:
     """Ask every question with every arm, runs times. Order: run, then question, then arm, so no
     prompt follows itself and only a question's first run is timed (D-047)."""
@@ -149,6 +150,8 @@ def run_arms(
                 if base not in asked:
                     prepared = prepare(base, q["question"], sources)
                     asked[base] = (prepared, generator(prepared.prompt))
+                    if pause:
+                        time.sleep(pause)  # lets a laptop cool between model calls
                 prepared, generation = asked[base]
                 reply = generation.text
                 record: dict[str, Any] = {

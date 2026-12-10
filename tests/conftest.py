@@ -68,6 +68,7 @@ def bench_dataset(tmp_path_factory):
         ds,
         embedder=lambda texts: [fake_vector(t) for t in texts],
         model="fake",
+        pause=0,
         out=folder / "t_chunks.rl",
     )
     assert info["chunks"] > 10

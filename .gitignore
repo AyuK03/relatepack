@@ -49,3 +49,4 @@ data/traps/*
 # Baseline indexes (chunks with embeddings), built by: uv run python -m relatepack.baselines index <dataset>
 /data/*_chunks.rl
 /data/*_chunks.building.rl
+/data/*_chunks.vectors.jsonl

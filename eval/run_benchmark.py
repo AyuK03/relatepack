@@ -52,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--arms", default="A,B,C,D,G,H")
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--test", action="store_true", help="confirm a test-split run")
+    parser.add_argument("--pause", type=float, default=1.0, help="seconds between model calls")
     args = parser.parse_args(argv)
     dataset = DATASETS[args.dataset]
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
@@ -97,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
             aliases=aliases,
             generator=lambda prompt: generate(prompt, model=args.model),
             out=OUT,
+            pause=args.pause,
         )
     finally:
         store.close()

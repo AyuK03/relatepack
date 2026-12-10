@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | Part A checkpoint: D2 questions checked, counts generated, abstention rules in code; freeze (P7.2) waits for Member 1 to confirm five reworded questions (D-042) | Fix the slow D2 bridge search (L-026), then P4.4 adapters, P3.3 MCP, D1 questions once D1 is merged | Freeze waits for Member 1; D1 questions wait for P4.1 (`m2/d1-vault`) |
+| M1 | Batch 2: D2 dev pilot on the 3B model (`eval/run_benchmark.py D2 --split dev`), resumable | P6.4 verifier on real answers; P12.5 and P12.6 before any test run (D-049); dev tuning (P8.0); D2 test run; report | The alias rule for one-word page titles (D-039) waits for Member 1; the 7B model download was stopped and resumes with `ollama pull qwen2.5:7b` |
 | M2 | Handed over all open steps to M1 (D-045) | None | None |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
@@ -284,3 +284,4 @@ Cut from the top first:
 | 2026-12-10 | P5.2, P5.3 | pending | Slow D2 bridge search fixed (L-026): all 46 D2 questions compile in under 2 s (median 0.07 s, slowest 0.22 s), Relate's bridges match the Python search on 41 pairs, and every Python fallback is a warning. 20 of 46 D2 questions find no anchor; measured in the dev pilot. |
 | 2026-12-10 | P3.5, D-046 | pending | Models chosen: Qwen 2.5 3B and 7B (one family, comparable token counts) and `nomic-embed-text` for baseline embeddings; reference machine Apple M5, 16 GB, macOS 27.0.1. Ollama installed with Homebrew. "8B" replaced by "7B" in the docs. Q-003 and Q-007 closed. |
 | 2026-12-10 | P3.6, P8.1, P8.2, P8.3 | pending | Benchmark built: the Ollama client streams and returns the model's token counts and time to first token; one shared answer instruction; baselines A to E inside Relate (D-048); D2 aliases generated (D-039); `eval/run_benchmark.py` with frozen-file and protocol guards, raw replies and resume; `eval/make_report.py` writes README tables. Timing rules D-047; test runs wait for P12.5 and P12.6 (D-049). |
+| 2026-12-10 | Ops | pending | Heavy jobs made laptop-friendly: the baseline index caches embeddings batch by batch (16 at a time, 2 s pauses) and resumes after a stop; the benchmark pauses 1 s between model calls and resumes; Ollama runs with one model and one request at a time. |
