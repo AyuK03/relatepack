@@ -17,7 +17,7 @@ import urllib.request
 import relate
 
 from relatepack import bench
-from relatepack.answer import OPTIONS, generate
+from relatepack.answer import OPTIONS, Generation, generate
 from relatepack.baselines.arms import Sources
 from relatepack.baselines.embed import QUERY, embed
 from relatepack.baselines.index import check_index
@@ -76,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"{args.model} is not pulled: ollama pull {args.model}")
     env = bench.environment(dataset, args.model, digests)
     env["budget"] = args.budget or bench.BUDGET
+    env["timing"] = "unload-each-call"  # D-056: no arm reuses another arm's cached prompt
     if args.budget is not None and not args.tag:
         raise SystemExit("a run at another budget needs a tag, such as budget300")
     if args.split == "test" and args.tag:
@@ -99,10 +100,19 @@ def main(argv: list[str] | None = None) -> int:
         vectors = dict(zip(texts, embed([QUERY + t for t in texts]), strict=True))
         sources = Sources(store, chunks, embedder=vectors.__getitem__)
 
-    # Unload the model so no earlier prompt is cached, then load it once untimed (D-047).
-    body = json.dumps({"model": args.model, "keep_alive": 0}).encode()
-    urllib.request.urlopen(urllib.request.Request(f"{host}/api/generate", body), timeout=60).read()
-    generate("Reply with OK.", model=args.model)
+    def unload() -> None:
+        body = json.dumps({"model": args.model, "keep_alive": 0}).encode()
+        request = urllib.request.Request(f"{host}/api/generate", body)
+        urllib.request.urlopen(request, timeout=60).read()
+
+    def ask(prompt: str) -> Generation:
+        # D-056: unloaded after every call, so no arm starts from another arm's cached prompt.
+        # The load time Ollama reports is subtracted from time to first token in the summary.
+        generation = generate(prompt, model=args.model)
+        unload()
+        return generation
+
+    unload()
 
     try:
         paths = bench.run_arms(
@@ -113,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
             runs=args.runs,
             sources=sources,
             aliases=aliases,
-            generator=lambda prompt: generate(prompt, model=args.model),
+            generator=ask,
             out=OUT,
             pause=args.pause,
             tag=args.tag,

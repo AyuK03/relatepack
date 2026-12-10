@@ -196,6 +196,7 @@ def run_arms(
                     prompt_tokens=generation.prompt_tokens,
                     output_tokens=generation.output_tokens,
                     ttft_ms=generation.ttft_ms,
+                    load_ms=generation.load_ms,
                     total_ms=generation.total_ms,
                     prepare_ms=round(prepared.prepare_ms, 2),
                     context_nodes=list(prepared.node_ids),
@@ -257,7 +258,8 @@ def summarise(rows: Iterable[Mapping[str, Any]], questions: Sequence[Mapping[str
         }
 
     tokens = [r["prompt_tokens"] for r in first_run]
-    ttft = [r["ttft_ms"] for r in first_run]
+    # Time to first token without the model's load time, which Ollama reports (D-056).
+    ttft = [max(0.0, r["ttft_ms"] - r.get("load_ms", 0.0)) for r in first_run]
     summary: dict[str, Any] = {
         "questions": len(questions),
         "runs": len(runs),

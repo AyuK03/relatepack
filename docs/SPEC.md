@@ -1,6 +1,6 @@
 # RelatePack: Technical Documentation
 
-**Checked explanations and prevention points from a small local model.**
+**A small local model answers from a Relate graph, shows the path it used, and every sentence is checked.**
 
 9 Dec 2026
 
@@ -45,9 +45,9 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 
 ## Positioning
 
-**Tagline:** Checked explanations and prevention points from a small local model.
+**Tagline:** A small local model answers from a Relate graph, shows the path it used, and every sentence is checked. (D-057)
 
-**One line:** A small model on a laptop explains what happened and what would have prevented it, with every claim checked against the graph.
+**One line:** A small model on a laptop answers from a Relate graph, shows the path it used, and every sentence is checked against that graph. Prevention points are mentioned only once they are built and measured.
 
 **What RelatePack is:** a local reasoning layer on a knowledge graph. An embedded compiler built on Relate finds the chain that explains an outcome and the links whose removal would have prevented it. A small model writes the answer, and a verifier checks each claim against the same graph without another model. Compression is the measured evidence that a small model is enough.
 

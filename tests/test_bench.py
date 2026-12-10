@@ -198,7 +198,9 @@ def test_report_tables_come_from_result_files(bench_dataset, bench_sources, tmp_
     env = {"dataset": "T", "model": "stub:1", "machine": {"chip": "M", "memory_gb": "16"}}
     bench.write_summaries(paths, bench.load_questions(ds, "dev"), env, "dev", tmp_path)
     text = report.table(report.load(tmp_path))
-    assert "**T, dev split, stub:1** (3 questions, 1 runs; M, 16 GB)." in text
+    assert (
+        "**T, dev split, stub:1** (3 questions, 1 runs; M, 16 GB; method commit `unknown`)." in text
+    )
     assert (
         "| G: RelatePack | 1 of 3 (33%) | 33% | 1 of 1 (100%) | 0 of 1 (0%) | 1 of 1 (100%) |"
         in text
@@ -287,3 +289,43 @@ def test_the_test_split_runs_only_under_its_protocol(tmp_path, monkeypatch):
         runner.check_protocol("D2", "m", {**env, "commit": "abc-dirty"})
     with pytest.raises(SystemExit, match="not in eval/protocol.json"):
         runner.check_protocol("D1", "m", env)
+
+
+def test_time_to_first_token_leaves_out_the_model_load():
+    """D-056: the model is unloaded after every call, so each call reloads it; that load time is
+    not part of the arm's time to first token."""
+    q = [{"id": "q", "group": "one_hop", "expects_abstain": False, "needs_chain": None}]
+    row = {"id": "q", "run": 1, "score": "CORRECT", "prompt_tokens": 10, "prepare_ms": 1.0}
+    rows = [{**row, "ttft_ms": 900.0, "load_ms": 700.0, "truncated": False}]
+    assert bench.summarise(rows, q)["ttft_ms_median"] == 200.0
+    old = [{**row, "ttft_ms": 900.0, "truncated": False}]  # 3B runs recorded no load time
+    assert bench.summarise(old, q)["ttft_ms_median"] == 900.0
+
+
+def test_verdict_puts_prompt_size_beside_accuracy():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_report", bench.ROOT / "eval" / "make_report.py"
+    )
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)
+
+    def row(arm, name, k, tokens):
+        summary = {
+            "accuracy": {"run1": {"k": k}},
+            "questions": 32,
+            "prompt_tokens": {"median": tokens},
+        }
+        return {"arm": arm, "arm_name": name, "summary": summary}
+
+    rows = [row("B", "Hybrid", 20, 2528), row("C", "Dump", 8, 246), row("G", "RelatePack", 8, 613)]
+    assert report.verdict("D2", rows) == (
+        "On documentation questions, Hybrid (B) answers more (20 of 32 against 8), while "
+        "RelatePack's prompts are about a quarter of the size."
+    )
+    rows[2] = row("G", "RelatePack", 21, 613)
+    assert report.verdict("D2", rows).startswith(
+        "On documentation questions, RelatePack answers 21"
+    )
+    assert report._share(0.37) == "37%"
