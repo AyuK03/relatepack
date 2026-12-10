@@ -188,6 +188,7 @@ class Compilation:
             "question": self.question,
             "status": str(r.status),
             "intent": str(r.query.intent),
+            "as_of": r.as_of,
             "target": r.query.target,
             "anchors": list(r.anchors),
             "anchor_matches": [{**asdict(m), "words": list(m.words)} for m in self.matches],

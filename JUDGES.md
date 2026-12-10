@@ -53,7 +53,7 @@ SUPPORTED     Service svc-cache [N227] reads Config cfg-jwt-ttl [N950].
 SUPPORTED     Service svc-checkout [N851] depends on Service svc-cache [N227].
 SUPPORTED     Incident INC-88 [N695] affected Service svc-checkout [N851].
 
-Sentences: 4 SUPPORTED  (hash b819b03b0f3a)
+Sentences: 4 SUPPORTED  (hash 94096ba396ae)
 Grounding score: 1.00
 ```
 

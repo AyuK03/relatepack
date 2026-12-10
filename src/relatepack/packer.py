@@ -529,6 +529,7 @@ class PackResult:
     time_unknown: tuple[str, ...] = ()  # proof nodes the time rule covers that have no time
     gaps: GapsReport | None = None
     warnings: tuple[str, ...] = ()
+    as_of: str | None = None  # P12.3: the moment a causal question was compiled for
 
 
 def pack(
@@ -573,7 +574,8 @@ def pack(
         )
     if aliases is None:
         aliases = make_aliases(n.id for n in graph.nodes)
-    renderer = Renderer(aliases, max_tokens, form, display, query)
+    as_of = rule.as_of.isoformat().replace("+00:00", "Z") if rule.as_of else None
+    renderer = Renderer(aliases, max_tokens, form, display, query, as_of)
 
     def result(rendered: Rendered, **kwargs: Any) -> PackResult:
         return PackResult(
@@ -583,6 +585,7 @@ def pack(
             used=rendered.tokens,
             query=query,
             citations=MappingProxyType({aliases[i]: i for i in rendered.node_ids}),
+            as_of=as_of,
             **kwargs,
         )
 

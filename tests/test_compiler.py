@@ -516,3 +516,45 @@ def test_search_hits_reach_the_prompt_even_without_a_path():
     assert "lone-answer" not in named.result.citations.values()
     data = guessed.to_json()
     assert verify(f"Doc doc-a [{next(iter(guessed.result.citations))}] is here.", data).findings
+
+
+def test_causal_questions_see_only_facts_valid_at_the_incident():
+    """P12.3: an expired dependency and a change rolled back before the incident are not causes;
+    the live change is, with its value at that time; a later fix is still found."""
+    db = relate.connect(":memory:")
+    day = "2026-12-05T00:00:00Z"
+    nodes = [
+        Node("inc-1", ("Incident",), {"occurred_at": day}),
+        Node("svc-a", ("Service",)),
+        Node("svc-old", ("Service",)),
+        Node("cfg-x", ("Config",), {"updated_at": "2026-10-01T00:00:00Z"}),
+        Node("cfg-y", ("Config",), {"updated_at": "2026-11-20T00:00:00Z"}),
+        Node("pr-x", ("PR",), {"merged_at": "2026-10-01T00:00:00Z"}),
+        Node("pr-rolled", ("PR",), {"merged_at": "2026-11-20T00:00:00Z"}),
+        Node("pr-live", ("PR",), {"merged_at": "2026-12-01T00:00:00Z"}),
+        Node("pr-fix", ("PR",), {"merged_at": "2026-12-06T00:00:00Z"}),
+    ]
+    edges = [
+        Edge("inc-1", "AFFECTED", "svc-a"),
+        Edge("svc-a", "DEPENDS_ON", "svc-old", {"valid_to": "2026-11-01T00:00:00Z"}),  # expired
+        Edge("svc-old", "READS", "cfg-x"),
+        Edge("pr-x", "MODIFIED", "cfg-x", {"value": "1"}),
+        Edge("svc-a", "READS", "cfg-y"),
+        Edge("pr-rolled", "MODIFIED", "cfg-y", {"value": "5", "valid_to": "2026-11-25T00:00:00Z"}),
+        Edge("pr-live", "MODIFIED", "cfg-y", {"value": "60", "valid_from": "2026-12-01T00:00:00Z"}),
+        Edge("inc-1", "RESOLVED_BY", "pr-fix"),
+    ]
+    write_graph(db, Subgraph(nodes, edges))
+    cause = compile_question(db, "Which PR caused inc-1?", max_tokens=450)
+    assert [p.end for p in cause.result.candidates] == ["pr-live"]
+    assert "as_of=2026-12-05T00:00:00Z" in cause.result.text and "value=60" in cause.result.text
+    assert "value=5" not in cause.result.text
+    data = cause.to_json()
+    assert data["as_of"] == "2026-12-05T00:00:00Z"
+    alias = {v: k for k, v in data["aliases"].items()}
+    assert verify(
+        f"PR pr-live [{alias['pr-live']}] modified Config cfg-y [{alias['cfg-y']}].", data
+    ).ok
+    fix = compile_question(db, "Did pr-fix fix inc-1?", max_tokens=450)
+    assert fix.result.status is Status.GROUNDED and fix.result.as_of is None
+    assert "pr-fix" in fix.result.citations.values()

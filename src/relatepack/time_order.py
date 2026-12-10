@@ -54,6 +54,17 @@ def parse_time(value: object, node_id: str, prop: str) -> tuple[datetime, dateti
         raise ValueError(f"{node_id}.{prop} is not an ISO 8601 time: {value!r}") from error
 
 
+def valid_at(edge: Edge, moment: datetime | None) -> bool:
+    """True if the edge holds at the moment: valid_from (included) to valid_to (excluded), a
+    missing end open (P12.3). Without a moment every edge holds."""
+    if moment is None:
+        return True
+    start, end = edge.props.get("valid_from"), edge.props.get("valid_to")
+    if start is not None and parse_time(start, edge.src_id, "valid_from")[0] > moment:
+        return False
+    return end is None or moment < parse_time(end, edge.src_id, "valid_to")[0]
+
+
 def node_time(node: Node, props: Mapping[str, str]) -> tuple[datetime, datetime] | None:
     """Return the node's time, read from the property of its first label that has one."""
     for label in node.labels:
@@ -107,6 +118,7 @@ class PathRule:
     undated: frozenset[str] = frozenset()  # nodes the rule covers that have no time
     follow: frozenset[str] = frozenset()  # direction (P12.1): along the arrow, effect to cause
     against: frozenset[str] = frozenset()
+    as_of: datetime | None = None  # P12.3: a causal question sees only edges valid then
 
     @classmethod
     def build(
@@ -162,6 +174,9 @@ class PathRule:
         if not causal:
             # With a PR as the target, the candidate is the fix, so no anchor is.
             excused = frozenset(ids if target in PRS else ids & {dst for _, dst in opposite})
+        # P12.3: a causal question about an incident is compiled as of that incident.
+        moments = [bounds[i] for i in sorted(incident_anchors) if bounds[i] is not None]
+        as_of = min(moments) if causal and moments else None
         return cls(
             time,
             edge_types,
@@ -173,6 +188,7 @@ class PathRule:
             frozenset(undated),
             follow,
             against,
+            as_of,
         )
 
     @property
@@ -187,7 +203,7 @@ class PathRule:
     def edge_ok(self, edge: Edge) -> bool:
         """Return True if a path may use the edge."""
         allowed = self.edge_types is None or edge.rel_type in self.edge_types
-        return allowed and self._claim_ok(edge)
+        return allowed and self._claim_ok(edge) and valid_at(edge, self.as_of)
 
     def _claim_ok(self, edge: Edge) -> bool:
         """Check a CAUSED_BY or RESOLVED_BY edge against the incident it starts from."""
@@ -264,7 +280,7 @@ class PathRule:
 
         Edge types do not limit the fill: an owner or a policy is useful context next to a proof.
         """
-        if not self._claim_ok(edge):
+        if not self._claim_ok(edge) or not valid_at(edge, self.as_of):
             return False
         if not self._causal and edge.rel_type == OPPOSITE.get(self.time):
             return True  # the prompt itself says that this PR is the cause, not the fix

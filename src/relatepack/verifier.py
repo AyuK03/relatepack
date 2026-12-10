@@ -284,7 +284,8 @@ def packed_graph(compilation: Mapping[str, Any]) -> Subgraph:
         missing = {n.id for n in graph.nodes} - aliases.keys()
         if missing:
             raise ValueError(f"the compilation has no alias for {', '.join(sorted(missing))}")
-        rendered = Renderer(aliases, compilation["budget"], query=query).pack(
+        as_of = compilation.get("as_of")
+        rendered = Renderer(aliases, compilation["budget"], query=query, as_of=as_of).pack(
             graph, parts["proof"], parts["fill"], compilation["status"]
         )
         if (rendered.sha256, rendered.text) != (compilation["sha256"], compilation["ir"]):

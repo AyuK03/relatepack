@@ -75,7 +75,7 @@ uv run relatepack verify --answer answer.txt --compilation compilation.json
 `compile` prints the prompt. Each fact is a relationship between cited entities, and the proof comes first (excerpt):
 
 ```text
-# RelatePack IR  hash=b819b03b0f3a  intent=causal  target=PR  budget=450  used=433  proof_edges=4  fill_edges=3
+# RelatePack IR  hash=94096ba396ae  intent=causal  target=PR  budget=450  used=447  proof_edges=4  fill_edges=3  as_of=2026-11-29T02:00:00Z
 [N695] Incident:INC-88 "504 spike at checkout" (occurred_at=2026-11-29T02:00:00Z, ...) --AFFECTED--> [N851] Service:svc-checkout "checkout-api" ...
 [N570] PR:pr-412 "Reduce auth token TTL" (merged_at=2026-11-28T10:00:00Z, ...) --MODIFIED (diff=3600s -> 60s)--> [N950] Config:cfg-jwt-ttl ...
 [N227] Service:svc-cache "session-cache" ... --READS--> [N950] Config:cfg-jwt-ttl
@@ -273,7 +273,8 @@ On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 3
 | D2, Relate documentation graph; 46 questions frozen | Committed and loading on `relate-db` 1.5.0 |
 | D1, synthetic engineering vault (100 notes) | Committed; its questions are being written |
 | Causal direction: a cause must reach the effect the way an effect spreads | Working (D-058), shared by the packer and the verifier |
-| Time-valid facts, prevention points, graph-drafted answer, constrained output | Planned |
+| Time-valid facts: a causal question sees only what was true when the incident happened | Working (D-061) |
+| Prevention points, graph-drafted answer, constrained output | Planned |
 | Static explorer | Planned |
 
 [docs/PLAN.md](docs/PLAN.md) has every module, step, owner and status.
