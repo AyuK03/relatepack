@@ -2,20 +2,30 @@
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from relatepack.packer import Status
 from relatepack.verifier import ABSTENTION
 
 DEFAULT_MODEL = "qwen2.5:3b"
-INSTRUCTIONS = f"""\
-Answer the question using only the facts below. Each fact is a relationship between two entities.
-Write short sentences. Put the [N...] reference of every entity you mention right after its name.
-If the facts do not answer the question, reply exactly: {ABSTENTION}.
-Example: PR pr-1 [N111] modified Config cfg-a [N222]."""
+# The one instruction every arm gets, word for word (D-039). Everything after it is the arm's own
+# context, which must not contain the marker or a denial phrase (tests/test_abstention.py).
+SHARED_INSTRUCTION = f"""\
+Answer the question using only the context below. Write short sentences.
+If the context does not answer the question, reply exactly: {ABSTENTION}."""
+# RelatePack's context starts by saying how to cite its facts.
+CITATIONS = """\
+Each fact below is a relationship between two entities. Put the [N...] reference of every entity
+you mention right after its name. Example: PR pr-1 [N111] modified Config cfg-a [N222]."""
+# Same for every arm and model: temperature 0, a fixed seed, and a window that holds the largest
+# context of any arm, so no prompt is cut silently (a result records prompt_tokens >= NUM_CTX).
+NUM_CTX = 16384
+OPTIONS = {"temperature": 0, "seed": 0, "num_ctx": NUM_CTX}
 
 # How the stub states a relationship; every phrase is in profiles/verbs.yaml.
 SAYS = {
@@ -68,8 +78,13 @@ def stub_answer(compilation: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def prompt_for(context: str, question: str) -> str:
+    """The prompt every arm sends: the shared instruction, the arm's context, the question."""
+    return f"{SHARED_INSTRUCTION}\n\n{context.rstrip()}\n\nQuestion: {question}\nAnswer:"
+
+
 def build_prompt(compilation: Mapping[str, Any]) -> str:
-    return f"{INSTRUCTIONS}\n\n{compilation['ir']}\nQuestion: {compilation['question']}\nAnswer:"
+    return prompt_for(f"{CITATIONS}\n\n{compilation['ir']}", compilation["question"])
 
 
 def ollama_host() -> str | None:
@@ -87,23 +102,61 @@ def _request(url: str, body: Mapping[str, Any] | None, timeout: float) -> dict[s
         return json.load(response)
 
 
-def ollama_answer(compilation: Mapping[str, Any], *, timeout: float = 300) -> str:
-    """Ask the model in RELATEPACK_MODEL. Raises AnswererUnavailable if OLLAMA_HOST is not usable."""
+@dataclass(frozen=True)
+class Generation:
+    """One model call, with the counts and timings the benchmark reports."""
+
+    text: str
+    model: str
+    prompt_tokens: int  # Ollama's prompt_eval_count: tokens the model read
+    output_tokens: int  # eval_count
+    ttft_ms: float  # client-side, from sending the request to the first non-empty token
+    total_ms: float  # client-side, the whole call
+    load_ms: float  # time Ollama spent loading the model, reported by the server
+
+
+def generate(prompt: str, *, model: str | None = None, timeout: float = 300) -> Generation:
+    """Stream one answer from Ollama. Raises AnswererUnavailable if OLLAMA_HOST is not usable."""
     host = ollama_host()
     if host is None:
         raise AnswererUnavailable("OLLAMA_HOST is not set")
-    model = os.environ.get("RELATEPACK_MODEL") or DEFAULT_MODEL
-    body = {
-        "model": model,
-        "prompt": build_prompt(compilation),
-        "stream": False,
-        "options": {"temperature": 0, "seed": 0},
-    }
+    model = model or os.environ.get("RELATEPACK_MODEL") or DEFAULT_MODEL
+    body = {"model": model, "prompt": prompt, "stream": True, "options": OPTIONS}
     try:
         _request(f"{host}/api/version", None, 2)
-        reply = _request(f"{host}/api/generate", body, timeout)
-        return reply["response"].strip() + "\n"
+        request = urllib.request.Request(
+            f"{host}/api/generate", json.dumps(body).encode(), {"Content-Type": "application/json"}
+        )
+        parts, first, last = [], None, {}
+        started = time.perf_counter()
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            for line in response:
+                if not line.strip():
+                    continue
+                chunk = json.loads(line)
+                if chunk.get("error"):
+                    raise AnswererUnavailable(f"Ollama refused {model}: {chunk['error']}")
+                if chunk.get("response"):
+                    first = first or time.perf_counter()
+                    parts.append(chunk["response"])
+                if chunk.get("done"):
+                    last = chunk
+        ended = time.perf_counter()
     except urllib.error.HTTPError as error:
         raise AnswererUnavailable(f"Ollama refused {model}: {error}") from error
     except (OSError, ValueError, KeyError) as error:
         raise AnswererUnavailable(f"Ollama at {host} did not answer: {error}") from error
+    return Generation(
+        text="".join(parts).strip() + "\n",
+        model=model,
+        prompt_tokens=int(last.get("prompt_eval_count", 0)),
+        output_tokens=int(last.get("eval_count", 0)),
+        ttft_ms=round(((first or ended) - started) * 1000, 1),
+        total_ms=round((ended - started) * 1000, 1),
+        load_ms=round(last.get("load_duration", 0) / 1e6, 1),
+    )
+
+
+def ollama_answer(compilation: Mapping[str, Any], *, timeout: float = 300) -> str:
+    """Ask the model in RELATEPACK_MODEL. Raises AnswererUnavailable if OLLAMA_HOST is not usable."""
+    return generate(build_prompt(compilation), timeout=timeout).text

@@ -4,7 +4,15 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from relatepack.answer import AnswererUnavailable, ollama_answer, ollama_host, stub_answer
+from relatepack.answer import (
+    OPTIONS,
+    SHARED_INSTRUCTION,
+    AnswererUnavailable,
+    generate,
+    ollama_answer,
+    ollama_host,
+    stub_answer,
+)
 from relatepack.compiler import compile_question
 from relatepack.cypher import write_graph
 from relatepack.graph import Edge, Node, Subgraph
@@ -47,21 +55,26 @@ def test_ollama_needs_a_reachable_host(compilation, monkeypatch):
 
 
 def test_ollama_request(compilation, monkeypatch):
-    """A local stand-in for the server: the request is deterministic and holds the prompt."""
+    """A local stand-in for the server: the request is deterministic and holds the prompt, and the
+    streamed answer comes back with the model's own token counts and the timings."""
     seen = []
 
     class Handler(BaseHTTPRequestHandler):
-        def reply(self, body):
+        def reply(self, *bodies):
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(json.dumps(body).encode())
+            self.wfile.write(b"".join(json.dumps(b).encode() + b"\n" for b in bodies))
 
         def do_GET(self):
             self.reply({"version": "0"})
 
         def do_POST(self):
             seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-            self.reply({"response": " INC-88 [N695] was resolved by pr-415 [N395]. "})
+            self.reply(
+                {"response": " INC-88 [N695] was resolved", "done": False},
+                {"response": " by pr-415 [N395]. ", "done": False},
+                {"response": "", "done": True, "prompt_eval_count": 321, "eval_count": 12},
+            )
 
         def log_message(self, *args):
             pass
@@ -72,12 +85,17 @@ def test_ollama_request(compilation, monkeypatch):
         monkeypatch.setenv("OLLAMA_HOST", f"http://127.0.0.1:{server.server_port}/")
         monkeypatch.setenv("RELATEPACK_MODEL", "test-model")
         answer = ollama_answer(compilation)
+        generation = generate("Say hi.")
     finally:
         server.shutdown()
         server.server_close()
     assert answer == "INC-88 [N695] was resolved by pr-415 [N395].\n"
     assert verify(answer, compilation).ok
     assert seen[0]["model"] == "test-model"
-    assert seen[0]["options"] == {"temperature": 0, "seed": 0}
+    assert seen[0]["options"] == OPTIONS == {"temperature": 0, "seed": 0, "num_ctx": 16384}
+    assert seen[0]["stream"] is True
+    assert seen[0]["prompt"].startswith(SHARED_INSTRUCTION)
     assert compilation["ir"] in seen[0]["prompt"]
     assert compilation["question"] in seen[0]["prompt"]
+    assert (generation.prompt_tokens, generation.output_tokens) == (321, 12)
+    assert 0 <= generation.ttft_ms <= generation.total_ms

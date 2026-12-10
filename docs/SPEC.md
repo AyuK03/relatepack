@@ -551,6 +551,8 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 | I | Graph draft with no model, to separate the graph's accuracy from the model's | P0 |
 | J | RelatePack without constrained output | P0 |
 
+How the arms are built (D-048): one chunk per node with the node's own properties; embeddings from `nomic-embed-text`, held with the chunks in a separate Relate store per dataset with vector and full-text indexes. A and D use Relate's vector index; B uses Relate's own hybrid search (`COMBINE` of vector and full-text, `WRRF`); C uses RelatePack's anchors and is cut at RelatePack's budget; D adds up to 20 links per retrieved node; H applies the verifier gate to G's reply. Every arm gets the same instruction, model options and window (`num_ctx` 16384); time to first token comes from each question's first run, with the model unloaded before a run (D-047). The test split runs only after the method is finished, once per dataset and model (D-049).
+
 ### Questions
 
 - At least 40 per dataset; D1 has 60, including the trap questions and at least 8 "not enough information" questions.
