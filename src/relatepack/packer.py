@@ -129,6 +129,34 @@ def find_bridges(
     return Bridges(tuple(paths), tuple(missing))
 
 
+def prevention_points(
+    graph: Subgraph,
+    cause: str,
+    effect: str,
+    *,
+    max_hops: int = MAX_HOPS,
+    rule: PathRule = ANY_PATH,
+) -> tuple[Edge, ...] | None:
+    """The links whose removal leaves no valid route of at most max_hops from cause to effect
+    (P12.4), on the graph as given, which should be the time-valid candidate graph.
+
+    CAUSED_BY is left out: it records the conclusion, not a mechanism. Such a link lies on every
+    valid route, so only the shortest route's links are tested. Returns None when there is no route
+    at all, and () when another route remains whichever link is removed ("no single prevention
+    point"). The claim holds for this graph and this hop limit only.
+    """
+    mechanism = Subgraph(graph.nodes, [e for e in graph.edges if e.rel_type != "CAUSED_BY"])
+    route = shortest_bridge(mechanism, cause, effect, max_hops=max_hops, rule=rule)
+    if route is None:
+        return None
+    points = []
+    for edge in route.edges:
+        without = Subgraph(mechanism.nodes, [e for e in mechanism.edges if e != edge])
+        if shortest_bridge(without, cause, effect, max_hops=max_hops, rule=rule) is None:
+            points.append(edge)
+    return tuple(sorted(points, key=lambda e: e.sort_key))
+
+
 def find_candidates(
     graph: Subgraph,
     anchor: str,

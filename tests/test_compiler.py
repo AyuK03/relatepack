@@ -558,3 +558,13 @@ def test_causal_questions_see_only_facts_valid_at_the_incident():
     fix = compile_question(db, "Did pr-fix fix inc-1?", max_tokens=450)
     assert fix.result.status is Status.GROUNDED and fix.result.as_of is None
     assert "pr-fix" in fix.result.citations.values()
+
+
+def test_causal_compilations_carry_prevention_points(seed_db):
+    """P12.4: the compilation names the links whose removal cuts every valid route from the cause
+    to the incident; the prompt itself is unchanged."""
+    data = compile_question(seed_db, "Which PR caused INC-88?", max_tokens=450).to_json()
+    assert data["prevention"]["cause"] == "pr-412" and data["prevention"]["effect"] == "INC-88"
+    assert ["pr-412", "MODIFIED", "cfg-jwt-ttl"] in data["prevention"]["links"]
+    lookup = compile_question(seed_db, "Who owns checkout-api?", max_tokens=450).to_json()
+    assert lookup["prevention"] is None

@@ -276,7 +276,7 @@ On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 3
 | Time-valid facts: a causal question sees only what was true when the incident happened | Working (D-061) |
 | Graph-drafted answer: the graph's own checked answer, with no model (arm I) | Working (D-062) |
 | Constrained output: the model may cite only the prompt's own facts (arm G on D1; arm J without it) | Built (D-063), checked on a real model after the D2 runs |
-| Prevention points | Planned |
+| Prevention points: the links whose removal would cut every valid route from cause to incident | Working (D-064) in the compilation file and `compile` output; not yet benchmarked |
 | Static explorer | Planned |
 
 [docs/PLAN.md](docs/PLAN.md) has every module, step, owner and status.

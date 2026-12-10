@@ -327,3 +327,55 @@ def test_causal_direction_matches_brute_force():
         kept += bool(path)
         ruled_out += bool(plain and not path)
     assert kept > 0 and ruled_out > 0  # paths both kept and ruled out by the direction
+
+
+def test_prevention_points_match_brute_force():
+    """P12.4: a link is a prevention point exactly when every valid route without CAUSED_BY uses
+    it; with a redundant route there is none, and with no route the answer is None."""
+    from relatepack.packer import prevention_points
+
+    rng = random.Random(2)
+    time = TimeRule.CAUSE_NOT_AFTER_INCIDENT
+    some = none_single = 0
+    for _ in range(400):
+        nodes, edges = random_graph(rng)
+        graph = Subgraph(nodes, edges)
+        rule = PathRule.build(graph, ["n0", "n7"], time, follow=FOLLOW, against=AGAINST)
+        found = prevention_points(graph, "n0", "n7", rule=rule)
+        mechanism = Subgraph(nodes, [e for e in edges if e.rel_type != "CAUSED_BY"])
+        routes = []
+
+        def walk(node_id, visited, walked, mechanism=mechanism, routes=routes):
+            if node_id == "n7":
+                if is_valid(mechanism, ("n0", "n7"), visited, walked, time) and reads_one_way(
+                    "n0", walked
+                ):
+                    routes.append(set(walked))
+                return
+            if len(walked) == 4:
+                return
+            for edge in mechanism.edges_at(node_id):
+                other = edge.other(node_id)
+                if other not in visited:
+                    walk(other, (*visited, other), (*walked, edge))
+
+        walk("n0", ("n0",), ())
+        if not routes:
+            assert found is None
+            continue
+        expected = sorted(set.intersection(*routes), key=lambda e: e.sort_key)
+        assert list(found) == expected
+        some += bool(found)
+        none_single += not found
+    assert some > 0 and none_single > 0  # both cases occur in the sample
+
+
+def test_a_redundant_route_means_no_single_prevention_point():
+    from relatepack.packer import prevention_points
+
+    nodes = [Node(i, ("Service",)) for i in ("a", "b", "c", "d")]
+    one = Subgraph(nodes, [Edge("a", "DEPENDS_ON", "b"), Edge("b", "DEPENDS_ON", "d")])
+    assert prevention_points(one, "a", "d") == tuple(one.edges)
+    two = Subgraph(nodes, [*one.edges, Edge("a", "DEPENDS_ON", "c"), Edge("c", "DEPENDS_ON", "d")])
+    assert prevention_points(two, "a", "d") == ()
+    assert prevention_points(Subgraph(nodes, []), "a", "d") is None

@@ -45,6 +45,12 @@ def _compile(args: argparse.Namespace) -> int:
     text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     args.out.write_text(text, encoding="utf-8")
     print(data["ir"], end="")
+    if data.get("prevention") and data["prevention"]["links"] is not None:
+        links = data["prevention"]["links"]
+        found = "; ".join(f"{s} {r} {d}" for s, r, d in links) or "none: another route remains"
+        print(
+            f"prevention points ({data['prevention']['cause']} to {data['prevention']['effect']}): {found}"
+        )
     if answer is not None:
         args.answer.write_text(answer, encoding="utf-8")
         print(f"\n{answer}", end="")

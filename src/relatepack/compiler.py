@@ -24,7 +24,16 @@ from relatepack.intent import (
     classify,
     default_profile,
 )
-from relatepack.packer import MAX_HOPS, Bridges, PackResult, Path, Status, pack, shortest_bridge
+from relatepack.packer import (
+    MAX_HOPS,
+    Bridges,
+    PackResult,
+    Path,
+    Status,
+    pack,
+    prevention_points,
+    shortest_bridge,
+)
 from relatepack.render import make_aliases
 from relatepack.time_order import CHANGED_BY, CLAIM, CONFIGS, INCIDENTS, PRS, PathRule
 
@@ -169,6 +178,9 @@ class Compilation:
     stats: Stats
     warnings: tuple[str, ...] = ()
     matches: tuple[AnchorMatch, ...] = ()
+    # P12.4: for a causal question, the links whose removal leaves no valid route from the cause
+    # to the incident; empty means another route remains. None when not computed.
+    prevention: dict[str, Any] | None = None
 
     def to_json(self) -> dict[str, Any]:
         """Return everything the verifier needs, so an answer can be checked without the store."""
@@ -212,6 +224,7 @@ class Compilation:
             ],
             "time_unknown": list(r.time_unknown),
             "warnings": list(self.warnings),
+            "prevention": self.prevention,
             "stats": asdict(self.stats),
         }
 
@@ -659,7 +672,21 @@ def compile_question(
         )
         if result.status is Status.UNCONNECTED:
             warnings += ("the anchors do not connect: the prompt holds the facts nearest each one",)
-        return Compilation(question, result, stats, warnings + result.warnings, matches)
+        prevention = None
+        if query.intent is Intent.CAUSAL and result.status is Status.GROUNDED:
+            effect = next(iter(sorted(rule.incident_anchors & set(anchors))), None)
+            if result.candidates:
+                cause = result.candidates[0].end
+            else:
+                cause = next((a for a in anchors if a != effect), None)
+            if effect and cause:
+                links = prevention_points(graph, cause, effect, rule=rule)
+                prevention = {
+                    "cause": cause,
+                    "effect": effect,
+                    "links": None if links is None else [list(e.key) for e in links],
+                }
+        return Compilation(question, result, stats, warnings + result.warnings, matches, prevention)
 
     # D-060: when search found the anchors, its top hits also go into the prompt as nodes.
     guessed = bool(matches) and all(m.by == "hybrid" for m in matches)
