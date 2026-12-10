@@ -65,7 +65,7 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 
 | # | Module | Priority | Status | Owner | Plan steps |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M1 | P4.4 |
+| 1 | Adapters (`src/relatepack/adapters/`) | P0 | Built | M1 | P4.4 |
 | 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | In progress: exact anchors; works on the seed graph | M1 | P5.0 to P5.2 |
 | 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Built; causal direction to fix | M1 | P2.1 to P2.6, P12.1 |
 | 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Done: seven checks, grounding score and gate; measured on the seed graph | M1 | P6.0 to P6.2 |
@@ -141,7 +141,7 @@ Audited against the repo on 8 Dec 2026.
 | P4.1 | M2 | P1.2, P1.3, P1.4 | D1 is in `data/vault/`: about 50 notes and 8 services per the spec schema, with 15+ traps per the spec's trap table. The trap list is in `data/traps/`, committed on `m2/d1-vault` and kept off Member 1's disk until Stage 2 (D-044). `data/eng_vault.rl` and `data/MANIFEST.json` are built; the vault is committed after the first open. **Schema addition (8 Dec, from P2.6):** resolved incidents link to their fix with `(Incident)-[:RESOLVED_BY]->(PR)`, where the PR's `merged_at` is not before `occurred_at`. **Schema addition (9 Dec, for Phase 12):** validity intervals, the value each `MODIFIED` edge set, resolved past incidents, and no `CAUSED_BY` on incidents used in root-cause questions; see "Data and schema" in the spec. New trap types: expired dependency, redundant route, and the same pattern with a different cause | [x] | m2/d1-vault | 2026-12-09 |
 | P4.2 | M1 | P1.1 | D2 (Relate docs graph) has a fetch script (`python -m relatepack.d2 fetch`, pinned by SHA-256) and loads into its own `.rl` (`build`); the licence allows a copy, which is committed in `data/external/d2/` with its licence (Q-004, D-035) | [x] | m1/d2-docs-graph | 2026-12-09 |
 | P4.3 | M1 (from M2) | P1.2 | D3 (relate-ideas vault, CC-BY-4.0) has a fetch script and a `.rl`. First dataset to cut | [ ] | | |
-| P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` only if time allows | [ ] | | |
+| P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` only if time allows. Built as `src/relatepack/adapters.py`: `open_source` takes a store or a vault folder; `schema` reads labels and types. No Obsidian adapter: a vault is already markdown | [x] | m1/night | 2026-12-11 |
 
 ## Phase 5: Compiler integration
 
@@ -289,3 +289,4 @@ Cut from the top first:
 | 2026-12-10 | Audit | pending | Repo audit fixes: a cut-off model stream is an error, not a 0-token answer; a half-written raw line no longer stops a resume; the three unimplemented commands are gone; `polars` removed; one vector query for arms A and D; budget runs left out of the main tables; command line and MCP use the benchmark's search (D-053). |
 | 2026-12-10 | P8.2 | pending | D2 test split run once on the 3B model under the frozen protocol (D-055); raw replies and summaries committed, README tables generated. |
 | 2026-12-11 | P12.1, D-056 to D-058 | pending | Causal direction built and shared with the verifier (D-058); timing rule with no cross-arm caching (D-056); headline that holds and generated result sentence (D-057). |
+| 2026-12-11 | P4.4 | pending | Adapters: `--store` takes a Relate store or a markdown vault folder, which is built into a temporary store and never written; the vault build moved to `src/relatepack/vault.py`, with `scripts/build_store.py` kept as its command. |

@@ -12,22 +12,21 @@ from pathlib import Path
 
 import relate
 
-from relatepack import doctor, view
+from relatepack import adapters, doctor, view
 from relatepack.answer import AnswererUnavailable, ollama_answer, stub_answer
 from relatepack.compiler import FORMAT, compile_question
 from relatepack.cypher import open_fixture
 from relatepack.search import search_for
-from relatepack.store import open_store
 from relatepack.verifier import verify
 
 ANSWERERS = {"stub": stub_answer, "ollama": ollama_answer}
 
 
 def open_source(store: str) -> relate.Connection:
-    """Open the seed fixture in memory, or an existing store read-only."""
+    """Open the seed fixture in memory, a store read-only, or a markdown vault (P4.4)."""
     if store == "fixture":
         return open_fixture()
-    return open_store(store)
+    return adapters.open_source(store)
 
 
 def _compile(args: argparse.Namespace) -> int:

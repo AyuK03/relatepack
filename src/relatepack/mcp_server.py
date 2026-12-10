@@ -17,6 +17,7 @@ from typing import Any
 import relate
 from mcp.server.mcpserver import MCPServer
 
+from relatepack import adapters
 from relatepack.compiler import compile_question
 from relatepack.cypher import open_fixture, plain
 from relatepack.datasets import ROOT
@@ -96,19 +97,14 @@ def schema() -> str:
     """The store's labels and relationship types, with counts."""
     db = _open()
     try:
-        labels = db.execute(
-            "MATCH (n:Entity) UNWIND labels(n) AS label RETURN label, count(*) AS n ORDER BY label"
-        ).fetchall()
-        types = db.execute(
-            "MATCH ()-[r]->() RETURN type(r) AS type, count(*) AS n ORDER BY type"
-        ).fetchall()
+        found = adapters.schema(db)
     finally:
         db.close()
     return json.dumps(
         {
             "store": store_path(),
-            "labels": {r["label"]: r["n"] for r in labels},
-            "relationship_types": {r["type"]: r["n"] for r in types},
+            "labels": found.labels,
+            "relationship_types": found.relationship_types,
         },
         indent=1,
     )

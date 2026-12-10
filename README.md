@@ -166,7 +166,7 @@ uv run relatepack compile "Which flags does relate query have?" --store data/d2_
 uv run relatepack verify --answer answer.txt --compilation compilation.json
 ```
 
-`--store` takes any Relate store whose nodes have the label `:Entity` and an `id`. A store with its own schema gets a generic profile: every question is a lookup, and targets come from its labels.
+`--store` takes any Relate store whose nodes have the label `:Entity` and an `id`, or a folder of markdown notes such as `data/vault`, which is built into a temporary store first (it needs the Relate CLI, and the notes are never changed). A store with its own schema gets a generic profile: every question is a lookup, and targets come from its labels.
 
 To run the benchmark yourself, install [Ollama](https://ollama.com), pull the models, build the baselines' index and run a split. The test split runs only once, under the committed protocol; the dev split can be run any time:
 
