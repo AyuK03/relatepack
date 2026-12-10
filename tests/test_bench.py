@@ -14,6 +14,7 @@ from relatepack.baselines.index import check_index
 from relatepack.cypher import FIXTURE
 from relatepack.scoring import names, node_aliases, score_reply
 from relatepack.search import search_words
+from relatepack.tokens import count_tokens
 
 
 @pytest.mark.parametrize(
@@ -86,6 +87,9 @@ def test_baseline_arms(bench_sources):
     assert len(a.node_ids) == baseline.TOP_K and a.text.startswith("Context:\n[1] ")
     b = baseline.hybrid_top_k(sources, question)
     assert len(b.node_ids) == baseline.TOP_K and "INC-88" in b.node_ids
+    small = baseline.hybrid_top_k(sources, question, budget=80)
+    assert 0 < len(small.node_ids) < len(b.node_ids) and count_tokens(small.text) <= 80
+    assert small.node_ids == b.node_ids[: len(small.node_ids)]  # whole chunks, in rank order
     c = baseline.two_hop_dump(sources, question, budget=120)
     assert c.node_ids[0] == "INC-88" and "INC-88 RESOLVED_BY pr-415" in c.text  # nearest first
     assert len(baseline.two_hop_dump(sources, question, budget=2000).node_ids) > len(c.node_ids)
@@ -210,3 +214,28 @@ def test_index_build_resumes_from_its_cache(bench_dataset, tmp_path, monkeypatch
     assert len(chunks) > 8 and sum(calls[2:]) == len(chunks) - 4  # first batch was cached
     calls.clear()
     assert index.cached_vectors(chunks, cache, flaky, "fake", pause=0) == vectors and calls == []
+
+
+def test_budget_curve_from_tagged_dev_runs():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "make_report", bench.ROOT / "eval" / "make_report.py"
+    )
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)
+
+    def result(arm, budget, k):
+        summary = {
+            "accuracy": {"run1": {"k": k, "n": 4, "rate": k / 4}},
+            "prompt_tokens": {"median": budget - 9},
+        }
+        return {"split": "dev", "tag": f"budget{budget}", "arm": arm, "summary": summary}
+
+    rows = [result(a, b, k) for a in "BCG" for b, k in ((150, 1), (450, 3))]
+    rows.append({**result("G", 300, 2), "split": "test"})  # test runs never enter the curve
+    points = report.curve_points(rows)
+    assert points["G"] == [(150, 0.25, 141), (450, 0.75, 441)]
+    svg = report.curve_svg(points)
+    assert svg.count("<polyline") == 3 and svg.startswith("<svg")
+    assert "| G | 25% (141) | 75% (441) |" in report.curve_table(points)

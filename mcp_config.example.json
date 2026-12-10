@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "relatepack": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/relatepack", "python", "-m", "relatepack.mcp_server"],
+      "env": {"RELATEPACK_STORE": "data/eng_vault.rl"}
+    }
+  }
+}

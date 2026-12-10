@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "eval" / "results"
 MAIN, EVAL = ROOT / "README.md", ROOT / "eval" / "README.md"
 MARK = "benchmark-results"
+CURVE_MARK = "budget-curve"
+CURVE_SVG = ROOT / "docs" / "budget-curve.svg"
+CURVE_ARMS = {"B": "#2a6fdb", "C": "#c77c02", "G": "#1a9e5c"}  # colour-blind-safe trio
 
 
 def load(folder: Path = RESULTS) -> list[dict[str, Any]]:
@@ -81,8 +84,84 @@ def table(results: Iterable[Mapping[str, Any]]) -> str:
     return "\n".join(parts).rstrip()
 
 
-def with_table(text: str, body: str) -> str:
-    start, end = f"<!-- {MARK}:start -->", f"<!-- {MARK}:end -->"
+def curve_points(results: Iterable[Mapping[str, Any]]) -> dict[str, list[tuple[int, float, Any]]]:
+    """Arm to (budget, accuracy, median prompt tokens), from dev runs tagged budgetNNN."""
+    points: dict[str, list[tuple[int, float, Any]]] = defaultdict(list)
+    for r in results:
+        tag = r.get("tag", "")
+        if r["split"] == "dev" and tag.startswith("budget") and r["arm"] in CURVE_ARMS:
+            s = r["summary"]
+            rate = s["accuracy"]["run1"]["rate"] or 0.0
+            points[r["arm"]].append(
+                (int(tag.removeprefix("budget")), rate, s["prompt_tokens"]["median"])
+            )
+    return {arm: sorted(v) for arm, v in sorted(points.items())}
+
+
+def curve_table(points: Mapping[str, list[tuple[int, float, Any]]]) -> str:
+    if not points:
+        return "No budget-curve runs yet."
+    budgets = sorted({b for v in points.values() for b, *_ in v})
+    head = "| Arm | " + " | ".join(f"{b} tokens" for b in budgets) + " |"
+    rows = [head, "|" + " --- |" * (len(budgets) + 1)]
+    for arm, values in points.items():
+        by = {b: (a, m) for b, a, m in values}
+        cells = [f"{round(100 * by[b][0])}% ({by[b][1]:,})" if b in by else "–" for b in budgets]
+        rows.append(f"| {arm} | " + " | ".join(cells) + " |")
+    return "\n".join(rows) + "\n\nEach cell: share correct on the first run (median prompt tokens)."
+
+
+def curve_svg(points: Mapping[str, list[tuple[int, float, Any]]]) -> str:
+    """A plain SVG line chart: accuracy against budget, one line per arm, no plotting library."""
+    w, h, left, right, top, bottom = 560, 320, 56, 96, 20, 44
+    budgets = sorted({b for v in points.values() for b, *_ in v}) or [150, 1200]
+    lo, hi = min(budgets), max(budgets)
+
+    def x(b: float) -> float:
+        return left + (b - lo) / ((hi - lo) or 1) * (w - left - right)
+
+    def y(a: float) -> float:
+        return top + (1 - a) * (h - top - bottom)
+
+    out = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" '
+            'font-family="sans-serif" font-size="12" role="img" '
+            'aria-label="Accuracy against prompt budget">'
+        ),
+        f'<rect width="{w}" height="{h}" fill="white"/>',
+    ]
+    for tick in (0, 0.25, 0.5, 0.75, 1):
+        out.append(
+            f'<line x1="{left}" x2="{w - right}" y1="{y(tick):.1f}" y2="{y(tick):.1f}" stroke="#ddd"/>'
+        )
+        out.append(
+            f'<text x="{left - 6}" y="{y(tick) + 4:.1f}" text-anchor="end">{round(tick * 100)}%</text>'
+        )
+    for b in budgets:
+        out.append(f'<text x="{x(b):.1f}" y="{h - bottom + 16}" text-anchor="middle">{b}</text>')
+    out.append(
+        f'<text x="{(left + w - right) / 2}" y="{h - 8}" text-anchor="middle">Prompt budget (tokens)</text>'
+    )
+    for i, (arm, values) in enumerate(points.items()):
+        colour = CURVE_ARMS[arm]
+        line = " ".join(f"{x(b):.1f},{y(a):.1f}" for b, a, _ in values)
+        out.append(f'<polyline points="{line}" fill="none" stroke="{colour}" stroke-width="2.5"/>')
+        out += [
+            f'<circle cx="{x(b):.1f}" cy="{y(a):.1f}" r="3.5" fill="{colour}"/>'
+            for b, a, _ in values
+        ]
+        ly = top + 16 + 20 * i
+        out.append(
+            f'<line x1="{w - right + 12}" x2="{w - right + 30}" y1="{ly}" y2="{ly}" stroke="{colour}" stroke-width="2.5"/>'
+        )
+        out.append(f'<text x="{w - right + 36}" y="{ly + 4}">{arm}</text>')
+    out.append("</svg>")
+    return "\n".join(out) + "\n"
+
+
+def with_table(text: str, body: str, mark: str = MARK) -> str:
+    start, end = f"<!-- {mark}:start -->", f"<!-- {mark}:end -->"
     before, rest = text.split(start)
     return f"{before}{start}\n{body}\n{end}{rest.split(end)[1]}"
 
@@ -93,10 +172,18 @@ def main(argv: list[str]) -> int:
         MAIN: table(r for r in results if r["split"] == "test"),
         EVAL: table(results),
     }
+    points = curve_points(results)
     stale = []
+    svg = curve_svg(points) if points else None
+    if svg is not None and (not CURVE_SVG.exists() or CURVE_SVG.read_text("utf-8") != svg):
+        stale.append(CURVE_SVG.relative_to(ROOT).as_posix())
+        if "--check" not in argv:
+            CURVE_SVG.write_text(svg, "utf-8")
     for path, body in updates.items():
         text = path.read_text("utf-8")
         new = with_table(text, body)
+        if path == EVAL:
+            new = with_table(new, curve_table(points), CURVE_MARK)
         if new != text:
             stale.append(path.relative_to(ROOT).as_posix())
             if "--check" not in argv:

@@ -55,9 +55,20 @@ def vector_top_k(sources: Sources, question: str) -> Context:
     return _numbered(_vector_rows(sources, question, TOP_K))
 
 
-def hybrid_top_k(sources: Sources, question: str) -> Context:
-    """Arm B: Relate's own hybrid search, full text and vector fused by weighted reciprocal rank."""
-    return _numbered(HybridSearch(sources.chunks, sources.embedder).top(question, TOP_K))
+def hybrid_top_k(sources: Sources, question: str, *, budget: int | None = None) -> Context:
+    """Arm B: Relate's own hybrid search, full text and vector fused by weighted reciprocal rank.
+
+    With a budget (the budget curve, SPEC "Outputs"), whole chunks are kept in rank order while the
+    context fits, from up to 4 * TOP_K hits, so B is compared with G and C at the same size."""
+    search = HybridSearch(sources.chunks, sources.embedder)
+    if budget is None:
+        return _numbered(search.top(question, TOP_K))
+    kept: list[dict[str, object]] = []
+    for row in search.top(question, 4 * TOP_K):
+        if count_tokens(_numbered([*kept, row]).text) > budget:
+            break
+        kept.append(row)
+    return _numbered(kept)
 
 
 def _node_lines(db: relate.Connection, ids: list[str]) -> dict[str, str]:

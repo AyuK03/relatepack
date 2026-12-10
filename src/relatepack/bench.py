@@ -103,6 +103,8 @@ def prepare(arm: str, question: str, sources: baseline.Sources, budget: int = BU
     }
     if arm == "C":
         context = baseline.two_hop_dump(sources, question, budget=budget)
+    elif arm == "B" and budget != BUDGET:
+        context = baseline.hybrid_top_k(sources, question, budget=budget)
     else:
         context = make[arm](sources, question)
     ms = (time.perf_counter() - started) * 1000
@@ -135,6 +137,7 @@ def run_arms(
     progress: Callable[[str], None] = print,
     pause: float = 0.0,
     tag: str = "",
+    budget: int = BUDGET,
 ) -> dict[str, Path]:
     """Ask every question with every arm, runs times. Order: run, then question, then arm, so no
     prompt follows itself and only a question's first run is timed (D-047)."""
@@ -154,7 +157,7 @@ def run_arms(
                     continue
                 base = "G" if arm == "H" else arm
                 if base not in asked:
-                    prepared = prepare(base, q["question"], sources)
+                    prepared = prepare(base, q["question"], sources, budget)
                     asked[base] = (prepared, generator(prepared.prompt))
                     if pause:
                         time.sleep(pause)  # lets a laptop cool between model calls

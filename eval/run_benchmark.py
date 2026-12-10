@@ -55,6 +55,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--test", action="store_true", help="confirm a test-split run")
     parser.add_argument("--pause", type=float, default=1.0, help="seconds between model calls")
     parser.add_argument("--tag", default="", help="a dev tuning round, such as round1 (D-051)")
+    parser.add_argument(
+        "--budget", type=int, default=bench.BUDGET, help="token budget (B, C, G, H)"
+    )
     args = parser.parse_args(argv)
     dataset = DATASETS[args.dataset]
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
@@ -72,6 +75,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.model not in digests:
         raise SystemExit(f"{args.model} is not pulled: ollama pull {args.model}")
     env = bench.environment(dataset, args.model, digests)
+    env["budget"] = args.budget
+    if args.budget != bench.BUDGET and not args.tag:
+        raise SystemExit("a run at another budget needs a tag, such as budget300")
     if args.split == "test" and args.tag:
         raise SystemExit("the test split runs once, untagged")
     if args.split == "test":
@@ -111,6 +117,7 @@ def main(argv: list[str] | None = None) -> int:
             out=OUT,
             pause=args.pause,
             tag=args.tag,
+            budget=args.budget,
         )
     finally:
         store.close()
