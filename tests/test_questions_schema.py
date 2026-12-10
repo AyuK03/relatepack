@@ -17,6 +17,7 @@ FIELDS = {
     "gold_node_ids": list,
     "expects_abstain": bool,
     "gold_chain": list,
+    "needs_chain": (bool, type(None)),
     "gold_prevention": (list, str),
     "gold_rule": str,
     "as_of": str,
@@ -54,6 +55,8 @@ def validate_question(item: Any, index: int = 0) -> None:
         fail("gold_node_ids and gold_chain must hold non-empty ids")
     if len(item["gold_chain"]) == 1:
         fail("gold_chain needs at least two ids")
+    if (item["needs_chain"] is None) != (len(item["gold_chain"]) < 3):
+        fail("needs_chain is true or false for a chain of two or more hops, and null otherwise")
     prevention = item["gold_prevention"]
     if isinstance(prevention, str):
         if prevention not in {"", "none"}:
@@ -92,6 +95,7 @@ def abstain_question() -> dict[str, Any]:
         "gold_node_ids": [],
         "expects_abstain": True,
         "gold_chain": [],
+        "needs_chain": None,
         "gold_prevention": "",
         "as_of": "",
     }
@@ -114,6 +118,8 @@ def test_readme_example_and_an_abstain_question_are_valid():
         {"gold_prevention": "unknown"},
         {"as_of": "2026-11-28 12:00"},
         {"gold_cahin": []},
+        {"needs_chain": None},
+        {"gold_chain": ["pr-412", "jwt_ttl"], "needs_chain": True},
     ],
     ids=[
         "split",
@@ -126,6 +132,8 @@ def test_readme_example_and_an_abstain_question_are_valid():
         "prevention text",
         "as_of form",
         "unknown field",
+        "needs_chain missing for a long chain",
+        "needs_chain on a one-hop chain",
     ],
 )
 def test_invalid_question_is_refused(change):
