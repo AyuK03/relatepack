@@ -554,6 +554,7 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 ### Questions
 
 - At least 40 per dataset; D1 has 60, including the trap questions and at least 8 "not enough information" questions.
+- D2 has 46: 10 one-hop, 12 two-hop, 16 three-to-four-hop and 8 negative; 14 dev and 32 test; `needs_chain` true on 11 and false on 17 (D-040, D-041).
 - Written by a teammate who did not build the data, and frozen in git (commit hash recorded) before any weight tuning.
 - Split 30% dev, used only for tuning scoring weights, and 70% test, the only numbers reported.
 - Groups: one hop, two hops, three to four hops, policy, negative. A question's hop group follows the length of its gold chain in the store.

@@ -12,9 +12,14 @@ docs is typed by hand: every one comes from a script in this folder.
 
 ## How the questions were written
 
-The D2 questions were drafted with AI help from the public Relate documentation, then edited and
-adopted by Member 1 before any system ran on them. Every gold id and every step of every gold chain
-is checked against the built D2 store (`tests/test_question_gold_ids.py`).
+The D2 questions, including the six `needs_chain` questions d2-041 to d2-046 added later (D-041), were
+drafted with AI help from the public Relate documentation, then edited and adopted by Member 1 before
+any system ran on them. Every gold id and every step of every gold chain is checked against
+the built D2 store (`tests/test_question_gold_ids.py`).
+
+| Dataset | Questions | One-hop | Two-hop | Three-to-four-hop | Negative | Dev | Test | `needs_chain` true | `needs_chain` false |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D2 | 46 | 10 | 12 | 16 | 8 | 14 | 32 | 11 | 17 |
 
 ## Question checks
 
@@ -32,5 +37,5 @@ by `uv run python eval/check_questions.py eval/questions/d2.jsonl --store data/d
 <!-- question-checks:start -->
 | File | Questions | Longest title echo (fails at 3) | Longest answer echo (fails at 6) | Term words used | Failing |
 | --- | --- | --- | --- | --- | --- |
-| `eval/questions/d2.jsonl` | 40 | 2 | 5 | 0 | none |
+| `eval/questions/d2.jsonl` | 46 | 2 | 5 | 0 | none |
 <!-- question-checks:end -->

@@ -24,7 +24,7 @@
 
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
-| M1 | P7.1 D2 questions: review the 40 questions, then freeze (P7.2) | P4.4 adapters, P3.3 MCP, D1 questions once D1 is merged | D1 questions wait for P4.1 (`m2/d1-vault`) |
+| M1 | P7.1 D2 questions: review the 46 questions, then freeze (P7.2) | P4.4 adapters, P3.3 MCP, D1 questions once D1 is merged | D1 questions wait for P4.1 (`m2/d1-vault`) |
 | M2 | P12.1 causal direction | P4.1 D1 vault and traps (after Q-011) | Nothing |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
@@ -168,7 +168,7 @@ P7.1 and P7.2 are done by M1, who did not build the data and has not seen the tr
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P7.1 | M1 | P1.4, P4.1, P4.2 | At least 60 D1 questions (including trap-targeted ones and 8+ "not enough information") and 40 D2 questions, written from the notes without opening `data/traps/`; gold node IDs; 30% dev, 70% test. Includes prevention questions, with some whose answer is "no single prevention point" | [ ] | | |
+| P7.1 | M1 | P1.4, P4.1, P4.2 | At least 60 D1 questions (including trap-targeted ones and 8+ "not enough information") and 46 D2 questions, written from the notes without opening `data/traps/`; gold node IDs; 30% dev, 70% test. Includes prevention questions, with some whose answer is "no single prevention point" | [ ] | | |
 | P7.2 | M1 | P7.1 | Questions are committed, the commit hash is in `docs/DECISIONS.md`, and `eval/questions/` is never edited again. Frozen before any weight tuning | [ ] | | |
 | P7.3 | M2 | P1.4, P4.1 | Trap-probe set: at least one probe question per planted trap, kept apart from the benchmark questions, never used for tuning, and reported separately as written by the data author | [ ] | | |
 | P7.4 | M2 | P7.2, P7.3 | Trap map, made only after the freeze: which frozen questions and probes meet which trap, and the trap entity that counts as falling for it. The questions are not changed. P8.2 uses it to score traps | [ ] | | |
@@ -274,3 +274,4 @@ Cut from the top first:
 | 2026-12-10 | README | pending | README rewritten for judges: pitch, quick start with real output, how it uses Relate, D2 commands, data table, verifier results, benchmark arms, status table and licence. |
 | 2026-12-10 | P7.1 | pending | 40 D2 questions in `eval/questions/d2.jsonl`, every gold id and chain step checked against the built D2 store; groups follow the chain's hop count; Q-012 opened on scoring negative questions. Not frozen yet. |
 | 2026-12-10 | P7.1, Q-012 | pending | Question checks (`eval/check_questions.py`, D-038) added, and eight D2 questions reworded to pass; `needs_chain` added to the format and the questions (D-040, values proposed for confirmation); scoring of abstentions and denials decided (D-039, closes Q-012); eval README with the drafting disclosure. Not frozen yet. |
+| 2026-12-10 | P7.1 | pending | Six needs_chain questions added to D2 (d2-041 to d2-046, D-041): 46 questions, 10 one-hop, 12 two-hop, 16 three-to-four-hop, 8 negative; 14 dev, 32 test; needs_chain 11 true, 17 false. All 46 pass the question checks and the gold-id test. Not frozen yet. |
