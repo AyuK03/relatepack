@@ -19,6 +19,7 @@ import relate
 from relatepack import bench
 from relatepack.answer import OPTIONS, generate
 from relatepack.baselines.arms import Sources
+from relatepack.baselines.embed import QUERY, embed
 from relatepack.baselines.index import check_index
 from relatepack.datasets import DATASETS, ROOT
 from relatepack.store import open_store
@@ -83,7 +84,14 @@ def main(argv: list[str] | None = None) -> int:
     if set(arms) & {"A", "B", "C", "D", "E", "G", "H"}:
         chunks = relate.connect(str(dataset.chunk_store), read_only=True, preview="hybrid-search")
         env["index"] = check_index(dataset, chunks)
+    questions = bench.load_questions(dataset, args.split)
     sources = Sources(store, chunks)
+    if chunks is not None:
+        # Embed every question once, before the answer model loads: with one model in memory
+        # (OLLAMA_MAX_LOADED_MODELS=1) a per-question embedding would evict it every time (D-047).
+        texts = [q["question"] for q in questions]
+        vectors = dict(zip(texts, embed([QUERY + t for t in texts]), strict=True))
+        sources = Sources(store, chunks, embedder=vectors.__getitem__)
 
     # Unload the model so no earlier prompt is cached, then load it once untimed (D-047).
     body = json.dumps({"model": args.model, "keep_alive": 0}).encode()
@@ -108,7 +116,6 @@ def main(argv: list[str] | None = None) -> int:
         store.close()
         if chunks is not None:
             chunks.close()
-    questions = bench.load_questions(dataset, args.split)
     for path in bench.write_summaries(paths, questions, env, args.split, OUT, args.tag):
         print(f"wrote {path.relative_to(ROOT)}")
     print(f"options: {OPTIONS}")

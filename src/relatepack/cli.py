@@ -12,6 +12,7 @@ from pathlib import Path
 
 import relate
 
+from relatepack import doctor
 from relatepack.answer import AnswererUnavailable, ollama_answer, stub_answer
 from relatepack.compiler import FORMAT, compile_question
 from relatepack.cypher import open_fixture
@@ -22,7 +23,6 @@ PLANNED = {
     "index": "build a store from a vault",
     "bench": "run the benchmark",
     "report": "write the results tables",
-    "doctor": "check the installation",
     "demo": "compile, answer and verify a sample question",
 }
 ANSWERERS = {"stub": stub_answer, "ollama": ollama_answer}
@@ -74,6 +74,12 @@ def _verify(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _doctor(args: argparse.Namespace) -> int:
+    checks = doctor.run()
+    print(doctor.report(checks))
+    return 2 if any(c.status == doctor.FAIL for c in checks) else 0
+
+
 def _positive(text: str) -> int:
     value = int(text)
     if value <= 0:
@@ -105,6 +111,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="also print the answer without its failing sentences, or with them marked",
     )
     p.set_defaults(run=_verify)
+
+    p = commands.add_parser("doctor", help="check that this machine can run the README")
+    p.set_defaults(run=_doctor)
 
     for name, summary in PLANNED.items():
         commands.add_parser(name, help=f"{summary} (not implemented yet)")
