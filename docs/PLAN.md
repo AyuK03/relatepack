@@ -8,8 +8,8 @@
 
 | Member | Owns |
 | --- | --- |
-| Member 1 (M1) | Engine: graph model, packer, compiler, verifier, CLI and MCP. Also D2 and the adapters. Writes the benchmark questions and tunes the weights, so never sees `data/traps/`. |
-| Member 2 (M2) | Data and evaluation: store pipeline, D1 vault and traps, D3, baselines, benchmark runner, report, static explorer, `doctor` and `JUDGES.md`. Also the new reasoning features (Phase 12), the Ollama client (P3.6) and the verifier retry (P11.2). |
+| Member 1 (M1) | Owns every open step since 10 Dec (D-045): engine, data, evaluation, judge experience. Writes the main benchmark questions blind to `data/traps/` (Stage 1), then the trap probes after the Stage 1 freeze (Stage 2, D-044). |
+| Member 2 (M2) | Built the store pipeline (Phase 1) and the D1 vault with its traps (P4.1). On 10 Dec handed every open task to M1 (D-045). |
 | Both | Final docs, video and submission. |
 
 ## How to read this file
@@ -25,7 +25,7 @@
 | Member | Now | Next | Blocked |
 | --- | --- | --- | --- |
 | M1 | Part A checkpoint: D2 questions checked, counts generated, abstention rules in code; freeze (P7.2) waits for Member 1 to confirm five reworded questions (D-042) | Fix the slow D2 bridge search (L-026), then P4.4 adapters, P3.3 MCP, D1 questions once D1 is merged | Freeze waits for Member 1; D1 questions wait for P4.1 (`m2/d1-vault`) |
-| M2 | P12.1 causal direction | P4.1 D1 vault and traps (after Q-011) | Nothing |
+| M2 | Handed over all open steps to M1 (D-045) | None | None |
 
 Member 2's clone was reset to the new history on 9 Dec (D-023).
 
@@ -37,7 +37,7 @@ Every step is built in full; milestones set the order, not a reduced scope. The 
 | --- | --- | --- | --- | --- |
 | MS1 | Walking skeleton | M1 | [x] 2026-12-08, CI passed on `d0a24c7` | Built on a Cypher seed fixture (P3.4), so it does not depend on M2. The fixture, `relatepack compile`, IR with hash, a stub or local-model answer, `relatepack verify` and printed verdicts work end to end, and run in CI. Needs Phase 2, P3.1, P3.4, P5.0, P6.0 (verifier v0), and the parts of P5.1 and P5.2 that run on the fixture; those two steps are finished on the built store for MS2. P6.1's full checks come after MS1 |
 | MS2 | Real data end to end | Both | [ ] | The same path works on D1 and D2 with the real anchor resolver, packer and verifier. Needs P4.1, P4.2, P5.1 to P5.3 and P6.1 |
-| MS3 | Measured | M2 | [ ] | Benchmark results are committed and the README tables are generated from them. Needs P12.3 to P12.6, a keep-or-drop decision on P12.7 and P12.8, P8.2 and P8.3 |
+| MS3 | Measured | M1 | [ ] | Benchmark results are committed and the README tables are generated from them. Needs P12.3 to P12.6, a keep-or-drop decision on P12.7 and P12.8, P8.2 and P8.3 |
 | MS4 | Judge-ready | Both | [ ] | Explorer is live; `JUDGES.md`, demo and fresh-clone check are done; video is recorded. Needs P9.1 to P9.3, P10.1 and the video and fresh-clone parts of P10.2 |
 | MS5 | Submitted | Both | [ ] | Submission is confirmed on Devpost. Needs P10.2 |
 
@@ -48,16 +48,16 @@ Every step is built in full; milestones set the order, not a reduced scope. The 
 | 0. Foundation | Both | [x] |
 | 1. Data foundation | M2 | [x] |
 | 2. Packer core | M1 | [x] |
-| 3. CLI, doctor and MCP skeleton | M1; `doctor` and Ollama client M2 | [~] |
-| 4. Datasets | D1 and D3 M2; D2 and adapters M1 | [ ] |
+| 3. CLI, doctor and MCP skeleton | M1 | [~] |
+| 4. Datasets | D1 M2 (built); D3, D2 and adapters M1 | [ ] |
 | 5. Compiler integration | M1 | [~] |
 | 6. Verifier and MCP tools | M1 | [~] |
-| 7. Questions | M1; trap probes and map M2 | [ ] |
-| 8. Baselines and benchmark | M2; weights M1 | [ ] |
-| 9. Judge experience | M2 explorer and `JUDGES.md`; M1 demo and README | [ ] |
+| 7. Questions | M1 | [ ] |
+| 8. Baselines and benchmark | M1 | [ ] |
+| 9. Judge experience | M1 | [ ] |
 | 10. Submission | Both | [ ] |
 | 11. Stretch (P1) | Unassigned | [ ] |
-| 12. Reasoning features (P12.1 first) | M2; dev checks M1 | [ ] |
+| 12. Reasoning features (P12.1 first) | M1 | [ ] |
 
 ## Modules
 
@@ -67,16 +67,16 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 | --- | --- | --- | --- | --- | --- |
 | 1 | Adapters (`src/relatepack/adapters/`) | P0 | Planned | M1 | P4.4 |
 | 2 | Anchor resolver and expander (`src/relatepack/compiler.py`) | P0 | In progress: exact anchors; works on the seed graph | M1 | P5.0 to P5.2 |
-| 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Built; causal direction to fix | M1 (direction: M2) | P2.1 to P2.6, P12.1 |
+| 3 | Packer (`src/relatepack/packer.py`, `intent.py`) | P0 | Built; causal direction to fix | M1 | P2.1 to P2.6, P12.1 |
 | 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Done: seven checks, grounding score and gate; measured on the seed graph | M1 | P6.0 to P6.2 |
-| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M2 | P8.1 |
-| 6 | Benchmark (`eval/`) | P0 | Planned | M2 (weights: M1) | P8.0, P8.2, P8.3 |
+| 5 | Baselines (`src/relatepack/baselines/`) | P0 | Planned | M1 | P8.1 |
+| 6 | Benchmark (`eval/`) | P0 | Planned | M1 | P8.0, P8.2, P8.3 |
 | 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
-| 8 | CLI (`src/relatepack/cli.py`) | P0 | In progress: `compile` and `verify` | M1 (`doctor`: M2) | P3.1, P3.2, P9.2 |
-| 9 | Static explorer (`site/`) | P0 | Planned | M2 | P9.1 |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | In progress: `compile` and `verify` | M1 | P3.1, P3.2, P9.2 |
+| 9 | Static explorer (`site/`) | P0 | Planned | M1 | P9.1 |
 | 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | Unassigned | P11.3 |
 | 11 | Relate extension (`extension/`) | P1 | Planned | Unassigned | P11.1 |
-| 12 | One retry when the verifier fails | P1 | Planned | M2 | P11.2 |
+| 12 | One retry when the verifier fails | P1 | Planned | M1 | P11.2 |
 | 13 | Agent skill and MCP config | P1 | Planned | M1 (config), unassigned (skill) | P3.3, P11.4 |
 | 14 | Receipted model calls | P1 | Planned | Unassigned | P11.5 |
 | 15 | Agent A/B test | P1 | Planned | Unassigned | P11.6 |
@@ -84,12 +84,12 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 | 17 | React and FastAPI inspector | P2 | Planned | Unassigned | After the hackathon |
 | 18 | Snapshot diff | P2 | Planned | Unassigned | After the hackathon |
 | 19 | Browser runtime | P2 | Planned | Unassigned | After the hackathon |
-| 20 | Time-valid facts | P0 | Planned | M2 | P12.3 |
-| 21 | Prevention points | P0 | Planned | M2 | P12.4 |
-| 22 | Graph-drafted answer | P0 | Planned | M2 | P12.5 |
-| 23 | Constrained output | P0 | Planned | M2 | P3.6, P12.6 |
-| 24 | Spreading activation | If dev results improve | Planned | M2 (dev check: M1) | P12.7 |
-| 25 | Pattern memory | If dev results improve | Planned | M2 (dev check: M1) | P12.8 |
+| 20 | Time-valid facts | P0 | Planned | M1 | P12.3 |
+| 21 | Prevention points | P0 | Planned | M1 | P12.4 |
+| 22 | Graph-drafted answer | P0 | Planned | M1 | P12.5 |
+| 23 | Constrained output | P0 | Planned | M1 | P3.6, P12.6 |
+| 24 | Spreading activation | If dev results improve | Planned | M1 | P12.7 |
+| 25 | Pattern memory | If dev results improve | Planned | M1 | P12.8 |
 
 ## Phase 0: Foundation
 
@@ -128,19 +128,19 @@ Audited against the repo on 8 Dec 2026.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P3.1 | M1 | None | `src/relatepack/cli.py` has `index`, `compile`, `verify`, `bench`, `report`, `doctor` and `demo`; unimplemented commands exit 2; the console script is `relatepack.cli:main` | [x] | m1/skeleton | 2026-12-08 |
-| P3.2 | M2 | P3.1, P1.2 | `doctor` prints a pass/warn/fail table for Python 3.11, the `relate-db` pin, the Relate CLI, the store and MANIFEST hash, and Ollama with `RELATEPACK_MODEL` (localhost only) | [ ] | | |
+| P3.2 | M1 (from M2) | P3.1, P1.2 | `doctor` prints a pass/warn/fail table for Python 3.11, the `relate-db` pin, the Relate CLI, the store and MANIFEST hash, and Ollama with `RELATEPACK_MODEL` (localhost only) | [ ] | | |
 | P3.3 | M1 | P1.1 | `src/relatepack/mcp_server.py` on MCP SDK 2.x, with names checked in the installed package: `compile_context` and `verify_citations` stubs, resources `relatepack://schema` and `relatepack://node/{id}`, in-memory client tests and `mcp_config.example.json` | [ ] | | |
 | P3.4 | M1 | None | `tests/fixtures/seed.cypher` is a small D1-schema graph (every label and relationship type, including `RESOLVED_BY`) that loads into an in-memory Relate database. MS1 runs on it, in CI, without the vault or the built store | [x] | m1/skeleton | 2026-12-08 |
 | P3.5 | Both | None | Ollama is installed on both machines, with the 3B and 8B models pulled, and the baselines' embedding model on the benchmark machine; exact tags and digests are recorded for P8.2 | [ ] | | |
-| P3.6 | M2 | P3.5 | The Ollama client in `src/relatepack/answer.py`, which M1 built with the stub in the skeleton, also returns the model's own token counts and timings, and is tried with the real 3B model | [~] | | |
+| P3.6 | M1 (from M2) | P3.5 | The Ollama client in `src/relatepack/answer.py`, which M1 built with the stub in the skeleton, also returns the model's own token counts and timings, and is tried with the real 3B model | [~] | | |
 
 ## Phase 4: Datasets
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P4.1 | M2 | P1.2, P1.3, P1.4 | D1 is in `data/vault/`: about 50 notes and 8 services per the spec schema, with 15+ traps per the spec's trap table. The trap list exists only in `data/traps/` (local). `data/eng_vault.rl` and `data/MANIFEST.json` are built; the vault is committed after the first open. **Schema addition (8 Dec, from P2.6):** resolved incidents link to their fix with `(Incident)-[:RESOLVED_BY]->(PR)`, where the PR's `merged_at` is not before `occurred_at`. **Schema addition (9 Dec, for Phase 12):** validity intervals, the value each `MODIFIED` edge set, resolved past incidents, and no `CAUSED_BY` on incidents used in root-cause questions; see "Data and schema" in the spec. New trap types: expired dependency, redundant route, and the same pattern with a different cause | [ ] | | |
+| P4.1 | M1 (from M2) | P1.2, P1.3, P1.4 | D1 is in `data/vault/`: about 50 notes and 8 services per the spec schema, with 15+ traps per the spec's trap table. The trap list exists only in `data/traps/` (local). `data/eng_vault.rl` and `data/MANIFEST.json` are built; the vault is committed after the first open. **Schema addition (8 Dec, from P2.6):** resolved incidents link to their fix with `(Incident)-[:RESOLVED_BY]->(PR)`, where the PR's `merged_at` is not before `occurred_at`. **Schema addition (9 Dec, for Phase 12):** validity intervals, the value each `MODIFIED` edge set, resolved past incidents, and no `CAUSED_BY` on incidents used in root-cause questions; see "Data and schema" in the spec. New trap types: expired dependency, redundant route, and the same pattern with a different cause | [ ] | | |
 | P4.2 | M1 | P1.1 | D2 (Relate docs graph) has a fetch script (`python -m relatepack.d2 fetch`, pinned by SHA-256) and loads into its own `.rl` (`build`); the licence allows a copy, which is committed in `data/external/d2/` with its licence (Q-004, D-035) | [x] | m1/d2-docs-graph | 2026-12-09 |
-| P4.3 | M2 | P1.2 | D3 (relate-ideas vault, CC-BY-4.0) has a fetch script and a `.rl`. First dataset to cut | [ ] | | |
+| P4.3 | M1 (from M2) | P1.2 | D3 (relate-ideas vault, CC-BY-4.0) has a fetch script and a `.rl`. First dataset to cut | [ ] | | |
 | P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` only if time allows | [ ] | | |
 
 ## Phase 5: Compiler integration
@@ -164,31 +164,31 @@ Audited against the repo on 8 Dec 2026.
 
 ## Phase 7: Questions
 
-P7.1 and P7.2 are done by M1, who did not build the data and has not seen the trap list. P7.3 and P7.4 are done by M2, who has; M1 does not open their files before the benchmark has run.
+P7.1 and P7.2 are done by M1, who did not build the data and has not seen the trap list. Since M2's handover (D-045), M1 also does P7.3 and P7.4, in two stages (D-044): Stage 1 writes and freezes the main D1 questions with `data/traps/` kept off M1's disk by sparse checkout; Stage 2 opens the traps only after that freeze is pushed and the reasoning features are built, then writes and freezes the trap probes before any method runs on D1.
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P7.1 | M1 | P1.4, P4.1, P4.2 | At least 60 D1 questions (including trap-targeted ones and 8+ "not enough information") and 46 D2 questions, written from the notes without opening `data/traps/`; gold node IDs; 30% dev, 70% test. Includes prevention questions, with some whose answer is "no single prevention point" | [ ] | | |
 | P7.2 | M1 | P7.1 | Questions are committed, the commit hash is in `docs/DECISIONS.md`, and `eval/questions/` is never edited again. Frozen before any weight tuning. D2 frozen (D-043); D1 and D3 to follow | [~] | m1/d2-questions | |
-| P7.3 | M2 | P1.4, P4.1 | Trap-probe set: at least one probe question per planted trap, kept apart from the benchmark questions, never used for tuning, and reported separately as written by the data author | [ ] | | |
-| P7.4 | M2 | P7.2, P7.3 | Trap map, made only after the freeze: which frozen questions and probes meet which trap, and the trap entity that counts as falling for it. The questions are not changed. P8.2 uses it to score traps | [ ] | | |
+| P7.3 | M1 (from M2) | P1.4, P4.1 | Trap-probe set: at least one probe question per planted trap, kept apart from the benchmark questions, never used for tuning, and reported separately as written by the data author | [ ] | | |
+| P7.4 | M1 (from M2) | P7.2, P7.3 | Trap map, made only after the freeze: which frozen questions and probes meet which trap, and the trap entity that counts as falling for it. The questions are not changed. P8.2 uses it to score traps | [ ] | | |
 
 ## Phase 8: Baselines and benchmark
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P8.0 | M1 | P5.3, P7.2, P12.7, P12.8 | Scoring weights are tuned on the dev split only, then frozen: the weights and the commit hash are in `docs/DECISIONS.md` before any test-split run, and they do not change afterwards | [ ] | | |
-| P8.1 | M2 | P4.1, P4.2, P5.1 | `src/relatepack/baselines/` has A vector top-8, B hybrid search top-8, C naive two-hop dump at the same budget, D vector plus one hop, and E full context (D1 only) | [ ] | | |
-| P8.2 | M2 | P3.5, P12.6, P8.0, P8.1, P5.3, P6.1, P7.2, P7.4 | `eval/run_benchmark.py` runs arms A to E, G (RelatePack) and H (with verifier gate) on Ollama at temperature 0 with a fixed seed, 3 runs. It records `prompt_eval_count`, time to first token and compile time, and scores by gold ID with no LLM judge. One JSON file per dataset, model and arm is in `eval/results/`. The 3B model runs first, the 8B overnight. Hardware is recorded. **Addition (9 Dec):** arms I (graph draft, no model) and J (no constrained output); if P11.2 is built, results with and without the retry | [ ] | | |
-| P8.3 | M2 | P8.2 | `eval/make_report.py` writes the README results tables and `docs/budget-curve.png` (150 to 1,200 tokens for arms B, C and G); all numbers come from the results files | [ ] | | |
+| P8.1 | M1 (from M2) | P4.1, P4.2, P5.1 | `src/relatepack/baselines/` has A vector top-8, B hybrid search top-8, C naive two-hop dump at the same budget, D vector plus one hop, and E full context (D1 only) | [ ] | | |
+| P8.2 | M1 (from M2) | P3.5, P12.6, P8.0, P8.1, P5.3, P6.1, P7.2, P7.4 | `eval/run_benchmark.py` runs arms A to E, G (RelatePack) and H (with verifier gate) on Ollama at temperature 0 with a fixed seed, 3 runs. It records `prompt_eval_count`, time to first token and compile time, and scores by gold ID with no LLM judge. One JSON file per dataset, model and arm is in `eval/results/`. The 3B model runs first, the 8B overnight. Hardware is recorded. **Addition (9 Dec):** arms I (graph draft, no model) and J (no constrained output); if P11.2 is built, results with and without the retry | [ ] | | |
+| P8.3 | M1 (from M2) | P8.2 | `eval/make_report.py` writes the README results tables and `docs/budget-curve.png` (150 to 1,200 tokens for arms B, C and G); all numbers come from the results files | [ ] | | |
 
 ## Phase 9: Judge experience
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P9.1 | M2 | P5.3, P6.2, P8.2 | `site/` is a static explorer with precomputed compilations for 10 questions: flat chunks versus IR, token counts, graph view, and the verifier on planted-error answers. A GitHub Pages workflow exists; the live page is confirmed in P10.1, once the repo is public | [ ] | | |
+| P9.1 | M1 (from M2) | P5.3, P6.2, P8.2 | `site/` is a static explorer with precomputed compilations for 10 questions: flat chunks versus IR, token counts, graph view, and the verifier on planted-error answers. A GitHub Pages workflow exists; the live page is confirmed in P10.1, once the repo is public | [ ] | | |
 | P9.2 | M1 | P3.2, P5.3, P6.1, P8.3 | `relatepack demo` works offline (precomputed answers when Ollama is absent); the README 60-second tour is filled from results; CI compiles and verifies on the committed store | [ ] | | |
-| P9.3 | M2 | P9.2 | `JUDGES.md` covers macOS, Linux and Windows, with copy-paste commands and the expected output of each (moved from P9.2) | [ ] | | |
+| P9.3 | M1 (from M2) | P9.2 | `JUDGES.md` covers macOS, Linux and Windows, with copy-paste commands and the expected output of each (moved from P9.2) | [ ] | | |
 
 ## Phase 10: Submission
 
@@ -204,7 +204,7 @@ Only when Phases 1 to 10 are done.
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
 | P11.1 | Unassigned | Phases 1 to 10 | `relate run pack` extension | [ ] | | |
-| P11.2 | M2 | Phases 1 to 10 | One retry: when the verifier fails an answer, the same model is called at most once more, with the failed checks. A second failure returns the graph draft. Tests prove there is never a third call; both calls count in tokens and time (D-025) | [ ] | | |
+| P11.2 | M1 (from M2) | Phases 1 to 10 | One retry: when the verifier fails an answer, the same model is called at most once more, with the failed checks. A second failure returns the graph draft. Tests prove there is never a third call; both calls count in tokens and time (D-025) | [ ] | | |
 | P11.3 | Unassigned | Phases 1 to 10 | Text-to-Cypher arm F | [ ] | | |
 | P11.4 | Unassigned | Phases 1 to 10 | `SKILL.md` | [ ] | | |
 | P11.5 | Unassigned | Phases 1 to 10 | Receipted model calls | [ ] | | |
@@ -212,18 +212,18 @@ Only when Phases 1 to 10 are done.
 
 ## Phase 12: Reasoning features
 
-Numbered last, but not done last: P12.1 comes before any other feature work, and P12.3 to P12.6 come before the benchmark. M2 builds these features. M1 runs the dev comparison for P12.7 and P12.8 and makes the keep-or-drop decision, because M2 knows the traps (D-030). P12.1 and P12.3 change M1's packer files, so M1 reviews those pull requests. The design is under "Reasoning features" in [SPEC.md](SPEC.md#reasoning-features-planned).
+Numbered last, but not done last: P12.1 comes before any other feature work, and P12.3 to P12.6 come before the benchmark. M1 builds these features since M2's handover (D-045), before the traps are opened (Stage 2, D-044), so the whole method is fixed before anyone on the team sees them. M1 runs the dev comparison for P12.7 and P12.8 and makes the keep-or-drop decision (D-030). The design is under "Reasoning features" in [SPEC.md](SPEC.md#reasoning-features-planned).
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |
-| P12.1 | M2 | P2.6 | Causal direction per edge type in `intent.yaml`, enforced in `_search`, `edge_ok` and the compiler's `SHORTEST` pattern, and consistent with the verifier. A test shows that a PR to a service that only depends on the failing one is not a cause, and that a PR to a dependency still is. The brute-force and Relate comparisons cover direction. Settles Q-009, with M1's agreement | [ ] | | |
-| P12.2 | M2 | P3.5 | Probes are recorded: how Relate returns dates and validity intervals on edges, including from a vault, and how Ollama handles enums, abstention and cut-off output on the 3B model | [ ] | | |
-| P12.3 | M2 | P12.1, P12.2, P3.4 | Time-valid facts, compiled as of the incident. Tests reject expired links and changes rolled back before the incident, show the value at that time, and still find the later fix | [ ] | | |
-| P12.4 | M2 | P12.3 | Prevention points on the full time-valid graph, without `CAUSED_BY`. Results match brute force on random graphs, and a redundant route gives "no single prevention point" | [ ] | | |
-| P12.5 | M2 | P12.4 | Graph-drafted answer: every filled slot cites graph facts, a missing one says "unknown", and it works without a model | [ ] | | |
-| P12.6 | M2 | P12.2, P12.5, P3.6, P6.1 | Constrained output: answers use only the pack's steps and entities or abstain; output that does not parse falls back to the draft; the verifier checks the sentences | [ ] | | |
-| P12.7 | M2; dev check M1 | P12.6, P5.3, P7.2 | Spreading activation is deterministic and compared on the dev split; kept only if results improve, and the decision is logged either way | [ ] | | |
-| P12.8 | M2; dev check M1 | P12.6, P5.3, P7.2, P4.1 | Pattern memory uses only incidents resolved before the one asked about, and is compared on the dev split; kept only if results improve, and the decision is logged either way | [ ] | | |
+| P12.1 | M1 (from M2) | P2.6 | Causal direction per edge type in `intent.yaml`, enforced in `_search`, `edge_ok` and the compiler's `SHORTEST` pattern, and consistent with the verifier. A test shows that a PR to a service that only depends on the failing one is not a cause, and that a PR to a dependency still is. The brute-force and Relate comparisons cover direction. Settles Q-009, with M1's agreement | [ ] | | |
+| P12.2 | M1 (from M2) | P3.5 | Probes are recorded: how Relate returns dates and validity intervals on edges, including from a vault, and how Ollama handles enums, abstention and cut-off output on the 3B model | [ ] | | |
+| P12.3 | M1 (from M2) | P12.1, P12.2, P3.4 | Time-valid facts, compiled as of the incident. Tests reject expired links and changes rolled back before the incident, show the value at that time, and still find the later fix | [ ] | | |
+| P12.4 | M1 (from M2) | P12.3 | Prevention points on the full time-valid graph, without `CAUSED_BY`. Results match brute force on random graphs, and a redundant route gives "no single prevention point" | [ ] | | |
+| P12.5 | M1 (from M2) | P12.4 | Graph-drafted answer: every filled slot cites graph facts, a missing one says "unknown", and it works without a model | [ ] | | |
+| P12.6 | M1 (from M2) | P12.2, P12.5, P3.6, P6.1 | Constrained output: answers use only the pack's steps and entities or abstain; output that does not parse falls back to the draft; the verifier checks the sentences | [ ] | | |
+| P12.7 | M1 (from M2) | P12.6, P5.3, P7.2 | Spreading activation is deterministic and compared on the dev split; kept only if results improve, and the decision is logged either way | [ ] | | |
+| P12.8 | M1 (from M2) | P12.6, P5.3, P7.2, P4.1 | Pattern memory uses only incidents resolved before the one asked about, and is compared on the dev split; kept only if results improve, and the decision is logged either way | [ ] | | |
 
 ## Cut order
 
@@ -276,4 +276,5 @@ Cut from the top first:
 | 2026-12-10 | P7.1, Q-012 | pending | Question checks (`eval/check_questions.py`, D-038) added, and eight D2 questions reworded to pass; `needs_chain` added to the format and the questions (D-040, values proposed for confirmation); scoring of abstentions and denials decided (D-039, closes Q-012); eval README with the drafting disclosure. Not frozen yet. |
 | 2026-12-10 | P7.1 | pending | Six needs_chain questions added to D2 (d2-041 to d2-046, D-041): 46 questions, 10 one-hop, 12 two-hop, 16 three-to-four-hop, 8 negative; 14 dev, 32 test; needs_chain 11 true, 17 false. All 46 pass the question checks and the gold-id test. Not frozen yet. |
 | 2026-12-10 | P7.1, P7.2, D-039 | pending | Counts table generated by `eval/check_questions.py` and tested; five D2 questions reworded after a stricter check (D-042), so the freeze waits for Member 1; strict abstention headline and expanded denial matching (D-039) in `src/relatepack/abstention.py`, with a test that no arm's context primes an abstention; slow D2 bridge search found (L-026). |
-| 2026-12-10 | P7.2 | pending | D2 questions frozen: SHA-256 in D-043, `tests/test_frozen_questions.py` fails if the file changes. |
+| 2026-12-10 | P7.2 | `8215275` | D2 questions frozen: SHA-256 in D-043, `tests/test_frozen_questions.py` fails if the file changes. |
+| 2026-12-10 | Plan, D-044, D-045 | pending | Member 2 handed over every open step; owners updated. D1 traps pinned (tree `ba8ed2f5`) and handled in two stages. |
