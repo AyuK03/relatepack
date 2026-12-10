@@ -24,7 +24,10 @@ from relatepack.answer import (
     NUM_CTX,
     OPTIONS,
     SHARED_INSTRUCTION,
+    STRUCTURE,
     Generation,
+    answer_schema,
+    from_structured,
     graph_draft,
     prompt_for,
 )
@@ -46,8 +49,9 @@ ARMS = {
     "G": "RelatePack",
     "H": "RelatePack with verifier gate",
     "I": "Graph draft, no model",
+    "J": "RelatePack without constrained output",
 }
-Generator = Callable[[str], Generation]
+Generator = Callable[..., Generation]  # (prompt, schema=None) -> Generation
 
 
 def sha256_file(path: Path) -> str:
@@ -86,7 +90,11 @@ class Prepared:
 
 
 def prepare(
-    arm: str, question: str, sources: baseline.Sources, budget: int | None = None
+    arm: str,
+    question: str,
+    sources: baseline.Sources,
+    budget: int | None = None,
+    constrained: bool = False,
 ) -> Prepared:
     """With a budget (the budget curve), B is also cut to it; G, H and C always have one."""
     started = time.perf_counter()
@@ -98,6 +106,8 @@ def prepare(
         ).to_json()
         ms = (time.perf_counter() - started) * 1000
         context = f"{CITATIONS}\n\n{compilation['ir']}"
+        if constrained:  # P12.6: arm G answers in the schema; J never does
+            context += f"\n\n{STRUCTURE}"
         return Prepared(
             prompt_for(context, question), tuple(compilation["anchors"]), ms, compilation
         )
@@ -152,6 +162,7 @@ def run_arms(
     pause: float = 0.0,
     tag: str = "",
     budget: int | None = None,
+    constrained: bool = False,
 ) -> dict[str, Path]:
     """Ask every question with every arm, runs times. Order: run, then question, then arm, so no
     prompt follows itself and only a question's first run is timed (D-047)."""
@@ -173,19 +184,27 @@ def run_arms(
                 base = "G" if arm in ("H", "I") else arm
                 if arm == "I":  # P12.5: the graph's own answer, no model call
                     if "G" not in compiled:
-                        compiled["G"] = prepare("G", q["question"], sources, budget)
+                        compiled["G"] = prepare("G", q["question"], sources, budget, constrained)
                     prepared = compiled["G"]
                     draft = graph_draft(prepared.compilation)
                     generation = Generation(draft, "graph", 0, 0, 0.0, 0.0, 0.0)
                 else:
                     if base not in asked:
                         if base not in compiled:
-                            compiled[base] = prepare(base, q["question"], sources, budget)
-                        asked[base] = (compiled[base], generator(compiled[base].prompt))
+                            # J is G's free-text prompt; G is constrained when asked (P12.6).
+                            kind, strict = ("G", False) if base == "J" else (base, constrained)
+                            compiled[base] = prepare(kind, q["question"], sources, budget, strict)
+                        prompt = compiled[base].prompt
+                        schema = None
+                        if base == "G" and constrained:
+                            schema = answer_schema(compiled[base].compilation)
+                        asked[base] = (compiled[base], generator(prompt, schema=schema))
                         if pause:
                             time.sleep(pause)  # lets a laptop cool between model calls
                     prepared, generation = asked[base]
                 reply = generation.text
+                if base == "G" and constrained and arm != "I":
+                    reply = from_structured(generation.text, prepared.compilation)
                 record: dict[str, Any] = {
                     "id": q["id"],
                     "run": run,
@@ -193,7 +212,7 @@ def run_arms(
                     "reply": reply,
                 }
                 if prepared.compilation is not None:
-                    report = verify(generation.text, prepared.compilation)
+                    report = verify(reply, prepared.compilation)
                     if arm == "H":
                         reply = report.gate("drop")
                         record["reply"] = reply

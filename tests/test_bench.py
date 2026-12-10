@@ -116,7 +116,7 @@ def test_baseline_arms(bench_sources):
     assert search_words("Which PR caused INC-88?") == "pr caused inc 88"
 
 
-def stub_model(prompt: str) -> Generation:
+def stub_model(prompt: str, schema=None) -> Generation:
     """Names pr-412 when the context has it, abstains otherwise; counts words as tokens."""
     question = prompt.rsplit("Question: ", 1)[1]
     if "GraphQL" in question:
@@ -133,9 +133,9 @@ def test_run_arms_writes_raw_replies_resumes_and_summarises(bench_dataset, bench
     aliases = {"pr-412": ["pr-412"], "team-payments": ["team-payments"]}
     calls = []
 
-    def generator(prompt):
+    def generator(prompt, schema=None):
         calls.append(prompt)
-        return stub_model(prompt)
+        return stub_model(prompt, schema)
 
     kwargs = {"model": "stub:1", "runs": 2, "sources": sources, "aliases": aliases, "out": tmp_path}
     arms = ["A", "C", "G", "H", "I"]
@@ -331,3 +331,42 @@ def test_verdict_puts_prompt_size_beside_accuracy():
         "On documentation questions, RelatePack answers 21"
     )
     assert report._share(0.37) == "37%"
+
+
+def test_constrained_arm_g_and_free_arm_j(bench_dataset, bench_sources, tmp_path):
+    """P12.6: with constrained=True, arm G sends the schema and its JSON reply is parsed; arm J is
+    the same prompt without the schema, answered as free text."""
+    import json as _json
+
+    ds = bench_dataset[0]
+    aliases = {"pr-412": ["pr-412"], "team-payments": ["team-payments"]}
+    seen = {}
+
+    def generator(prompt, schema=None):
+        seen[prompt] = schema
+        if schema is None:
+            return stub_model(prompt)
+        enum = schema["properties"]["sentences"]["items"]["properties"]["cites"]["items"]["enum"]
+        body = {
+            "abstain": False,
+            "sentences": [{"text": "PR pr-412 caused INC-88.", "cites": enum[:1]}],
+        }
+        return Generation(_json.dumps(body), "stub", 10, 5, 1.0, 2.0, 0.0)
+
+    paths = bench.run_arms(
+        ds,
+        "dev",
+        ["G", "J"],
+        model="stub:1",
+        runs=1,
+        sources=bench_sources,
+        aliases=aliases,
+        generator=generator,
+        out=tmp_path,
+        progress=lambda _: None,
+        constrained=True,
+    )
+    g, j = bench.read_raw(paths["G"]), bench.read_raw(paths["J"])
+    assert g[0]["reply"].startswith("PR pr-412 caused INC-88 [N") and g[0]["score"] == "CORRECT"
+    assert j[0]["reply"] == "PR pr-412 caused INC-88.\n"
+    assert sum(s is not None for s in seen.values()) == 3 and len(seen) == 6

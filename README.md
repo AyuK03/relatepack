@@ -275,7 +275,8 @@ On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 3
 | Causal direction: a cause must reach the effect the way an effect spreads | Working (D-058), shared by the packer and the verifier |
 | Time-valid facts: a causal question sees only what was true when the incident happened | Working (D-061) |
 | Graph-drafted answer: the graph's own checked answer, with no model (arm I) | Working (D-062) |
-| Prevention points, constrained output | Planned |
+| Constrained output: the model may cite only the prompt's own facts (arm G on D1; arm J without it) | Built (D-063), checked on a real model after the D2 runs |
+| Prevention points | Planned |
 | Static explorer | Planned |
 
 [docs/PLAN.md](docs/PLAN.md) has every module, step, owner and status.

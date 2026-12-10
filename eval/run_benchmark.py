@@ -57,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--test", action="store_true", help="confirm a test-split run")
     parser.add_argument("--pause", type=float, default=1.0, help="seconds between model calls")
     parser.add_argument("--tag", default="", help="a dev tuning round, such as round1 (D-051)")
+    parser.add_argument(
+        "--constrained", action="store_true", help="arm G answers in a JSON schema (P12.6)"
+    )
     parser.add_argument("--budget", type=int, help="token budget for B, C, G and H (budget curve)")
     args = parser.parse_args(argv)
     dataset = DATASETS[args.dataset]
@@ -77,6 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     env = bench.environment(dataset, args.model, digests)
     env["budget"] = args.budget or bench.BUDGET
     env["timing"] = "unload-each-call"  # D-056: no arm reuses another arm's cached prompt
+    env["constrained"] = args.constrained
     if args.budget is not None and not args.tag:
         raise SystemExit("a run at another budget needs a tag, such as budget300")
     if args.split == "test" and args.tag:
@@ -105,10 +109,10 @@ def main(argv: list[str] | None = None) -> int:
         request = urllib.request.Request(f"{host}/api/generate", body)
         urllib.request.urlopen(request, timeout=60).read()
 
-    def ask(prompt: str) -> Generation:
+    def ask(prompt: str, schema: dict | None = None) -> Generation:
         # D-056: unloaded after every call, so no arm starts from another arm's cached prompt.
         # The load time Ollama reports is subtracted from time to first token in the summary.
-        generation = generate(prompt, model=args.model)
+        generation = generate(prompt, model=args.model, schema=schema)
         unload()
         return generation
 
@@ -128,6 +132,7 @@ def main(argv: list[str] | None = None) -> int:
             pause=args.pause,
             tag=args.tag,
             budget=args.budget,
+            constrained=args.constrained,
         )
     finally:
         store.close()
