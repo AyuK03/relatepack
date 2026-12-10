@@ -25,6 +25,7 @@ from relatepack.answer import (
     OPTIONS,
     SHARED_INSTRUCTION,
     Generation,
+    graph_draft,
     prompt_for,
 )
 from relatepack.baselines import arms as baseline
@@ -44,6 +45,7 @@ ARMS = {
     "E": "Full context",
     "G": "RelatePack",
     "H": "RelatePack with verifier gate",
+    "I": "Graph draft, no model",
 }
 Generator = Callable[[str], Generation]
 
@@ -163,17 +165,26 @@ def run_arms(
     for run in range(1, runs + 1):
         for q in questions:
             asked: dict[str, tuple[Prepared, Generation]] = {}
+            compiled: dict[str, Prepared] = {}
             for arm in arms:
                 count += 1
                 if (q["id"], run) in done[arm]:
                     continue
-                base = "G" if arm == "H" else arm
-                if base not in asked:
-                    prepared = prepare(base, q["question"], sources, budget)
-                    asked[base] = (prepared, generator(prepared.prompt))
-                    if pause:
-                        time.sleep(pause)  # lets a laptop cool between model calls
-                prepared, generation = asked[base]
+                base = "G" if arm in ("H", "I") else arm
+                if arm == "I":  # P12.5: the graph's own answer, no model call
+                    if "G" not in compiled:
+                        compiled["G"] = prepare("G", q["question"], sources, budget)
+                    prepared = compiled["G"]
+                    draft = graph_draft(prepared.compilation)
+                    generation = Generation(draft, "graph", 0, 0, 0.0, 0.0, 0.0)
+                else:
+                    if base not in asked:
+                        if base not in compiled:
+                            compiled[base] = prepare(base, q["question"], sources, budget)
+                        asked[base] = (compiled[base], generator(compiled[base].prompt))
+                        if pause:
+                            time.sleep(pause)  # lets a laptop cool between model calls
+                    prepared, generation = asked[base]
                 reply = generation.text
                 record: dict[str, Any] = {
                     "id": q["id"],

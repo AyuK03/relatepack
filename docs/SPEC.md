@@ -344,7 +344,7 @@ The phrases are in `src/relatepack/profiles/verbs.yaml`:
 
 ### Reasoning features (planned)
 
-Causal direction (P12.1, D-058) and time-valid facts (P12.3, D-061) are built; the rest is not built yet. The steps are in Phase 12 of [PLAN.md](PLAN.md).
+Causal direction (P12.1, D-058), time-valid facts (P12.3, D-061) and the graph-drafted answer (P12.5, D-062) are built; the rest is not built yet. The steps are in Phase 12 of [PLAN.md](PLAN.md).
 
 **Causal direction (P12.1).** `intent.yaml` gives each causal edge type the direction in which an effect spreads. `_search`, `edge_ok` and the compiler's `SHORTEST` pattern enforce it on causal paths, which may only run one way. It must match the direction the verifier uses for causal claims.
 

@@ -79,6 +79,33 @@ def stub_answer(compilation: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def graph_draft(compilation: Mapping[str, Any]) -> str:
+    """The graph's own answer, with no model (P12.5, arm I): the best candidate first, as a
+    sentence the verifier can check, then the facts that connect it. With no grounded path it
+    abstains; with anchors that do not connect, it names them."""
+    status = compilation["status"]
+    if status not in (Status.GROUNDED, Status.UNCONNECTED):
+        return f"{ABSTENTION}.\n"
+    aliases = {node_id: alias for alias, node_id in compilation["aliases"].items()}
+    labels = {
+        n["id"]: next((x for x in n["labels"] if x != "Entity"), "Node")
+        for n in compilation["nodes"]
+    }
+
+    def name(node_id: str) -> str:
+        return f"{labels.get(node_id, 'Node')} {node_id} [{aliases[node_id]}]"
+
+    lead = []
+    if compilation["candidates"]:
+        best, anchor = compilation["candidates"][0]["id"], compilation["anchors"][0]
+        if compilation["intent"] == "causal":
+            lead = [f"{name(best)} caused {name(anchor)}."]
+        else:
+            lead = [f"The answer is {name(best)}."]
+    body = stub_answer({**compilation, "status": Status.GROUNDED})
+    return "\n".join(lead) + ("\n" if lead else "") + body
+
+
 def prompt_for(context: str, question: str) -> str:
     """The prompt every arm sends: the shared instruction, the arm's context, the question."""
     return f"{SHARED_INSTRUCTION}\n\n{context.rstrip()}\n\nQuestion: {question}\nAnswer:"

@@ -128,3 +128,17 @@ def test_a_stream_cut_off_before_its_end_is_an_error(monkeypatch):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_graph_draft_leads_with_a_checkable_answer(seed_db):
+    """P12.5 (arm I): the graph's own answer, with no model, names the best candidate first in a
+    sentence the verifier supports, then the facts behind it; no path means abstaining."""
+    from relatepack.answer import graph_draft
+
+    data = compile_question(seed_db, "Which PR caused INC-88?", max_tokens=450).to_json()
+    draft = graph_draft(data)
+    first = draft.splitlines()[0]
+    assert first.startswith("PR pr-412 [") and " caused Incident INC-88 [" in first
+    assert verify(draft, data).ok
+    none = compile_question(seed_db, "Did PR 420 cause INC-88?", max_tokens=450).to_json()
+    assert graph_draft(none) == "Not enough information.\n"

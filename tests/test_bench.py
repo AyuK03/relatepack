@@ -138,9 +138,11 @@ def test_run_arms_writes_raw_replies_resumes_and_summarises(bench_dataset, bench
         return stub_model(prompt)
 
     kwargs = {"model": "stub:1", "runs": 2, "sources": sources, "aliases": aliases, "out": tmp_path}
-    arms = ["A", "C", "G", "H"]
+    arms = ["A", "C", "G", "H", "I"]
     paths = bench.run_arms(ds, "dev", arms, generator=generator, progress=lambda _: None, **kwargs)
-    assert len(calls) == 2 * 3 * 3  # H reuses G's reply
+    assert len(calls) == 2 * 3 * 3  # H reuses G's reply; I calls no model
+    drafts = bench.read_raw(paths["I"])
+    assert {r["prompt_tokens"] for r in drafts} == {0} and len(drafts) == 6
     rows = bench.read_raw(paths["G"])
     assert [(r["id"], r["run"]) for r in rows][:3] == [("q-1", 1), ("q-2", 1), ("q-3", 1)]
     assert {r["score"] for r in rows if r["id"] == "q-1"} == {"CORRECT"}
