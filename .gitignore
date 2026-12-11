@@ -50,3 +50,8 @@ data/traps/*
 /data/*_chunks.rl
 /data/*_chunks.building.rl
 /data/*_chunks.vectors.jsonl
+
+# Demo video and its render files (kept locally, not in the repo)
+*.mp4
+*.wav
+demo-video/
