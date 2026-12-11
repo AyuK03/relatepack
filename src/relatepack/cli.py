@@ -13,7 +13,7 @@ from pathlib import Path
 import relate
 
 from relatepack import adapters, doctor, view
-from relatepack.answer import AnswererUnavailable, ollama_answer, stub_answer
+from relatepack.answer import AnswererUnavailable, default_model, ollama_answer, stub_answer
 from relatepack.compiler import FORMAT, compile_question
 from relatepack.cypher import open_fixture
 from relatepack.search import search_for
@@ -109,6 +109,60 @@ def _demo(args: argparse.Namespace) -> int:
     return 0 if report.ok else 1
 
 
+def _ask(args: argparse.Namespace) -> int:
+    """One question to one checked answer (docs/INTEGRATION_PLAN.md, W5)."""
+    from relatepack.ask import ask, render_text
+
+    result = ask(
+        args.question,
+        args.store,
+        model=args.model,
+        endpoint=args.endpoint,
+        max_tokens=args.max_tokens,
+        retry=args.retry,
+        use_model=not args.no_model,
+    )
+    if args.json:
+        print(json.dumps(result.to_json(), indent=2, ensure_ascii=False))
+    else:
+        print(render_text(result), end="")
+    return 0
+
+
+def _serve(args: argparse.Namespace) -> int:
+    """RelatePack as a local server for chat apps and programs (W6)."""
+    from relatepack.ask import Asker, AskWorker
+    from relatepack.serve import make_server
+
+    asker = AskWorker(
+        lambda: Asker(
+            args.store,
+            model=args.model,
+            endpoint=args.upstream,
+            max_tokens=args.max_tokens,
+            retry=args.retry,
+            use_model=not args.no_model,
+        )
+    )
+    model = (args.model or default_model()) if asker.has_model else "graph"
+    server = make_server(asker, host=args.host, port=args.port, upstream=args.upstream, model=model)
+    host, port = server.server_address[:2]
+    print(
+        f"RelatePack on http://{host}:{port} (store: {args.store}; answers from "
+        f"{model if asker.has_model else 'the graph only'}). "
+        f"Chat apps: base URL http://{host}:{port}/v1, model relatepack-{model}. Ctrl+C stops.",
+        file=sys.stderr,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        asker.close()
+    return 0
+
+
 def _graph(args: argparse.Namespace) -> int:
     db = open_source(args.store)
     try:
@@ -139,11 +193,44 @@ def _positive(text: str) -> int:
     return value
 
 
+def _model_options(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--model", help="model name; default: RELATEPACK_MODEL or qwen2.5:3b")
+    p.add_argument("--max-tokens", type=_positive, default=450, help="default: 450")
+    p.add_argument(
+        "--retry", type=int, choices=[0, 1], default=0, help="one corrective retry; default: 0"
+    )
+    p.add_argument("--no-model", action="store_true", help="answer from the graph only")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="relatepack", description="Compile small, cited prompts from a Relate graph."
     )
     commands = parser.add_subparsers(dest="command", required=True)
+
+    p = commands.add_parser("ask", help="ask a question and get one checked answer")
+    p.add_argument("question")
+    p.add_argument(
+        "--store", default="fixture", help="a Relate store or vault; default: the seed graph"
+    )
+    _model_options(p)
+    p.add_argument("--endpoint", help="an OpenAI-compatible server, e.g. http://localhost:11434/v1")
+    p.add_argument("--json", action="store_true", help="print the whole result as JSON")
+    p.set_defaults(run=_ask)
+
+    p = commands.add_parser(
+        "serve", help="run RelatePack as a local server for chat apps and programs"
+    )
+    p.add_argument(
+        "--store", default="fixture", help="a Relate store or vault; default: the seed graph"
+    )
+    _model_options(p)
+    p.add_argument(
+        "--upstream", help="the OpenAI-compatible model server, e.g. http://localhost:11434/v1"
+    )
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8000)
+    p.set_defaults(run=_serve)
 
     p = commands.add_parser("compile", help="compile a question into a prompt")
     p.add_argument("question")

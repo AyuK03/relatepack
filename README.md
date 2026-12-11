@@ -58,12 +58,42 @@ A live explorer and the benchmark tables will be added here when they are built.
 
 Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). No model, key or network is needed after `uv sync`. [JUDGES.md](JUDGES.md) walks through the same steps with the output to expect.
 
-The whole pipeline in one command (compile, answer, check):
+One question, one checked answer:
 
 ```bash
 uv sync
+uv run relatepack ask "Which PR caused INC-88?"
+```
+
+```text
+PR #412 caused Incident INC-88. PR #412 modified jwt_ttl. session-cache reads jwt_ttl. checkout-api depends on session-cache. Incident INC-88 affected checkout-api.
+
+[Likely]
+
+Why:
+  - INC-88 affected checkout-api.
+  - checkout-api depends on session-cache.
+  - session-cache reads jwt_ttl.
+  - PR #412 modified jwt_ttl.
+
+Missing:
+  - No record states the cause directly; the answer is the most strongly linked change.
+
+Sources:
+  - PR #412 (PR): Reduce auth token TTL
+  ...
+```
+
+`ask` compiles the prompt, gets an answer (from a local model if one is set, otherwise from the graph itself), checks every sentence, drops any that fail, and says how far the answer is established: Confirmed, Likely, Couldn't establish, or Which one did you mean?. `--json` prints the whole result ([docs/schema/ask-result.json](docs/schema/ask-result.json)); `--store` takes any Relate store or vault.
+
+The same answer for chat apps and programs: `uv run relatepack serve --store data/eng_vault.rl --upstream http://localhost:11434/v1 --model qwen2.5:3b` starts a local server with `POST /ask`, and an OpenAI-compatible `/v1/chat/completions` that a chat app such as Open WebUI or LM Studio can use as its model. From Python: `from relatepack.ask import ask`. [docs/INTEGRATION_PLAN.md](docs/INTEGRATION_PLAN.md) has the design.
+
+To see what happens inside, in one command (compile, answer, check):
+
+```bash
 uv run relatepack demo
 ```
+
 
 Or step by step:
 
@@ -97,7 +127,7 @@ UNSUPPORTED   INC-88 [N695] caused PR 412 [N570].
 - `verify` exits with 1 when a sentence is unsupported or contradicted. `--gate drop` prints the answer without those sentences; `--gate flag` marks them.
 - `uv run relatepack doctor` checks this machine: Python, the Relate pin, the stores, and (optional) Ollama and its models.
 - `uv run relatepack graph --store data/eng_vault.rl` draws the store as a Mermaid diagram; [docs/graph-d1.md](docs/graph-d1.md) is D1, drawn by that command, and GitHub shows it as a picture. `--around <id>` draws one node's neighbourhood.
-- `uv run python -m relatepack.mcp_server` serves `compile_context` and `verify_citations` to an MCP client such as an agent; see [mcp_config.example.json](mcp_config.example.json).
+- `uv run python -m relatepack.mcp_server` serves `ask`, `compile_context` and `verify_citations` to an MCP client such as an agent; see [mcp_config.example.json](mcp_config.example.json).
 - More questions to try: "Did PR 415 fix INC-88?", "Why did checkout-api return 504s after PR 412?", and "Did PR 420 cause INC-88?", which has no grounded path and is answered "Not enough information".
 
 ## How it uses Relate
@@ -303,6 +333,7 @@ On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 3
 | [docs/PLAN.md](docs/PLAN.md) | Build plan, owners and status |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and open questions, with reasons |
 | [docs/DATA_GUIDE.md](docs/DATA_GUIDE.md) | How the D1 vault is written and built |
+| [docs/INTEGRATION_PLAN.md](docs/INTEGRATION_PLAN.md) | One call from question to checked answer: `ask`, `serve`, MCP and the result format |
 | [docs/relate-dialect-findings.md](docs/relate-dialect-findings.md) | Cypher and CLI forms tested against the pinned Relate version |
 | [docs/LESSONS.md](docs/LESSONS.md) | What went wrong, why, and what now prevents it |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How the team works: rules, branches and checks |

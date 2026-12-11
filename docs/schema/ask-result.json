@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "relatepack/ask-result/1",
+  "title": "RelatePack ask result, format 1",
+  "description": "What relatepack ask, POST /ask and the MCP ask tool return. Everything outside details is written for people and contains no graph terms; details holds the graph detail for developers and the benchmark.",
+  "type": "object",
+  "required": ["question", "answer", "status", "explanation", "related", "missing", "choices", "extras", "sources", "details"],
+  "additionalProperties": false,
+  "properties": {
+    "question": {"type": "string", "description": "The question as asked."},
+    "answer": {"type": "string", "description": "The answer, only the sentences that passed the checks, with names in place of ids."},
+    "status": {
+      "type": "object",
+      "required": ["code", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"enum": ["grounded", "partly_grounded", "not_enough_information", "needs_clarification"]},
+        "label": {"enum": ["Confirmed", "Likely", "Couldn't establish", "Which one did you mean?"]}
+      }
+    },
+    "explanation": {"type": "array", "items": {"type": "string"}, "description": "How the answer connects, as plain sentences."},
+    "related": {"type": "array", "items": {"type": "string"}, "description": "Nearby facts worth knowing."},
+    "missing": {"type": "array", "items": {"type": "string"}, "description": "What the records do not show."},
+    "choices": {"type": "array", "items": {"type": "string"}, "description": "Names to pick from; only with needs_clarification."},
+    "extras": {
+      "type": "object",
+      "description": "Sections the store's profile adds, such as prevention.",
+      "additionalProperties": {"type": "array", "items": {"type": "string"}}
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"type": "string"},
+          "kind": {"type": "string"},
+          "description": {"type": "string"},
+          "location": {"type": "string"}
+        }
+      }
+    },
+    "details": {
+      "type": "object",
+      "required": ["format", "intent", "anchors", "compile_status", "budget", "used", "sha256", "edges", "aliases", "warnings", "findings", "removed", "retries"],
+      "properties": {
+        "format": {"const": 1},
+        "intent": {"type": "string"},
+        "anchors": {"type": "array", "items": {"type": "string"}},
+        "compile_status": {"type": "string"},
+        "budget": {"type": "integer"},
+        "used": {"type": "integer"},
+        "sha256": {"type": "string"},
+        "edges": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+        "aliases": {"type": "object", "additionalProperties": {"type": "string"}},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "prevention": {"type": ["object", "null"]},
+        "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+        "removed": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+        "retries": {"type": "integer"},
+        "answer_source": {"enum": ["model", "graph"]},
+        "model": {"type": ["string", "null"]},
+        "model_error": {"type": "string"},
+        "prompt_tokens": {"type": "integer"},
+        "output_tokens": {"type": "integer"},
+        "raw_answer": {"type": "string"},
+        "model_answer": {"type": "string", "description": "The model's own answer when nothing in it held up and the graph answered instead."}
+      }
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "required": ["sentence", "verdict", "reason"],
+      "properties": {
+        "sentence": {"type": "string"},
+        "verdict": {"enum": ["SUPPORTED", "UNSUPPORTED", "CONTRADICTED", "UNDETERMINED"]},
+        "reason": {"type": "string"}
+      }
+    }
+  }
+}

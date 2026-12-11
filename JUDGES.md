@@ -38,6 +38,19 @@ warn  Ollama                not running; needed only for model answers and the b
 
 ## 3. Ask a question and check the answer (a few seconds)
 
+The short way: one command gives one checked answer, with why, what is missing and the sources.
+
+```bash
+uv run relatepack ask "Which PR caused INC-88?"
+```
+
+The first line is the answer and the second its status. Here it is `[Likely]`: the graph links PR 412
+to the incident through a config, but no record states the cause directly, and the "Missing" section
+says so. "Did PR 415 fix INC-88?" is `[Confirmed]`; "Is session-cache-v2 down?" asks which record
+you meant instead of guessing. `--json` prints the whole result.
+
+To see each step, compile and check separately:
+
 ```bash
 uv run relatepack compile "Which PR caused INC-88?" --store fixture --max-tokens 450 --answer answer.txt
 uv run relatepack verify --answer answer.txt --compilation compilation.json

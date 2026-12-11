@@ -1,4 +1,5 @@
-"""Answer a compiled prompt: a deterministic stub for tests and CI, or a local Ollama model."""
+"""Answer a compiled prompt: a deterministic stub for tests and CI, a local Ollama model, or any
+server that speaks the OpenAI chat API."""
 
 import http.client
 import json
@@ -260,3 +261,84 @@ def generate(
 def ollama_answer(compilation: Mapping[str, Any], *, timeout: float = 300) -> str:
     """Ask the model in RELATEPACK_MODEL. Raises AnswererUnavailable if OLLAMA_HOST is not usable."""
     return generate(build_prompt(compilation), timeout=timeout).text
+
+
+# Any server that speaks the OpenAI chat API: llama.cpp, LM Studio, vLLM, Jan, and Ollama's own
+# /v1. RELATEPACK_ENDPOINT is its base address, such as http://localhost:11434/v1.
+def openai_endpoint() -> str | None:
+    """Return the address in RELATEPACK_ENDPOINT, or None if it is not set."""
+    endpoint = os.environ.get("RELATEPACK_ENDPOINT", "").strip().rstrip("/")
+    return endpoint or None
+
+
+def openai_forward(
+    body: Mapping[str, Any], *, endpoint: str, timeout: float = 300
+) -> dict[str, Any]:
+    """Send one chat request, unchanged except that it never streams, and return the reply.
+    RELATEPACK_API_KEY is sent as a bearer token when set; local servers need none."""
+    headers = {"Content-Type": "application/json"}
+    if key := os.environ.get("RELATEPACK_API_KEY", "").strip():
+        headers["Authorization"] = f"Bearer {key}"
+    data = json.dumps({**body, "stream": False}).encode()
+    request = urllib.request.Request(f"{endpoint}/chat/completions", data, headers)
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        raise AnswererUnavailable(f"{endpoint} refused the request: {error}") from error
+    except (OSError, ValueError, http.client.HTTPException) as error:
+        raise AnswererUnavailable(f"{endpoint} did not answer: {error}") from error
+
+
+def openai_generate(
+    prompt: str,
+    *,
+    endpoint: str,
+    model: str | None = None,
+    timeout: float = 300,
+    schema: Mapping[str, Any] | None = None,
+) -> Generation:
+    """One answer from an OpenAI-compatible server, with the same settings as generate():
+    temperature 0 and a fixed seed (servers that do not support a seed ignore it). A schema is sent
+    as response_format; a server that refuses it is asked again without one."""
+    model = model or os.environ.get("RELATEPACK_MODEL") or DEFAULT_MODEL
+    body = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0,
+        "seed": 0,
+    }
+    started = time.perf_counter()
+    if schema is not None:
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "answer", "schema": dict(schema)},
+        }
+    try:
+        reply = openai_forward(body, endpoint=endpoint, timeout=timeout)
+    except AnswererUnavailable:
+        if schema is None:
+            raise
+        body.pop("response_format")
+        reply = openai_forward(body, endpoint=endpoint, timeout=timeout)
+    ended = time.perf_counter()
+    try:
+        text = str(reply["choices"][0]["message"]["content"] or "")
+    except (KeyError, IndexError, TypeError) as error:
+        raise AnswererUnavailable(f"{endpoint} sent a reply without an answer") from error
+    usage = reply.get("usage") or {}
+    total = round((ended - started) * 1000, 1)
+    return Generation(
+        text=text.strip() + "\n",
+        model=str(reply.get("model") or model),
+        prompt_tokens=int(usage.get("prompt_tokens", 0)),
+        output_tokens=int(usage.get("completion_tokens", 0)),
+        ttft_ms=total,  # not streamed: the first token arrives with the whole answer
+        total_ms=total,
+        load_ms=0.0,
+    )
+
+
+def default_model() -> str:
+    """The model in RELATEPACK_MODEL, or the default."""
+    return os.environ.get("RELATEPACK_MODEL") or DEFAULT_MODEL

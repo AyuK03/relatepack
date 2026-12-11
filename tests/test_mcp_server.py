@@ -16,6 +16,9 @@ def call(coro_fn):
 @pytest.fixture(autouse=True)
 def seed_store(monkeypatch):
     monkeypatch.setenv("RELATEPACK_STORE", "fixture")
+    for name in ("OLLAMA_HOST", "RELATEPACK_ENDPOINT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(mcp_server, "_askers", {})
 
 
 def test_tools_and_resources_are_listed():
@@ -27,7 +30,7 @@ def test_tools_and_resources_are_listed():
             return tools, templates, resources
 
     tools, templates, resources = call(run)
-    assert tools == {"compile_context", "verify_citations"}
+    assert tools == {"ask", "compile_context", "verify_citations"}
     assert [str(r.uri) for r in resources.resources] == ["relatepack://schema"]
     assert [t.uri_template for t in templates.resource_templates] == ["relatepack://node/{node_id}"]
 
@@ -70,3 +73,18 @@ def test_schema_and_node_resources():
     assert schema["labels"]["Incident"] >= 1 and "AFFECTED" in schema["relationship_types"]
     assert "Incident" in node["labels"]
     assert ["INC-88", "AFFECTED", "svc-checkout"] in node["links"]
+
+
+def test_ask_over_mcp():
+    async def run():
+        async with Client(mcp_server.server) as client:
+            first = await client.call_tool("ask", {"question": "Did PR 415 fix INC-88?"})
+            again = await client.call_tool(
+                "ask", {"question": "Who owns it?", "context": "Is checkout-api down?"}
+            )
+            return first.structured_content, again.structured_content
+
+    first, again = call(run)
+    assert first["status"]["label"] == "Confirmed" and "PR #415" in first["answer"]
+    assert "Payments Team" in again["answer"]
+    assert list(mcp_server._askers) == ["fixture"]  # the store was opened once for both questions
