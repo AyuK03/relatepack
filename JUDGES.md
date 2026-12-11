@@ -34,6 +34,7 @@ warn  Relate CLI            not found; only needed to rebuild D1 from its vault
 pass  D1 store              100 nodes, content matches MANIFEST.json
 warn  D2 store              not built: uv run python -m relatepack.d2 build (about 2 s)
 warn  Ollama                not running; needed only for model answers and the benchmark
+warn  D2 baseline index     for the benchmark: uv run python -m relatepack.baselines index D2
 ```
 
 ## 3. Ask a question and check the answer (a few seconds)

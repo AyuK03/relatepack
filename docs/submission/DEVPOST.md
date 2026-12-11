@@ -42,8 +42,9 @@ local model answer from it, and then checks every sentence of the answer against
   version.
 - **Everything local.** Python 3.11, the Relate embedded library, Ollama with Qwen 2.5 3B and 7B, and
   `nomic-embed-text` for the baselines' search. No API key anywhere.
-- **Agent access.** An MCP server exposes `compile_context` and `verify_citations`, so a coding agent
-  can ask the graph and check its own answer.
+- **Agent access.** An MCP server exposes `ask`, `compile_context` and `verify_citations`, and
+  `relatepack serve` provides an OpenAI-compatible HTTP endpoint so a coding agent or chat app can
+  ask the graph and check its own answer.
 
 ## Results (measured, not hoped for)
 
@@ -77,7 +78,7 @@ the checked, cited, small prompt, and we report that trade-off as measured rathe
 ## What's next
 
 Results on the engineering vault (D1), where questions need chains of causes, fixes and policies;
-answers drafted from the graph when no model is available; and a static explorer.
+and a static explorer.
 
 ## Additional info answers
 

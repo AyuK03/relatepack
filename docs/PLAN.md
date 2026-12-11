@@ -1,6 +1,6 @@
 # Build plan
 
-**Deadline:** extended by about two weeks from Fri 11 Dec 2026; the exact date and time are to be confirmed on Devpost. Steps are ordered by dependency, not by date.
+Steps are ordered by dependency, not by date.
 
 [SPEC.md](SPEC.md) says what to build; this file says who builds it, in what order, and what is done. How the team works is in "Workflow" in [CONTRIBUTING.md](../CONTRIBUTING.md#workflow).
 
@@ -115,23 +115,23 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 | 4 | Typed verifier (`src/relatepack/verifier.py`) | P0 | Done: seven checks, grounding score and gate; measured on the seed graph | M1 | P6.0 to P6.2 |
 | 5 | Baselines (`src/relatepack/baselines/`) | P0 | Built: arms A to E, chunk index in Relate (D-048) | M1 | P8.1 |
 | 6 | Benchmark (`eval/`) | P0 | Runner, aliases and report built; runs pending | M1 | P8.0, P8.2, P8.3 |
-| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Planned | M1 | P3.3, P6.3 |
-| 8 | CLI (`src/relatepack/cli.py`) | P0 | In progress: `compile` and `verify` | M1 | P3.1, P3.2, P9.2 |
+| 7 | MCP server (`src/relatepack/mcp_server.py`) | P0 | Built (`ask`, `compile_context`, `verify_citations`, resources) | M1 | P3.3, P6.3 |
+| 8 | CLI (`src/relatepack/cli.py`) | P0 | Built (`ask`, `serve`, `compile`, `verify`, `d2`, `bench`, `report`, `doctor`, `demo`, `graph`) | M1 | P3.1, P3.2, P9.2 |
 | 9 | Static explorer (`site/`) | P0 | Planned | M1 | P9.1 |
 | 10 | Text-to-Cypher baseline (arm F) | P1 | Planned | Unassigned | P11.3 |
 | 11 | Relate extension (`extension/`) | P1 | Planned | Unassigned | P11.1 |
-| 12 | One retry when the verifier fails | P1 | Planned | M1 | P11.2 |
-| 13 | Agent skill and MCP config | P1 | Planned | M1 (config), unassigned (skill) | P3.3, P11.4 |
+| 12 | One retry when the verifier fails | P1 | Built in `ask` (`retry=1`) and arm L (D-067) | M1 | P11.2 |
+| 13 | Agent skill and MCP config | P1 | `mcp_config.example.json` built; skill planned | M1 (config), unassigned (skill) | P3.3, P11.4 |
 | 14 | Receipted model calls | P1 | Planned | Unassigned | P11.5 |
 | 15 | Agent A/B test | P1 | Planned | Unassigned | P11.6 |
-| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | Unassigned | After the hackathon |
-| 17 | React and FastAPI inspector | P2 | Planned | Unassigned | After the hackathon |
-| 18 | Snapshot diff | P2 | Planned | Unassigned | After the hackathon |
-| 19 | Browser runtime | P2 | Planned | Unassigned | After the hackathon |
-| 20 | Time-valid facts | P0 | Planned | M1 | P12.3 |
-| 21 | Prevention points | P0 | Planned | M1 | P12.4 |
-| 22 | Graph-drafted answer | P0 | Planned | M1 | P12.5 |
-| 23 | Constrained output | P0 | Planned | M1 | P3.6, P12.6 |
+| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | Unassigned | Deferred (P2) |
+| 17 | React and FastAPI inspector | P2 | Planned | Unassigned | Deferred (P2) |
+| 18 | Snapshot diff | P2 | Planned | Unassigned | Deferred (P2) |
+| 19 | Browser runtime | P2 | Planned | Unassigned | Deferred (P2) |
+| 20 | Time-valid facts | P0 | Built (D-061) | M1 | P12.3 |
+| 21 | Prevention points | P0 | Built (D-064) | M1 | P12.4 |
+| 22 | Graph-drafted answer | P0 | Built (D-062) | M1 | P12.5 |
+| 23 | Constrained output | P0 | Built (D-063) | M1 | P3.6, P12.6 |
 | 24 | Spreading activation | If dev results improve | Planned | M1 | P12.7 |
 | 25 | Pattern memory | If dev results improve | Planned | M1 | P12.8 |
 
@@ -256,7 +256,7 @@ Only when Phases 1 to 10 are done.
 
 ## Phase 12: Reasoning features
 
-Numbered last, but not done last: P12.1 comes before any other feature work, and P12.3 to P12.6 come before the benchmark. M1 builds these features since M2's handover (D-045), before the traps are opened (Stage 2, D-044), so the whole method is fixed before anyone on the team sees them. M1 runs the dev comparison for P12.7 and P12.8 and makes the keep-or-drop decision (D-030). The design is under "Reasoning features" in [SPEC.md](SPEC.md#reasoning-features-planned).
+Numbered last, but not done last: P12.1 comes before any other feature work, and P12.3 to P12.6 come before the benchmark. M1 builds these features since M2's handover (D-045), before the traps are opened (Stage 2, D-044), so the whole method is fixed before anyone on the team sees them. M1 runs the dev comparison for P12.7 and P12.8 and makes the keep-or-drop decision (D-030). The design is under "Reasoning features" in [SPEC.md](SPEC.md#reasoning-features).
 
 | ID | Owner | Depends on | Definition of done | Status | Branch | Date done |
 | --- | --- | --- | --- | --- | --- | --- |

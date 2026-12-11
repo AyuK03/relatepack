@@ -14,7 +14,7 @@ flowchart LR
   A --> B["Find bridges<br/>with SHORTEST"]
   B --> E["Expand neighbourhood"]
   E --> P["Pack to budget"]
-  E -.-> X["Prevention points<br/>(planned)"]
+  E -.-> X["Prevention points"]
   X -.-> P
   P --> G{"Valid path?"}
   G -->|"yes"| I["Prompt IR<br/>with hash"]
@@ -27,7 +27,7 @@ flowchart LR
   class S,A,B,E,V relate;
 ```
 
-- **Prevention points** (planned, D-026): the links without which no valid route leads from the cause to the effect, found on the full time-valid graph.
+- **Prevention points** (D-026, D-064): the links without which no valid route leads from the cause to the effect, found on the full time-valid graph.
 - **Anchors** are exact matches on an id, name or key, then one more from Relate's full-text index when the question describes an entity instead of naming it. A weak or tied text match is reported, not guessed, and a name that is not in the store is never matched by its parts.
 - **Bridges:** the intent's edge types and time rule are inside the Cypher path pattern. A Python search takes over when Relate's paths do not settle the answer, and the compiler counts how often; see [Where the search runs](SPEC.md#where-the-search-runs).
 
@@ -79,8 +79,8 @@ A question is compiled from a read-only Relate store, and its answer is checked 
 
 ```mermaid
 flowchart LR
-  V["Markdown vault<br/>(planned)"] -->|"relate clone"| S[("Single-file store<br/>(planned)")]
-  X["External datasets<br/>(planned)"] --> Y[("Dataset stores<br/>(planned)")]
+  V["Markdown vault"] -->|"relate clone"| S[("Single-file store")]
+  X["External datasets"] --> Y[("Dataset stores")]
   F["Seed script"] --> M[("In-memory store")]
   S --> C["Compiler"]
   Y --> C
@@ -126,7 +126,7 @@ The rules for each check are in [Typed verifier](SPEC.md#typed-verifier).
 
 ## Benchmark
 
-Every arm gives the same model a different context for the same questions, and every published table and chart is generated from the result files (all planned).
+Every arm gives the same model a different context for the same questions, and every published table and chart is generated from the result files.
 
 ```mermaid
 flowchart LR
@@ -157,4 +157,4 @@ Each path search is checked against an independent one, on seeded random graphs,
 - **Same prompt every time:** the end-to-end tests compile each question twice and compare the files byte for byte, also from a new process and from a store on disk.
 - **Packer and verifier agree:** every proof path that the packer finds on random graphs is put into words, and the verifier must accept it (`tests/test_verifier_invariant.py`).
 - **Same facts:** before checking an answer, the verifier renders the facts again and compares the prompt and hash.
-- **What this does not show:** how well a model answers. That is what the benchmark measures, and it has not run yet.
+- **What this does not show:** how well a model answers. That is measured in the benchmark; D2 test-split results are in `eval/results/` and the README, while D1 benchmark runs wait on the D1 freeze.
