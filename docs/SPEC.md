@@ -38,7 +38,7 @@ v1.1 keeps the v1.0 architecture, makes prompt compression for small local model
 | Baselines | Flat vector top-8 | Vector, Relate hybrid search, naive two-hop dump, vector plus one hop, full context, optional text-to-Cypher |
 | Questions | 20, written by the data authors | 40+ per dataset, written by a non-author, frozen before tuning, 30% dev and 70% test |
 | Token counting | `tiktoken` | Real prompt tokens from Ollama `prompt_eval_count`; `tiktoken` only for budget estimates |
-| Hackathon cut | Phases 1 and 2, no benchmark, no MCP | Includes the benchmark and a two-tool MCP server; a static explorer replaces the React inspector, which moves to P2 |
+| Scope | Phases 1 and 2, no benchmark, no MCP | Includes the benchmark and a two-tool MCP server; a static explorer replaces the React inspector, which moves to P2 |
 | Judge experience | Three commands | 60-second tour, live static explorer, `JUDGES.md`, `doctor`, `MANIFEST.json`, cold-start CI badge, generated README numbers |
 | Relate integration | Library, CLI, read-only MCP | Adds `relate clone`, `relate info`, constraints, hybrid search, TOON and a `relate run pack` extension (P1) |
 | Small fixes | `relate data/eng_vault.rl`; Python unpinned; hand-written results file | `relate query -d data/eng_vault.rl --read-only`; Python 3.11 pinned; results generated from `eval/results/*.json` |
@@ -446,7 +446,7 @@ D1 is written as a Relate markdown-vault store: one folder per label, one note p
 
 ## Feature modules
 
-The P0 modules make up the hackathon submission; P1 goes in if time allows; P2 comes after the deadline.
+Modules are ranked P0 (core), P1 and P2 (extensions). The team decides when each is built.
 
 | # | Module | Priority | Summary |
 | --- | --- | --- | --- |
@@ -759,11 +759,11 @@ relatepack/
 └── .github/workflows/        # cold-start CI, Pages deploy
 ```
 
-## Hackathon cut and day plan
+## Scope and team split
 
-**The current order, owners and cut order are in [PLAN.md](PLAN.md), written for a team of two.** The original day plan was removed when the deadline was extended. Where the four-person split below differs, PLAN.md applies.
+**The current order, owners and cut order are in [PLAN.md](PLAN.md), written for a team of two.** Where the four-person split below differs, PLAN.md applies.
 
-The submission includes the benchmark and a two-tool MCP server, because the pitch depends on both; everything not marked P0 waits.
+The submission includes the benchmark and a two-tool MCP server, because the pitch depends on both. Modules not marked P0 are extensions.
 
 The React and FastAPI inspector moves to P2. A static GitHub Pages explorer with precomputed compilations and verifier results replaces it for judges, and needs no model.
 
@@ -773,12 +773,12 @@ The React and FastAPI inspector moves to P2. A static GitHub Pages explorer with
 | --- | --- |
 | 1 | Data, traps, external datasets and the benchmark runner |
 | 2 | Compiler, packer and verifier |
-| 3 | MCP server, static explorer, CI, and the extension if time allows |
+| 3 | MCP server, static explorer, CI, and the extension |
 | 4 | Questions (as the non-author), README, `JUDGES.md`, video, fresh-clone testing, and support for person 2 |
 
 Person 4 writes the questions because they did not build the data.
 
-### If time runs short, cut in this order
+### Cut order (first to drop)
 
 1. Text-to-Cypher arm (F).
 2. D3, the relate-ideas vault.
@@ -799,9 +799,9 @@ The first 15 seconds carry the whole claim: a small model on a laptop gives the 
 | 1:15–1:45 | The results table for every arm and the budget curve, generated from `eval/results/`. |
 | 1:45–2:00 | "Open the explorer link, or run three commands. No key needed." |
 
-## Full roadmap after the hackathon
+## Further modules
 
-After the deadline, the P1 and P2 modules and the v1.0 expansion ideas continue on the same compiler and verifier, because both work only on labelled property graphs and edge scores.
+The P1 and P2 modules and the v1.0 expansion ideas build on the same compiler and verifier, because both work only on labelled property graphs and edge scores.
 
 | Phase | Adds |
 | --- | --- |
@@ -823,9 +823,8 @@ The two highest risks are looking like existing entries and a benchmark that loo
 | Benchmark seen as rigged | High | High | Real Neo4j-published datasets, questions by a non-author frozen before tuning, a dev/test split, five to six baselines, misses reported |
 | Gap over the best baseline is small on real data | Medium | High | Report it honestly; fallback claim: equal accuracy at a fraction of the tokens and latency |
 | Judge has no Ollama | High | Medium | Precomputed answers; explorer, `verify` and `report` run with no model; 3B default for those who do |
-| Scope slips past the deadline | Medium | High | Cut order in PLAN.md; a working path from question to verdict before new features |
 | The graph answers and the model adds little | Medium | High | Arm I reports the graph draft without a model |
-| Cypher dialect mismatch | Medium | High | Pin `relate-db` 1.5.0 on day 1; every template in `pytest` on every commit |
+| Cypher dialect mismatch | Medium | High | Pin `relate-db` 1.5.0; every template in `pytest` on every commit |
 | Packer misses the answer at small budgets | Medium | Medium | Proof core is always kept; the budget-floor warning makes it visible |
 | Local model citation drift | Medium | Medium | Strict few-shot `[Nxx]` instructions; verifier gate; grounding scores reported as measured |
 | Over-engineered ingestion | Medium | High | Relate's native vault store for typed data; the Obsidian adapter stays simple |
@@ -862,7 +861,7 @@ Tested against `relate-db` 1.5.0 and the Relate CLI v1.5.0 in `tests/test_relate
 
 ## Compliance and Devpost submission
 
-Everything here must be true before the extended deadline (about two weeks after 11 Dec 2026; exact time to be confirmed on Devpost).
+Everything here must be true at submission.
 
 ### Hackathon compliance checklist
 
@@ -875,7 +874,7 @@ Everything here must be true before the extended deadline (about two weeks after
 - [ ] Submission states the Relate capabilities, third-party tools, AI tools used, any reused code, that D1 is synthetic, and the licences of D2, D3 and D4.
 - [ ] "Independent project, not affiliated with Neo4j" in the README.
 - [ ] Before making the repo public: review docs/LESSONS.md and CONTRIBUTING.md for public readiness (edit, rename or trim entries; no secrets, personal details, trap contents or remarks about other entries).
-- [ ] Submitted before the deadline.
+- [ ] Submitted on Devpost.
 
 ### Devpost "Additional info" answers
 

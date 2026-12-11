@@ -1,6 +1,6 @@
 # Build plan
 
-**Deadline:** extended by about two weeks from Fri 11 Dec 2026; the exact date and time are to be confirmed on Devpost. Steps are ordered by dependency, not by date.
+Steps are ordered by dependency, not by date.
 
 [SPEC.md](SPEC.md) says what to build; this file says who builds it, in what order, and what is done. How the team works is in "Workflow" in [CONTRIBUTING.md](../CONTRIBUTING.md#workflow).
 
@@ -124,10 +124,10 @@ The numbers and priorities match "Feature modules" in [SPEC.md](SPEC.md#feature-
 | 13 | Agent skill and MCP config | P1 | Planned | M1 (config), unassigned (skill) | P3.3, P11.4 |
 | 14 | Receipted model calls | P1 | Planned | Unassigned | P11.5 |
 | 15 | Agent A/B test | P1 | Planned | Unassigned | P11.6 |
-| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | Unassigned | After the hackathon |
-| 17 | React and FastAPI inspector | P2 | Planned | Unassigned | After the hackathon |
-| 18 | Snapshot diff | P2 | Planned | Unassigned | After the hackathon |
-| 19 | Browser runtime | P2 | Planned | Unassigned | After the hackathon |
+| 16 | `compare_baseline` and `simulate_ablation` MCP tools | P2 | Planned | Unassigned | None yet |
+| 17 | React and FastAPI inspector | P2 | Planned | Unassigned | None yet |
+| 18 | Snapshot diff | P2 | Planned | Unassigned | None yet |
+| 19 | Browser runtime | P2 | Planned | Unassigned | None yet |
 | 20 | Time-valid facts | P0 | Planned | M1 | P12.3 |
 | 21 | Prevention points | P0 | Planned | M1 | P12.4 |
 | 22 | Graph-drafted answer | P0 | Planned | M1 | P12.5 |
@@ -185,7 +185,7 @@ Audited against the repo on 8 Dec 2026.
 | P4.1 | M2 | P1.2, P1.3, P1.4 | D1 is in `data/vault/`: about 50 notes and 8 services per the spec schema, with 15+ traps per the spec's trap table. The trap list is in `data/traps/`, committed on `m2/d1-vault` and kept off Member 1's disk until Stage 2 (D-044). `data/eng_vault.rl` and `data/MANIFEST.json` are built; the vault is committed after the first open. **Schema addition (8 Dec, from P2.6):** resolved incidents link to their fix with `(Incident)-[:RESOLVED_BY]->(PR)`, where the PR's `merged_at` is not before `occurred_at`. **Schema addition (9 Dec, for Phase 12):** validity intervals, the value each `MODIFIED` edge set, resolved past incidents, and no `CAUSED_BY` on incidents used in root-cause questions; see "Data and schema" in the spec. New trap types: expired dependency, redundant route, and the same pattern with a different cause | [x] | m2/d1-vault | 2026-12-09 |
 | P4.2 | M1 | P1.1 | D2 (Relate docs graph) has a fetch script (`python -m relatepack.d2 fetch`, pinned by SHA-256) and loads into its own `.rl` (`build`); the licence allows a copy, which is committed in `data/external/d2/` with its licence (Q-004, D-035) | [x] | m1/d2-docs-graph | 2026-12-09 |
 | P4.3 | M1 (from M2) | P1.2 | D3 (relate-ideas vault, CC-BY-4.0) has a fetch script and a `.rl`. First dataset to cut | [ ] | | |
-| P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` only if time allows. Built as `src/relatepack/adapters.py`: `open_source` takes a store or a vault folder; `schema` reads labels and types. No Obsidian adapter: a vault is already markdown | [x] | m1/night | 2026-12-11 |
+| P4.4 | M1 | P1.1 | `src/relatepack/adapters/` has `RelateStoreAdapter` (any `.rl`, schema found with `db.labels` and related procedures) and `RelateVaultAdapter`; `ObsidianAdapter` is optional. Built as `src/relatepack/adapters.py`: `open_source` takes a store or a vault folder; `schema` reads labels and types. No Obsidian adapter: a vault is already markdown | [x] | m1/night | 2026-12-11 |
 
 ## Phase 5: Compiler integration
 
