@@ -31,32 +31,34 @@ def _load_module(name: str, path: Path):
     return module
 
 
-def test_d1_vault_has_100_clean_synthetic_notes():
-    notes = sorted(VAULT_DIR.rglob("*.md"))
-    assert len(notes) >= 100
-    for note in notes:
-        text = note.read_text(encoding="utf-8")
-        assert text.rstrip().endswith("Synthetic data for RelatePack."), f"{note} missing marker"
-        parts = text.split("---\n", 2)
-        assert len(parts) == 3, f"{note} missing YAML frontmatter"
-        body = parts[2]
-        assert not LEAK_WORDS.search(body), f"{note} leaked forbidden wording in body"
+def test_d1_vault_notes_and_store_manifest(subtests):
+    with subtests.test("vault has 100 clean synthetic notes"):
+        notes = sorted(VAULT_DIR.rglob("*.md"))
+        assert len(notes) >= 100
+        for note in notes:
+            text = note.read_text(encoding="utf-8")
+            assert text.rstrip().endswith("Synthetic data for RelatePack."), (
+                f"{note} missing marker"
+            )
+            parts = text.split("---\n", 2)
+            assert len(parts) == 3, f"{note} missing YAML frontmatter"
+            body = parts[2]
+            assert not LEAK_WORDS.search(body), f"{note} leaked forbidden wording in body"
 
+    with subtests.test("store matches manifest read-only"):
+        assert STORE_PATH.is_file()
+        assert MANIFEST_PATH.is_file()
+        manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        assert manifest["counts"]["nodes"] >= 100
+        assert manifest["counts"]["by_label"]["Service"] >= 8
 
-def test_d1_store_matches_manifest_read_only():
-    assert STORE_PATH.is_file()
-    assert MANIFEST_PATH.is_file()
-    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
-    assert manifest["counts"]["nodes"] >= 100
-    assert manifest["counts"]["by_label"]["Service"] >= 8
-
-    build_store = _load_module("build_store", BUILD_SCRIPT)
-    db = open_store(STORE_PATH, read_only=True)
-    try:
-        build_store.check_nodes(db)
-        assert build_store.content_sha256(db) == manifest["content_sha256"]
-    finally:
-        db.close()
+        build_store = _load_module("build_store", BUILD_SCRIPT)
+        db = open_store(STORE_PATH, read_only=True)
+        try:
+            build_store.check_nodes(db)
+            assert build_store.content_sha256(db) == manifest["content_sha256"]
+        finally:
+            db.close()
 
 
 def test_trap_probes_match_question_schema():

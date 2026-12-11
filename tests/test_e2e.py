@@ -47,88 +47,101 @@ def compile_to(folder, question, store="fixture"):
     return out, answer
 
 
-@pytest.mark.parametrize("case", CASES)
-def test_question_to_verdicts(case, tmp_path, capsys):
-    question, header, proof = CASES[case]
-    out, answer = compile_to(tmp_path / "1", question)
-    data = json.loads(out.read_text())
-    assert {k: data[k] for k in header} == header
-    assert data["status"] == "GROUNDED"
-    assert data["used"] <= data["budget"] == 450
-    edges = [f"{e['src']} {e['rel']} {e['dst']}" for e in data["edges"] if e["part"] == "proof"]
-    assert edges == proof
-    assert data["stats"]["python_fallbacks"] == 0
-    assert data["ir"] in capsys.readouterr().out
-
-    assert main(["verify", "--answer", str(answer), "--compilation", str(out)]) == 0
-    printed = capsys.readouterr().out
-    verdicts = [line.split()[0] for line in printed.splitlines() if "[N" in line]
-    assert verdicts == ["SUPPORTED"] * len(proof)
-    assert data["sha256"][:12] in printed
-
-    again = compile_to(tmp_path / "2", question)
-    assert json.loads(again[0].read_text())["sha256"] == data["sha256"]
-    assert again[0].read_bytes() == out.read_bytes()
-    assert again[1].read_bytes() == answer.read_bytes()
+QUESTION_TO_VERDICTS = CASES
 
 
-def test_hash_is_the_same_in_a_new_process(tmp_path):
-    question = CASES["causal"][0]
-    out, _ = compile_to(tmp_path, question)
-    other = tmp_path / "other.json"
-    command = [
-        sys.executable,
-        "-c",
-        "import sys; from relatepack.cli import main; sys.exit(main())",
-    ]
-    command += ["compile", question, "--store", "fixture", "--out", str(other)]
-    subprocess.run(command, check=True, capture_output=True, env={"PYTHONHASHSEED": "7"})
-    assert other.read_bytes() == out.read_bytes()
+def test_question_to_verdicts_and_determinism(tmp_path, capsys, subtests):
+    for case in QUESTION_TO_VERDICTS:
+        with subtests.test("verdicts", case=case):
+            question, header, proof = CASES[case]
+            out, answer = compile_to(tmp_path / f"{case}-1", question)
+            data = json.loads(out.read_text())
+            assert {k: data[k] for k in header} == header
+            assert data["status"] == "GROUNDED"
+            assert data["used"] <= data["budget"] == 450
+            edges = [
+                f"{e['src']} {e['rel']} {e['dst']}" for e in data["edges"] if e["part"] == "proof"
+            ]
+            assert edges == proof
+            assert data["stats"]["python_fallbacks"] == 0
+            assert data["ir"] in capsys.readouterr().out
+
+            assert main(["verify", "--answer", str(answer), "--compilation", str(out)]) == 0
+            printed = capsys.readouterr().out
+            verdicts = [line.split()[0] for line in printed.splitlines() if "[N" in line]
+            assert verdicts == ["SUPPORTED"] * len(proof)
+            assert data["sha256"][:12] in printed
+
+            again = compile_to(tmp_path / f"{case}-2", question)
+            assert json.loads(again[0].read_text())["sha256"] == data["sha256"]
+            assert again[0].read_bytes() == out.read_bytes()
+            assert again[1].read_bytes() == answer.read_bytes()
+
+    with subtests.test("hash same in new process"):
+        question = CASES["causal"][0]
+        hash_dir = tmp_path / "hash"
+        out, _ = compile_to(hash_dir, question)
+        other = hash_dir / "other.json"
+        command = [
+            sys.executable,
+            "-c",
+            "import sys; from relatepack.cli import main; sys.exit(main())",
+        ]
+        command += ["compile", question, "--store", "fixture", "--out", str(other)]
+        subprocess.run(command, check=True, capture_output=True, env={"PYTHONHASHSEED": "7"})
+        assert other.read_bytes() == out.read_bytes()
+
+    with subtests.test("disk store unchanged and matches memory"):
+        store_dir = tmp_path / "disk_store"
+        store_dir.mkdir()
+        store = store_dir / "seed.rl"
+        db = relate.connect(str(store))
+        run_script(db, FIXTURE.read_text(encoding="utf-8"))
+        db.close()
+        before = store.read_bytes()
+        question = CASES["causal"][0]
+        from_disk, _ = compile_to(store_dir / "disk", question, store)
+        from_memory, _ = compile_to(store_dir / "memory", question)
+        assert from_disk.read_bytes() == from_memory.read_bytes()
+        assert store.read_bytes() == before
 
 
-def test_a_store_on_disk_gives_the_same_prompt_and_is_not_changed(tmp_path):
-    store = tmp_path / "seed.rl"
-    db = relate.connect(str(store))
-    run_script(db, FIXTURE.read_text(encoding="utf-8"))
-    db.close()
-    before = store.read_bytes()
-    question = CASES["causal"][0]
-    from_disk, _ = compile_to(tmp_path / "disk", question, store)
-    from_memory, _ = compile_to(tmp_path / "memory", question)
-    assert from_disk.read_bytes() == from_memory.read_bytes()
-    assert store.read_bytes() == before
+def test_errors_failures_and_abstention(tmp_path, monkeypatch, capsys, subtests):
+    with subtests.test("wrong answer fails and drop gate abstains"):
+        wrong_dir = tmp_path / "wrong"
+        out, answer = compile_to(wrong_dir, CASES["causal"][0])
+        answer.write_text("jwt_ttl [N950] modified pr-412 [N570]. The cache is fine [N000].")
+        assert main(["verify", "--answer", str(answer), "--compilation", str(out)]) == 1
+        printed = capsys.readouterr().out
+        assert "UNSUPPORTED" in printed
+        assert "CONTRADICTED" in printed
+        assert "Grounding score: 0.00" in printed
+        args = ["verify", "--answer", str(answer), "--compilation", str(out), "--gate", "drop"]
+        assert main(args) == 1
+        assert capsys.readouterr().out.endswith("(drop):\nNot enough information.\n")
 
+    with subtests.test("no grounded path abstains"):
+        out, answer = compile_to(tmp_path / "abstain", "Did PR 420 cause INC-88?")
+        assert answer.read_text() == "Not enough information.\n"
+        assert main(["verify", "--answer", str(answer), "--compilation", str(out)]) == 0
 
-def test_a_wrong_answer_fails(tmp_path, capsys):
-    out, answer = compile_to(tmp_path, CASES["causal"][0])
-    answer.write_text("jwt_ttl [N950] modified pr-412 [N570]. The cache is fine [N000].")
-    assert main(["verify", "--answer", str(answer), "--compilation", str(out)]) == 1
-    printed = capsys.readouterr().out
-    assert "UNSUPPORTED" in printed
-    assert "CONTRADICTED" in printed
-    assert "Grounding score: 0.00" in printed
-    args = ["verify", "--answer", str(answer), "--compilation", str(out), "--gate", "drop"]
-    assert main(args) == 1
-    assert capsys.readouterr().out.endswith("(drop):\nNot enough information.\n")
-
-
-def test_no_grounded_path_abstains(tmp_path):
-    out, answer = compile_to(tmp_path, "Did PR 420 cause INC-88?")
-    assert answer.read_text() == "Not enough information.\n"
-    assert main(["verify", "--answer", str(answer), "--compilation", str(out)]) == 0
-
-
-def test_errors_exit_2_and_write_nothing(tmp_path, monkeypatch, capsys):
-    monkeypatch.delenv("OLLAMA_HOST", raising=False)
-    out, answer = tmp_path / "c.json", tmp_path / "a.txt"
-    assert main(["compile", "Why?", "--store", str(tmp_path / "no.rl"), "--out", str(out)]) == 2
-    args = ["compile", "Why?", "--store", "fixture", "--out", str(out), "--answer", str(answer)]
-    assert main([*args, "--answerer", "ollama"]) == 2
-    assert list(tmp_path.iterdir()) == []
-    answer.write_text("{}")
-    assert main(["verify", "--answer", str(answer), "--compilation", str(answer)]) == 2
-    assert "Traceback" not in capsys.readouterr().err
-    for bad in (["compile", "Why?", "--store", "fixture", "--max-tokens", "0"], ["compile"], []):
-        with pytest.raises(SystemExit) as error:
-            main(bad)
-        assert error.value.code == 2
+    with subtests.test("errors exit 2 and write nothing"):
+        monkeypatch.delenv("OLLAMA_HOST", raising=False)
+        err_dir = tmp_path / "errors"
+        err_dir.mkdir()
+        out, answer = err_dir / "c.json", err_dir / "a.txt"
+        assert main(["compile", "Why?", "--store", str(err_dir / "no.rl"), "--out", str(out)]) == 2
+        args = ["compile", "Why?", "--store", "fixture", "--out", str(out), "--answer", str(answer)]
+        assert main([*args, "--answerer", "ollama"]) == 2
+        assert list(err_dir.iterdir()) == []
+        answer.write_text("{}")
+        assert main(["verify", "--answer", str(answer), "--compilation", str(answer)]) == 2
+        assert "Traceback" not in capsys.readouterr().err
+        for bad in (
+            ["compile", "Why?", "--store", "fixture", "--max-tokens", "0"],
+            ["compile"],
+            [],
+        ):
+            with pytest.raises(SystemExit) as error:
+                main(bad)
+            assert error.value.code == 2

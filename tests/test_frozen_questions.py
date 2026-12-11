@@ -5,13 +5,16 @@ A frozen file is changed only through a new DECISIONS entry, which also updates 
 
 import hashlib
 
-import pytest
-
 from relatepack.datasets import FROZEN, ROOT
 
+FROZEN_FILE_IS_UNCHANGED = sorted(FROZEN)
 
-@pytest.mark.parametrize("path", sorted(FROZEN))
-def test_frozen_file_is_unchanged(path):
-    digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
-    assert digest == FROZEN[path], f"{path} is frozen; changing it needs a new DECISIONS entry"
-    assert FROZEN[path] in (ROOT / "docs" / "DECISIONS.md").read_text("utf-8")
+
+def test_frozen_file_is_unchanged(subtests):
+    for path in FROZEN_FILE_IS_UNCHANGED:
+        with subtests.test(path=path):
+            digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+            assert digest == FROZEN[path], (
+                f"{path} is frozen; changing it needs a new DECISIONS entry"
+            )
+            assert FROZEN[path] in (ROOT / "docs" / "DECISIONS.md").read_text("utf-8")

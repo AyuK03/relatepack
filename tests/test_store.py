@@ -25,31 +25,35 @@ def store(tmp_path):
     return path
 
 
-@pytest.mark.parametrize("read_only", [True, False])
-def test_missing_path_and_memory_are_refused_and_nothing_is_created(tmp_path, read_only):
-    for path in (tmp_path / "missing.rl", ":memory:"):
-        with pytest.raises(FileNotFoundError, match="store not found"):
-            open_store(path, read_only=read_only)
-    assert list(tmp_path.iterdir()) == []
+MISSING_PATH_AND_MEMORY_ARE_REFUSED_AND_NOTHING_IS_CREATED = [True, False]
 
 
-def test_existing_store_can_be_read_from_a_str_path(store):
-    assert ids(str(store)) == ["svc-a"]
+def test_missing_path_and_memory_are_refused_and_nothing_is_created(tmp_path, subtests):
+    for read_only in MISSING_PATH_AND_MEMORY_ARE_REFUSED_AND_NOTHING_IS_CREATED:
+        with subtests.test(read_only=read_only):
+            for path in (tmp_path / "missing.rl", ":memory:"):
+                with pytest.raises(FileNotFoundError, match="store not found"):
+                    open_store(path, read_only=read_only)
+            assert list(tmp_path.iterdir()) == []
 
 
-def test_default_open_refuses_writes(store):
-    before = store.read_bytes()
-    db = open_store(store)
-    try:
-        with pytest.raises(relate.Error, match="read.only"):
-            db.execute("CREATE (:Entity:Service {id: 'svc-b'})")
-    finally:
+def test_store_read_only_and_writable(store, subtests):
+    with subtests.test("read from str path"):
+        assert ids(str(store)) == ["svc-a"]
+
+    with subtests.test("default open refuses writes"):
+        before = store.read_bytes()
+        db = open_store(store)
+        try:
+            with pytest.raises(relate.Error, match="read.only"):
+                db.execute("CREATE (:Entity:Service {id: 'svc-b'})")
+        finally:
+            db.close()
+        assert store.read_bytes() == before
+
+    # Writable open mutates the store, so it runs last.
+    with subtests.test("writable open keeps changes"):
+        db = open_store(store, read_only=False)
+        db.execute("CREATE (:Entity:Service {id: 'svc-b'})")
         db.close()
-    assert store.read_bytes() == before
-
-
-def test_writable_open_keeps_changes(store):
-    db = open_store(store, read_only=False)
-    db.execute("CREATE (:Entity:Service {id: 'svc-b'})")
-    db.close()
-    assert ids(store) == ["svc-a", "svc-b"]
+        assert ids(store) == ["svc-a", "svc-b"]

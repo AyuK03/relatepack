@@ -388,6 +388,14 @@ upstream (chat, streaming, a title request passed through), and the MCP server u
   with the reason under Missing. With Ollama and the search index, hybrid search finds it. Whether
   D-034 should depend on the store is an engine question for the team.
 
+- In the chat page, "hi" was answered from three records search picked at random, and "Is
+  checkoutservice-v2 down?" (no such record) was answered with facts about cartservice-v2, labelled
+  "Likely". Search always finds something. Now, when no record search found shares a word with the
+  question, `ask` asks the person to name one; a name written like a record's that is not one, but
+  starts like some that are, gets "I couldn't find checkoutservice-v2. Did you mean one of these?";
+  and sentences about unrelated records search guessed are left out. Kind words are dropped from ids
+  with no separate name ("checkoutservice", not "Service checkoutservice").
+
 ## Audit (11 Dec)
 
 An outside audit of the whole repository found these; each was checked against the code.

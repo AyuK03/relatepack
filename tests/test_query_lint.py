@@ -11,8 +11,6 @@ import ast
 import re
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 
 STRINGS_AND_COMMENTS = re.compile(
@@ -103,52 +101,55 @@ def test_no_limit_without_order_by():
     assert not problems, "LIMIT without ORDER BY:\n" + "\n".join(problems)
 
 
-@pytest.mark.parametrize(
-    "cypher",
-    [
-        "MATCH (n) RETURN n.id AS id LIMIT 50",
-        "match (n) return n limit $k",
-        "MATCH (n) RETURN n // ORDER BY n.id\nLIMIT 5",
-        "MATCH (n) WHERE n.x = 'ORDER BY' RETURN n LIMIT 5",
-        "MATCH (n) WITH n LIMIT 5 RETURN n ORDER BY n.id",
-        "MATCH (n) WITH n ORDER BY n.id LIMIT 5 RETURN n LIMIT 3",
-        "MATCH (n) RETURN n ORDER BY n.id LIMIT 5; MATCH (m) RETURN m LIMIT 5",
-        "MATCH (d) SEARCH d IN (FULLTEXT INDEX t FOR $q LIMIT 3) RETURN d.id",
-    ],
-)
-def test_lint_catches_unsorted_limit(cypher):
-    assert len(unsorted_limits(cypher)) == 1
+LINT_CATCHES_UNSORTED_LIMIT = [
+    "MATCH (n) RETURN n.id AS id LIMIT 50",
+    "match (n) return n limit $k",
+    "MATCH (n) RETURN n // ORDER BY n.id\nLIMIT 5",
+    "MATCH (n) WHERE n.x = 'ORDER BY' RETURN n LIMIT 5",
+    "MATCH (n) WITH n LIMIT 5 RETURN n ORDER BY n.id",
+    "MATCH (n) WITH n ORDER BY n.id LIMIT 5 RETURN n LIMIT 3",
+    "MATCH (n) RETURN n ORDER BY n.id LIMIT 5; MATCH (m) RETURN m LIMIT 5",
+    "MATCH (d) SEARCH d IN (FULLTEXT INDEX t FOR $q LIMIT 3) RETURN d.id",
+]
 
 
-@pytest.mark.parametrize(
-    "cypher",
-    [
-        "MATCH (n) RETURN n.id AS id",
-        "MATCH (n) RETURN n.id AS id ORDER BY id SKIP 5 LIMIT 50",
-        "MATCH (n) RETURN n.limit AS x // LIMIT 5",
-        "MATCH (n) WHERE n.url = 'http://x' RETURN n.id AS id ORDER BY id LIMIT 5",
-        (
-            "MATCH (d) SEARCH d IN (COMBINE (VECTOR INDEX v FOR $v LIMIT $k WEIGHT 1.0, "
-            "FULLTEXT INDEX t FOR $t LIMIT $k WEIGHT 1.0) USING WRRF WITH CONSTANT 60 LIMIT $k) "
-            "SCORE AS score RETURN d.id AS id, score ORDER BY score DESC, id"
-        ),
-    ],
-)
-def test_lint_accepts_sorted_or_unlimited(cypher):
-    assert unsorted_limits(cypher) == []
+def test_the_lint_itself(subtests):
+    """Unsorted limits are caught, sorted or unlimited ones pass, and Python strings are read as Cypher."""
+    # Lint catches unsorted limit.
+    for cypher in LINT_CATCHES_UNSORTED_LIMIT:
+        with subtests.test(cypher=cypher):
+            assert len(unsorted_limits(cypher)) == 1
+
+    # Lint accepts sorted or unlimited.
+    for cypher in LINT_ACCEPTS_SORTED_OR_UNLIMITED:
+        with subtests.test(cypher=cypher):
+            assert unsorted_limits(cypher) == []
+
+    # Lint reads python strings.
+    for source, expected in LINT_READS_PYTHON_STRINGS:
+        with subtests.test(source=source):
+            assert sum(len(unsorted_limits(text)) for _, text in cypher_strings(source)) == expected
 
 
-@pytest.mark.parametrize(
-    ("source", "expected"),
-    [
-        ('Q = "MATCH (n) RETURN n LIMIT 5"', 1),
-        ('Q = f"MATCH (n:{label}) RETURN n LIMIT {k}"', 1),
-        ('Q = "MATCH (n) RETURN n " + "LIMIT 5"', 1),
-        ('Q = base + " LIMIT 5"', 1),
-        ('Q = "MATCH (n) RETURN n " "ORDER BY n.id LIMIT 5"', 0),
-        ('def f():\n    """MATCH (n) RETURN n LIMIT 5 is wrong."""', 0),
-        ('msg = "you may return up to a limit (10) of rows"', 0),
-    ],
-)
-def test_lint_reads_python_strings(source, expected):
-    assert sum(len(unsorted_limits(text)) for _, text in cypher_strings(source)) == expected
+LINT_ACCEPTS_SORTED_OR_UNLIMITED = [
+    "MATCH (n) RETURN n.id AS id",
+    "MATCH (n) RETURN n.id AS id ORDER BY id SKIP 5 LIMIT 50",
+    "MATCH (n) RETURN n.limit AS x // LIMIT 5",
+    "MATCH (n) WHERE n.url = 'http://x' RETURN n.id AS id ORDER BY id LIMIT 5",
+    (
+        "MATCH (d) SEARCH d IN (COMBINE (VECTOR INDEX v FOR $v LIMIT $k WEIGHT 1.0, "
+        "FULLTEXT INDEX t FOR $t LIMIT $k WEIGHT 1.0) USING WRRF WITH CONSTANT 60 LIMIT $k) "
+        "SCORE AS score RETURN d.id AS id, score ORDER BY score DESC, id"
+    ),
+]
+
+
+LINT_READS_PYTHON_STRINGS = [
+    ('Q = "MATCH (n) RETURN n LIMIT 5"', 1),
+    ('Q = f"MATCH (n:{label}) RETURN n LIMIT {k}"', 1),
+    ('Q = "MATCH (n) RETURN n " + "LIMIT 5"', 1),
+    ('Q = base + " LIMIT 5"', 1),
+    ('Q = "MATCH (n) RETURN n " "ORDER BY n.id LIMIT 5"', 0),
+    ('def f():\n    """MATCH (n) RETURN n LIMIT 5 is wrong."""', 0),
+    ('msg = "you may return up to a limit (10) of rows"', 0),
+]

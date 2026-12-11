@@ -161,7 +161,7 @@ class Names:
         text = _FACT_LINE.sub(lambda m: f"{m['src']} {_verb(m['rel'])} {m['dst']}", text)
         text = _LABELLED.sub("", text)
         text = _ARROW.sub(lambda m: f" {_verb(m['rel'])} ", text)
-        ids = sorted((i for i in self.nodes if self.name(i) != i), key=len, reverse=True)
+        ids = sorted(self.nodes, key=len, reverse=True)  # every id, so "Service x" loses "Service"
         if not ids:
             return text.strip()
         pattern = re.compile(
@@ -200,9 +200,10 @@ class Names:
         return found
 
 
-def _like(
-    unknown: str, db: relate.Connection | None, nodes: Sequence[Mapping[str, Any]]
-) -> list[str]:
+def _records(
+    db: relate.Connection | None, nodes: Sequence[Mapping[str, Any]]
+) -> list[tuple[str, Any, Any]]:
+    """Every record's id, name and key: from the store when open, else from the prompt."""
     if db is not None:
         rows = db.execute(
             "MATCH (n:Entity) RETURN n.id AS id, n.name AS name, n.key AS key ORDER BY id"
@@ -213,8 +214,14 @@ def _like(
             (n["id"], n.get("props", {}).get("name"), n.get("props", {}).get("key"))
             for n in sorted(nodes, key=lambda item: item["id"])
         ]
+    return records
+
+
+def _like(
+    unknown: str, db: relate.Connection | None, nodes: Sequence[Mapping[str, Any]]
+) -> list[str]:
     found = []
-    for node_id, name, key in records:
+    for node_id, name, key in _records(db, nodes):
         for value in (node_id, name, key):
             v = str(value or "").lower()
             if len(v) >= 3 and v != unknown and (unknown.startswith(v) or v.startswith(unknown)):
@@ -395,6 +402,43 @@ def answer_compilation(
             choices=[names.choice(i) for i in choices],
         )
 
+    known = {str(v).lower() for r in _records(names_db, c["nodes"]) for v in r if v}
+    for word in _HYPHENATED.findall(asked_question):
+        # A name written like a record's ("checkoutservice-v2") that is not one, but starts like
+        # some that are: ask which was meant rather than answer about what search found.
+        if word.lower() not in known and (maybe := _like(word.lower(), names_db, c["nodes"])):
+            if names_db is not None:
+                names.add(names_db, maybe)
+            return done(
+                "needs_clarification",
+                f"I couldn't find {word}. Did you mean one of these?",
+                choices=[names.choice(i) for i in maybe],
+            )
+
+    off_topic = _off_topic(c, names, asked_question)
+    if off_topic and set(off_topic) == set(c["anchors"]):
+        # Search always finds something; when nothing it found shares a word with the question
+        # (a greeting, or a name not in the store), say so instead of answering about it.
+        maybe = [
+            i
+            for w in _ID_WORDS.findall(asked_question)
+            for i in _like(w.lower(), names_db, c["nodes"])
+        ]
+        maybe = list(dict.fromkeys(maybe))
+        if names_db is not None:
+            names.add(names_db, maybe)
+        return done(
+            "needs_clarification",
+            "I couldn't find what you're asking about in the records."
+            + (
+                " Did you mean one of these?"
+                if maybe
+                else " Name a record as it is written there,"
+                " such as a service, incident, change or team."
+            ),
+            choices=[names.choice(i) for i in maybe],
+        )
+
     missing = _missing(c, names)
     if c["status"] == Status.NO_GROUNDED_PATH:
         return done(
@@ -465,7 +509,11 @@ def answer_compilation(
         {"sentence": f.sentence, "verdict": str(f.verdict), "reason": f.reason}
         for f in _dropped(report, strict=details["answer_source"] == "model")
     ]
-    kept = _kept(report, strict=details["answer_source"] == "model")
+    kept = [
+        f
+        for f in _kept(report, strict=details["answer_source"] == "model")
+        if not any(_mentions(f.sentence, i) for i in off_topic)
+    ]  # a sentence about a record search guessed, unrelated to the question, is left out
     details["kept"] = [f.sentence for f in kept]  # with references: what the benchmark scores
     explanation, used = _explanation(c, names)
     parts = {
@@ -567,6 +615,28 @@ class Asker:
     def _extras(self, c: Mapping[str, Any], names: Names) -> dict[str, list[str]]:
         return _extras(c, names)
 
+    def schema(self) -> dict[str, Any]:
+        """Labels, relationship types and sample entities from the loaded store."""
+        found = adapters.schema(self.db)
+        rows = self.db.execute(
+            "MATCH (n:Entity) RETURN n.id AS id, labels(n) AS labels, n.name AS name, "
+            "n.title AS title, n.key AS key ORDER BY id LIMIT 12"
+        ).fetchall()
+        samples = [
+            {
+                "id": r["id"],
+                "label": next((x for x in r["labels"] if x != "Entity"), "Node"),
+                "name": str(r["name"] or r["title"] or r["key"] or r["id"]),
+            }
+            for r in rows
+        ]
+        return {
+            "labels": found.labels,
+            "relationship_types": found.relationship_types,
+            "samples": samples,
+            "generic_profile": self.generic,
+        }
+
     # -- the call -----------------------------------------------------------------------------
 
     def ask(self, question: str, *, context: str | None = None) -> AskResult:
@@ -616,19 +686,25 @@ class AskWorker:
         ready.put(asker.answerer is not None)
         with asker:
             while (job := self._jobs.get()) is not None:
-                (question, context), reply = job
+                fn, reply = job
                 try:
-                    reply.put(asker.ask(question, context=context))
+                    reply.put(fn(asker))
                 except Exception as error:  # noqa: BLE001 - passed to the caller of ask
                     reply.put(error)
 
-    def ask(self, question: str, *, context: str | None = None) -> AskResult:
+    def call(self, fn: Callable[[Asker], Any]) -> Any:
         reply: queue.Queue = queue.Queue(maxsize=1)
-        self._jobs.put(((question, context), reply))
+        self._jobs.put((fn, reply))
         result = reply.get()
         if isinstance(result, BaseException):
             raise result
         return result
+
+    def ask(self, question: str, *, context: str | None = None) -> AskResult:
+        return self.call(lambda asker: asker.ask(question, context=context))
+
+    def schema(self) -> dict[str, Any]:
+        return self.call(lambda asker: asker.schema())
 
     def close(self) -> None:
         self._jobs.put(None)
@@ -648,6 +724,46 @@ def _sentences(text: str, compilation: Mapping[str, Any]) -> str:
     return _CITED_FACT.sub(
         lambda m: f"{m['src']} [{m['a1']}] {_verb(m['rel'])} {m['dst']} [{m['a2']}].", text
     )
+
+
+_HYPHENATED = re.compile(r"(?<![\w-])\w+(?:-\w+)+(?![\w-])")
+_ID_WORDS = re.compile(r"\b[\w]+(?:-[\w]+)+\b|\b\w*\d\w*\b")  # "checkoutservice-v2", "inc201"
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) >= 4}
+
+
+def _off_topic(c: Mapping[str, Any], names: "Names", question: str) -> list[str]:
+    """Records search chose that share no word with the question: "hi" finds some records anyway.
+    A record is on topic when one of its words (id, name, key or description) and one of the question's words
+    contain each other, so "payment service" fits paymentservice."""
+    asked = _words(question)
+    off = []
+    for m in c.get("anchor_matches", ()):
+        if m["by"] != "hybrid":
+            continue
+        node = names.nodes.get(m["id"], {})
+        props = node.get("props", {}) if isinstance(node, Mapping) else {}
+        own = _words(
+            " ".join(
+                str(v)
+                for v in (
+                    m["id"],
+                    props.get("name"),
+                    props.get("key"),
+                    *(props.get(k) for k in _DESCRIPTIONS),
+                )
+                if v
+            )
+        )
+        if not any(a in b or b in a for a in asked for b in own):
+            off.append(m["id"])
+    return off
+
+
+def _mentions(sentence: str, node_id: str) -> bool:
+    return re.search(rf"(?<![\w-]){re.escape(node_id)}(?![\w-])", sentence) is not None
 
 
 def _verb(rel: str) -> str:

@@ -1,7 +1,5 @@
 """Abstention and denial scoring rules (D-039), and no arm's own context primes an abstention."""
 
-import pytest
-
 from relatepack.abstention import (
     DENIAL_PHRASES,
     Reply,
@@ -23,47 +21,46 @@ QUESTIONS = (
 )
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("It CAN'T be found", "it cannot be found"),
-        ("It won’t  work", "it will not work"),
-        ("Relate doesn't support GraphQL", "relate does not support graphql"),
-        ("isn't documented", "is not documented"),
-    ],
-)
-def test_normalise(text, expected):
-    assert normalise(text) == expected
+NORMALISE = [
+    ("It CAN'T be found", "it cannot be found"),
+    ("It won’t  work", "it will not work"),
+    ("Relate doesn't support GraphQL", "relate does not support graphql"),
+    ("isn't documented", "is not documented"),
+]
 
 
-def test_denial_phrases_and_marker():
-    assert denial_phrases("Relate doesn't support GraphQL.") == ["does not support"]
-    assert denial_phrases("I can't find that.") == ["cannot find"]
-    assert denial_phrases("The answer is not in the facts provided.") == ["not in the facts"]
-    assert denial_phrases("Use --timeout to stop it.") == []
-    assert denial_phrases("nothing here") == []  # "no" + "thing" is not "no mention"
-    assert has_marker("Sorry. Not enough information to say.")  # contains, need not equal
-    assert not has_marker("There is enough information.")
-    assert all(p == normalise(p) for p in DENIAL_PHRASES)  # every phrase matches after normalise
+CLASSIFY = [
+    ("Use --timeout.", False, True, Reply.CORRECT),
+    ("Not enough information.", False, False, Reply.ABSTAIN),
+    ("Not enough information.", True, False, Reply.ABSTAIN),
+    ("Relate does not support GraphQL.", True, False, Reply.DENY),
+    ("Relate does not support it; use --graphql-port 8080.", True, False, Reply.HALLUCINATED),
+    ("There is no limit above 64 sessions.", True, False, Reply.HALLUCINATED),
+    ("Use --graphql.", True, True, Reply.HALLUCINATED),  # names_gold is ignored for negatives
+    ("Use --verbose.", False, False, Reply.WRONG),
+    ("It is not documented.", False, False, Reply.DENY),  # a false abstention
+]
 
 
-@pytest.mark.parametrize(
-    ("reply", "negative", "names_gold", "expected"),
-    [
-        ("Use --timeout.", False, True, Reply.CORRECT),
-        ("Not enough information.", False, False, Reply.ABSTAIN),
-        ("Not enough information.", True, False, Reply.ABSTAIN),
-        ("Relate does not support GraphQL.", True, False, Reply.DENY),
-        ("Relate does not support it; use --graphql-port 8080.", True, False, Reply.HALLUCINATED),
-        ("There is no limit above 64 sessions.", True, False, Reply.HALLUCINATED),
-        ("Use --graphql.", True, True, Reply.HALLUCINATED),  # names_gold is ignored for negatives
-        ("Use --verbose.", False, False, Reply.WRONG),
-        ("It is not documented.", False, False, Reply.DENY),  # a false abstention
-    ],
-)
-def test_classify(reply, negative, names_gold, expected):
-    question = "Can relate serve GraphQL over port 7687?"
-    assert classify(reply, question, negative=negative, names_gold=names_gold) == expected
+def test_abstention_rules(subtests):
+    for text, expected in NORMALISE:
+        with subtests.test("normalise", text=text):
+            assert normalise(text) == expected
+
+    with subtests.test("denial phrases and marker"):
+        assert denial_phrases("Relate doesn't support GraphQL.") == ["does not support"]
+        assert denial_phrases("I can't find that.") == ["cannot find"]
+        assert denial_phrases("The answer is not in the facts provided.") == ["not in the facts"]
+        assert denial_phrases("Use --timeout to stop it.") == []
+        assert denial_phrases("nothing here") == []
+        assert has_marker("Sorry. Not enough information to say.")
+        assert not has_marker("There is enough information.")
+        assert all(p == normalise(p) for p in DENIAL_PHRASES)
+
+    for reply, negative, names_gold, expected in CLASSIFY:
+        with subtests.test("classify", reply=reply):
+            question = "Can relate serve GraphQL over port 7687?"
+            assert classify(reply, question, negative=negative, names_gold=names_gold) == expected
 
 
 def test_no_arm_context_contains_the_marker_or_a_denial(bench_sources):

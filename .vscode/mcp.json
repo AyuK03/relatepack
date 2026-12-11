@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "relatepack": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "--frozen", "python", "-m", "relatepack.mcp_server"]
+    }
+  }
+}

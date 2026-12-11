@@ -101,55 +101,39 @@ def abstain_question() -> dict[str, Any]:
     }
 
 
-def test_readme_example_and_an_abstain_question_are_valid():
-    validate_questions([readme_example(), abstain_question()])
+INVALID_QUESTION_IS_REFUSED = [
+    {"split": "val"},
+    {"question": "   "},
+    {"gold_node_ids": [123]},
+    {"expects_abstain": "no"},
+    {"gold_chain": ["pr-412"]},
+    {"gold_prevention": [["pr-412", "MODIFIED"]]},
+    {"gold_prevention": [["inc-88", "CAUSED_BY", "pr-412"]]},
+    {"gold_prevention": "unknown"},
+    {"as_of": "2026-11-28 12:00"},
+    {"gold_cahin": []},
+    {"needs_chain": None},
+    {"gold_chain": ["pr-412", "jwt_ttl"], "needs_chain": True},
+]
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"split": "val"},
-        {"question": "   "},
-        {"gold_node_ids": [123]},
-        {"expects_abstain": "no"},
-        {"gold_chain": ["pr-412"]},
-        {"gold_prevention": [["pr-412", "MODIFIED"]]},
-        {"gold_prevention": [["inc-88", "CAUSED_BY", "pr-412"]]},
-        {"gold_prevention": "unknown"},
-        {"as_of": "2026-11-28 12:00"},
-        {"gold_cahin": []},
-        {"needs_chain": None},
-        {"gold_chain": ["pr-412", "jwt_ttl"], "needs_chain": True},
-    ],
-    ids=[
-        "split",
-        "empty question",
-        "number as id",
-        "abstain not bool",
-        "one-id chain",
-        "short link",
-        "CAUSED_BY link",
-        "prevention text",
-        "as_of form",
-        "unknown field",
-        "needs_chain missing for a long chain",
-        "needs_chain on a one-hop chain",
-    ],
-)
-def test_invalid_question_is_refused(change):
-    with pytest.raises(ValueError):
-        validate_questions([readme_example() | change])
+def test_question_schema_validation(subtests):
+    with subtests.test("readme example and abstain question valid"):
+        validate_questions([readme_example(), abstain_question()])
 
+    for change in INVALID_QUESTION_IS_REFUSED:
+        with subtests.test("invalid field refused", change=change), pytest.raises(ValueError):
+            validate_questions([readme_example() | change])
 
-def test_abstain_with_gold_missing_field_and_duplicate_id_are_refused():
-    with pytest.raises(ValueError, match="empty gold fields"):
-        validate_questions([abstain_question() | {"gold_rule": "adr-7"}])
-    missing = readme_example()
-    del missing["notes"]
-    with pytest.raises(ValueError, match="missing fields"):
-        validate_questions([missing])
-    with pytest.raises(ValueError, match="duplicate question id"):
-        validate_questions([readme_example(), readme_example()])
+    with subtests.test("abstain with gold, missing field, and duplicate id refused"):
+        with pytest.raises(ValueError, match="empty gold fields"):
+            validate_questions([abstain_question() | {"gold_rule": "adr-7"}])
+        missing = readme_example()
+        del missing["notes"]
+        with pytest.raises(ValueError, match="missing fields"):
+            validate_questions([missing])
+        with pytest.raises(ValueError, match="duplicate question id"):
+            validate_questions([readme_example(), readme_example()])
 
 
 def test_committed_question_files_match_schema():

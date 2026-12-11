@@ -34,8 +34,11 @@ NEIGHBOURS = 25
 
 
 def store_path() -> str:
-    """The store this server reads: RELATEPACK_STORE, or D1; "fixture" is the seed graph."""
-    return os.environ.get("RELATEPACK_STORE") or str(DEFAULT_STORE)
+    """The store this server reads: RELATEPACK_STORE, or D1 when run from a clone, else the seed
+    graph ("fixture"), which ships inside the package so an installed server always answers."""
+    if chosen := os.environ.get("RELATEPACK_STORE"):
+        return chosen
+    return str(DEFAULT_STORE) if DEFAULT_STORE.exists() else "fixture"
 
 
 def _open() -> relate.Connection:

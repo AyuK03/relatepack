@@ -17,7 +17,9 @@ import json
 import re
 import time
 import uuid
+from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.resources import files
 from typing import Any
 
 from relatepack.answer import AnswererUnavailable, openai_forward
@@ -31,6 +33,66 @@ _SIDE = re.compile(
 )
 
 MAX_BODY = 1_000_000  # bytes; a chat request is far smaller
+
+
+@cache
+def _ui_html() -> bytes:
+    return files("relatepack").joinpath("chat_ui.html").read_bytes()
+
+
+def _openapi_spec(host_header: str | None) -> dict[str, Any]:
+    """OpenAPI 3.1 schema so Open WebUI and agents can attach RelatePack as an OpenAPI tool."""
+    spec: dict[str, Any] = {
+        "openapi": "3.1.0",
+        "info": {
+            "title": "RelatePack Graph Tool",
+            "version": "0.1.0",
+            "description": (
+                "Query and verify facts in the connected Relate knowledge graph. Use this tool when "
+                "questions refer to entities, relationships, causes, fixes, or rules in the store."
+            ),
+        },
+        "paths": {
+            "/schema": {
+                "get": {
+                    "operationId": "graph_schema",
+                    "summary": "Inspect labels, relationship types, and sample entities in the graph",
+                    "responses": {"200": {"description": "Graph schema and sample records"}},
+                }
+            },
+            "/ask": {
+                "post": {
+                    "operationId": "ask_graph",
+                    "summary": "Look up and verify facts from the Relate graph for a question",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["question"],
+                                    "properties": {
+                                        "question": {
+                                            "type": "string",
+                                            "description": "Question about records in the graph.",
+                                        },
+                                        "context": {
+                                            "type": ["string", "null"],
+                                            "description": "Optional prior question for follow-up names.",
+                                        },
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {"200": {"description": "Verified answer, status, and sources"}},
+                }
+            },
+        },
+    }
+    if host_header:
+        spec["servers"] = [{"url": f"http://{host_header}"}]
+    return spec
 
 
 def _text(content: Any) -> str:
@@ -76,12 +138,23 @@ class Handler(BaseHTTPRequestHandler):
         pass  # quiet; errors are returned to the caller
 
     def _send(self, code: int, data: Any, content_type: str = "application/json") -> None:
-        body = data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+        body = (
+            b""
+            if data is None
+            else (
+                data if isinstance(data, bytes) else json.dumps(data, ensure_ascii=False).encode()
+            )
+        )
         self.send_response(code)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        if data is not None:
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if data is not None:
+            self.wfile.write(body)
 
     def _error(self, code: int, message: str) -> None:
         self._send(code, {"error": {"message": message, "type": "relatepack_error"}})
@@ -106,8 +179,21 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return data
 
+    def do_OPTIONS(self) -> None:
+        self._send(204, None)
+
     def do_GET(self) -> None:
-        if self.path.rstrip("/") == "/v1/models":
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if path in ("", "/index.html"):
+            self._send(200, _ui_html(), "text/html; charset=utf-8")
+        elif path == "/schema":
+            data = self.server.asker.schema()
+            data["model"] = self.server.model_id
+            data["has_model"] = self.server.asker.has_model
+            self._send(200, data)
+        elif path == "/openapi.json":
+            self._send(200, _openapi_spec(self.headers.get("Host")))
+        elif path == "/v1/models":
             model = {"id": self.server.model_id, "object": "model", "owned_by": "relatepack"}
             self._send(200, {"object": "list", "data": [model]})
         else:

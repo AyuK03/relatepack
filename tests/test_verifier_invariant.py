@@ -9,7 +9,6 @@ import random
 from collections import Counter
 from itertools import pairwise
 
-import pytest
 import relate
 
 from relatepack.answer import SAYS
@@ -96,45 +95,56 @@ def proof_paths(data):
     return [path]
 
 
-@pytest.mark.parametrize("intent", QUESTIONS)
-def test_every_proof_path_can_be_stated(intent):
-    rng = random.Random(11)
-    claims, lengths = 0, Counter()
-    for _ in range(150 if intent == "causal" else 40):
-        graph = random_store(rng)
-        db = relate.connect(":memory:")
-        write_graph(db, graph)
-        try:
-            for template in QUESTIONS[intent]:
-                a, b = rng.sample([n.id for n in graph.nodes if n.labels != ("Team",)], 2)
-                question = template.format(a=a, b=b, inc=f"INC-{rng.randint(1, 3)}")
-                data = compile_question(db, question, max_tokens=rng.choice([150, 450])).to_json()
-                assert data["intent"] == intent
-                if data["status"] != "GROUNDED":
-                    continue
-                names = {
-                    node_id: f"{node_id} [{alias}]" for alias, node_id in data["aliases"].items()
-                }
-                with Verifier(data) as verifier:
-                    for path in proof_paths(data):
-                        texts = [f"{names[s]} {SAYS[rel]} {names[d]}." for s, rel, d in path]
-                        ends = causal_ends(path) if intent == "causal" else None
-                        if ends:
-                            effect, cause = names[ends[0]], names[ends[1]]
-                            texts.append(f"{cause} caused {effect}.")
-                            texts.append(f"{effect} was caused by {cause}.")
-                            texts.append(f"The root cause of {effect} is {cause}.")
-                            lengths[len(path)] += 1
-                        for text in texts:
-                            finding = verifier.check(text)
-                            assert finding.verdict is Verdict.SUPPORTED, (
-                                question,
-                                text,
-                                finding.reason,
-                            )
-                            claims += 1
-        finally:
-            db.close()
-    assert claims > 20
-    if intent == "causal":
-        assert set(lengths) == set(range(1, MAX_HOPS + 1))  # the longest paths are in the sample
+EVERY_PROOF_PATH_CAN_BE_STATED = QUESTIONS
+
+
+def test_every_proof_path_can_be_stated(subtests):
+    for intent in EVERY_PROOF_PATH_CAN_BE_STATED:
+        with subtests.test(intent=intent):
+            rng = random.Random(11)
+            claims, lengths = 0, Counter()
+            for _ in range(150 if intent == "causal" else 40):
+                graph = random_store(rng)
+                db = relate.connect(":memory:")
+                write_graph(db, graph)
+                try:
+                    for template in QUESTIONS[intent]:
+                        a, b = rng.sample([n.id for n in graph.nodes if n.labels != ("Team",)], 2)
+                        question = template.format(a=a, b=b, inc=f"INC-{rng.randint(1, 3)}")
+                        data = compile_question(
+                            db, question, max_tokens=rng.choice([150, 450])
+                        ).to_json()
+                        assert data["intent"] == intent
+                        if data["status"] != "GROUNDED":
+                            continue
+                        names = {
+                            node_id: f"{node_id} [{alias}]"
+                            for alias, node_id in data["aliases"].items()
+                        }
+                        with Verifier(data) as verifier:
+                            for path in proof_paths(data):
+                                texts = [
+                                    f"{names[s]} {SAYS[rel]} {names[d]}." for s, rel, d in path
+                                ]
+                                ends = causal_ends(path) if intent == "causal" else None
+                                if ends:
+                                    effect, cause = names[ends[0]], names[ends[1]]
+                                    texts.append(f"{cause} caused {effect}.")
+                                    texts.append(f"{effect} was caused by {cause}.")
+                                    texts.append(f"The root cause of {effect} is {cause}.")
+                                    lengths[len(path)] += 1
+                                for text in texts:
+                                    finding = verifier.check(text)
+                                    assert finding.verdict is Verdict.SUPPORTED, (
+                                        question,
+                                        text,
+                                        finding.reason,
+                                    )
+                                    claims += 1
+                finally:
+                    db.close()
+            assert claims > 20
+            if intent == "causal":
+                assert set(lengths) == set(
+                    range(1, MAX_HOPS + 1)
+                )  # the longest paths are in the sample

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "relatepack": {
+      "command": "uv",
+      "args": ["run", "--frozen", "python", "-m", "relatepack.mcp_server"]
+    }
+  }
+}

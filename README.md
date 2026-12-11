@@ -38,7 +38,7 @@ Small local models are cheap, private and fast, but they fail on multi-hop quest
 
 | Who | What they get |
 | --- | --- |
-| Developers of local AI tools and agents | Compact, cited context for small models, through a CLI and (planned) an MCP server |
+| Developers of local AI tools and agents | Compact, cited context for small models, through a CLI and an MCP server |
 | Backend and platform engineers | Root causes and policy questions answered from their own notes, with the path shown and checked |
 | Privacy-sensitive teams | Answers that run fully offline, with no cloud call and no database server |
 
@@ -52,17 +52,19 @@ Engineering incidents are the demo domain; the compiler and verifier work on any
 | 15–40 s | Run the three commands in [Quick start](#quick-start) | A compiled prompt with its hash, a cited answer and a verdict per sentence, offline |
 | 40–60 s | Read [Verifier results](#verifier-results) | Which kinds of wrong claim the verifier catches, from a generated table |
 
-A live explorer and the benchmark tables will be added here when they are built.
+Measured D2 benchmark tables are in [Results](#results); a static explorer is planned.
 
 ## Quick start
 
-Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). No model, key or network is needed after `uv sync`. [JUDGES.md](JUDGES.md) walks through the same steps with the output to expect.
+Requirements: Python 3.11 and [uv](https://docs.astral.sh/uv/). No model, API key, Docker, or network is needed after `uv sync --frozen`. [JUDGES.md](JUDGES.md) walks through the same steps with expected outputs.
 
-One question, one checked answer:
+### Option A — 30-second offline check (no AI client, no Ollama, no Docker)
+
+One question, one checked answer from the graph:
 
 ```bash
-uv sync
-uv run relatepack ask "Which PR caused INC-88?"
+uv sync --frozen
+uv run --frozen relatepack ask "Which PR caused INC-88?"
 ```
 
 ```text
@@ -86,7 +88,42 @@ Sources:
 
 `ask` compiles the prompt, gets an answer (from a local model if one is set, otherwise from the graph itself), checks every sentence, drops any that fail, and says how far the answer is established: Confirmed, Likely, Couldn't establish, or Which one did you mean?. `--json` prints the whole result ([docs/schema/ask-result.json](docs/schema/ask-result.json)); `--store` takes any Relate store or vault.
 
-The same answer for chat apps and programs: `uv run relatepack serve --store data/eng_vault.rl --upstream http://localhost:11434/v1 --model qwen2.5:3b` starts a local server with `POST /ask`, and an OpenAI-compatible `/v1/chat/completions` that a chat app such as Open WebUI or LM Studio can use as its model. From Python: `from relatepack.ask import ask`. [docs/INTEGRATION_PLAN.md](docs/INTEGRATION_PLAN.md) has the design.
+Or launch the built-in schema-driven web inspector (serves `GET /`, `GET /schema`, `POST /ask`, and `GET /openapi.json` offline):
+
+```bash
+uv run --frozen relatepack serve --store data/eng_vault.rl
+# Open http://127.0.0.1:8000
+```
+
+Or test the MCP tools directly in the MCP Inspector (`RELATEPACK_STORE` defaults to `data/eng_vault.rl`):
+
+```bash
+npx @modelcontextprotocol/inspector uv run --frozen python -m relatepack.mcp_server
+```
+
+### Option B — Attach RelatePack MCP alongside your AI (zero manual JSON editing)
+
+Opening the cloned repo in **Claude Code** ([.mcp.json](.mcp.json)), **Cursor** ([.cursor/mcp.json](.cursor/mcp.json)), or **VS Code** ([.vscode/mcp.json](.vscode/mcp.json)) auto-detects `relatepack` with zero path edits. Or attach via CLI / `uvx`:
+
+```bash
+# Claude Code (inside repo root)
+claude mcp add --transport stdio relatepack -- uv run --frozen python -m relatepack.mcp_server
+
+# Codex CLI
+codex mcp add relatepack -- uv run --frozen python -m relatepack.mcp_server
+
+# VS Code CLI
+code --add-mcp '{"name":"relatepack","type":"stdio","command":"uv","args":["run","--frozen","python","-m","relatepack.mcp_server"]}'
+
+# Zero-clone launch via uvx
+uvx --from git+https://github.com/AyuK03/relatepack relatepack-mcp
+```
+
+Set `RELATEPACK_STORE` to any `.rl` store (for example `data/d2_docs.rl`) or Markdown vault folder; unset, it defaults to `data/eng_vault.rl`.
+
+### Option C — Optional full local chat stack (Ollama + Open WebUI)
+
+To pair a local Ollama model with RelatePack as an OpenAPI tool server (`GET /openapi.json`), install [Ollama](https://ollama.com) (`ollama pull qwen2.5:3b`) and run `relatepack serve --store data/eng_vault.rl --host 0.0.0.0 --port 8000`. Then optionally start [compose.open-webui.yaml](compose.open-webui.yaml) (`docker compose -f compose.open-webui.yaml up -d`) and add `http://host.docker.internal:8000` under **Admin Settings -> External Tools (OpenAPI)**. From Python: `from relatepack.ask import ask`. [docs/INTEGRATION_PLAN.md](docs/INTEGRATION_PLAN.md) has the design.
 
 To see what happens inside, in one command (compile, answer, check):
 
@@ -122,7 +159,7 @@ UNSUPPORTED   INC-88 [N695] caused PR 412 [N570].
               relation: INC-88 caused pr-412: the direction is wrong
 ```
 
-- `--store fixture` loads the small synthetic graph in [tests/fixtures/seed.cypher](tests/fixtures/seed.cypher).
+- `--store fixture` loads the small synthetic graph in [src/relatepack/seed.cypher](src/relatepack/seed.cypher).
 - The default answer is a deterministic stub that states the proof as cited sentences. It shows the pipeline working, not how well a model answers. `--answerer ollama` uses a local model instead (settings in [.env.example](.env.example)).
 - `verify` exits with 1 when a sentence is unsupported or contradicted. `--gate drop` prints the answer without those sentences; `--gate flag` marks them.
 - `uv run relatepack doctor` checks this machine: Python, the Relate pin, the stores, and (optional) Ollama and its models.
@@ -211,7 +248,7 @@ uv run python eval/make_report.py
 
 | Path | What it is |
 | --- | --- |
-| `tests/fixtures/seed.cypher` | A small synthetic graph with the D1 schema, used by the quick start and the tests |
+| `src/relatepack/seed.cypher` | A small synthetic graph with the D1 schema, used by the quick start and the tests |
 | `data/vault/` and `data/eng_vault.rl` | D1, the synthetic engineering vault and its committed single-file store (in progress) |
 | `data/external/d2/graph.cypher` | D2, the Relate documentation graph, published by the Relate project under Apache-2.0 ([details](data/external/d2/README.md)); built into `data/d2_docs.rl` |
 | `eval/questions/` | Benchmark questions, frozen before any tuning ([format](eval/questions/README.md)) |
@@ -312,11 +349,11 @@ On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 3
 | --- | --- |
 | Compiler: anchors (exact names, then Relate hybrid search), bridge search in Relate, expansion, packing, prompt hash | Working on the seed graph, D1 and D2; every D2 benchmark question compiles in under 2 seconds |
 | Verifier: all seven checks, grounding score, gate | Working; measured on the seed graph |
-| CLI: `compile`, `verify`, `demo`, `doctor`, `graph` | Working, in CI on every push |
-| MCP server: `compile_context`, `verify_citations`, schema and node resources | Working, tested through an MCP client |
-| Benchmark: runner, baselines A to E inside Relate, aliases, generated report | Working; D2 dev runs done, D2 test run next |
+| CLI: `ask`, `serve`, `compile`, `verify`, `d2`, `demo`, `doctor`, `graph` | Working; `compile` and `verify` run in CI on every push |
+| MCP server: `ask`, `compile_context`, `verify_citations`, schema and node resources | Working, auto-configured in `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` |
+| Benchmark: runner, baselines A to E inside Relate, arms K and L, aliases, generated report | Working; D2 dev and test runs complete (tables above); D1 pending freeze |
 | D2, Relate documentation graph; 46 questions frozen | Committed and loading on `relate-db` 1.5.0 |
-| D1, synthetic engineering vault (100 notes) | Committed; its questions are being written |
+| D1, synthetic engineering vault (100 notes) | Committed; 42 Stage 1 questions written, awaiting freeze |
 | Causal direction: a cause must reach the effect the way an effect spreads | Working (D-058), shared by the packer and the verifier |
 | Time-valid facts: a causal question sees only what was true when the incident happened | Working (D-061) |
 | Graph-drafted answer: the graph's own checked answer, with no model (arm I) | Working (D-062) |

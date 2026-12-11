@@ -1,0 +1,23 @@
+# Open WebUI alongside Ollama (primary AI) with RelatePack as a tool server.
+# 1. Start Ollama + RelatePack (`--host 0.0.0.0 --port 8000`).
+# 2. Run: docker compose -f compose.open-webui.yaml up -d
+# 3. Open http://127.0.0.1:3000 -> Admin Settings -> External Tools -> '+' (OpenAPI) ->
+#    URL: http://host.docker.internal:8000 (spec at /openapi.json).
+# Your normal AI model stays primary for regular chat; it calls RelatePack when graph facts matter.
+
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    ports:
+      - "3000:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - ENABLE_OLLAMA_API=true
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - WEBUI_AUTH=false
+    volumes:
+      - open-webui-data:/app/backend/data
+
+volumes:
+  open-webui-data:

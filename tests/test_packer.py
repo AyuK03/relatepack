@@ -8,8 +8,6 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
-import pytest
-
 import relatepack
 from relatepack.graph import Edge, Node, Subgraph
 from relatepack.intent import Intent, Query, TimeRule, default_profile
@@ -124,59 +122,48 @@ def test_packs_are_connected_minimal_and_within_budget():
     assert min(*seen.values(), filled, pinned) > 20
 
 
-def test_time_order_holds_for_the_incident_asked_about():
-    checked = {rule: 0 for rule in TimeRule}
-    for nodes, edges, _, query in cases(500, seed=1):
-        graph = Subgraph(nodes, edges)
-        for incident in (n for n in graph.nodes if "Incident" in n.labels):
-            query = Query(query.intent, "PR")
-            time_rule = default_profile().intents[query.intent].time_rule
-            occurred = incident.props.get("occurred_at")
-            if occurred is None:
-                continue
-            result = pack(graph, [incident.id], max_tokens=450, query=query)
-            causes = {e.dst_id for e in result.graph.edges if e.rel_type == "CAUSED_BY"}
-            ends = {p.end for p in result.candidates}
-            for node in result.graph.nodes:
-                merged = node.props.get("merged_at")
-                if merged is None:
+def test_time_order_and_intent_rules(subtests):
+    with subtests.test("time order holds for asked incident"):
+        checked = {rule: 0 for rule in TimeRule}
+        for nodes, edges, _, query in cases(500, seed=1):
+            graph = Subgraph(nodes, edges)
+            for incident in (n for n in graph.nodes if "Incident" in n.labels):
+                query = Query(query.intent, "PR")
+                time_rule = default_profile().intents[query.intent].time_rule
+                occurred = incident.props.get("occurred_at")
+                if occurred is None:
                     continue
-                checked[time_rule] += 1
-                if time_rule is TimeRule.CAUSE_NOT_AFTER_INCIDENT:
-                    assert merged <= occurred
-                elif time_rule is TimeRule.FIX_NOT_BEFORE_INCIDENT and node.id in ends - causes:
-                    assert merged >= occurred
-    assert min(checked.values()) > 20
+                result = pack(graph, [incident.id], max_tokens=450, query=query)
+                causes = {e.dst_id for e in result.graph.edges if e.rel_type == "CAUSED_BY"}
+                ends = {p.end for p in result.candidates}
+                for node in result.graph.nodes:
+                    merged = node.props.get("merged_at")
+                    if merged is None:
+                        continue
+                    checked[time_rule] += 1
+                    if time_rule is TimeRule.CAUSE_NOT_AFTER_INCIDENT:
+                        assert merged <= occurred
+                    elif time_rule is TimeRule.FIX_NOT_BEFORE_INCIDENT and node.id in ends - causes:
+                        assert merged >= occurred
+        assert min(checked.values()) > 20
+
+    with subtests.test("policy, ownership, and lookup ignore time"):
+        graph = Subgraph(
+            [
+                Node("inc", ("Incident",), {"occurred_at": "2026-11-01"}),
+                Node("svc", ("Service",)),
+                Node("late", ("PR",), {"merged_at": "2026-11-02"}),
+            ],
+            [Edge("inc", "AFFECTED", "svc"), Edge("late", "MODIFIED", "svc")],
+        )
+        status = {
+            i: pack(graph, ["inc", "late"], max_tokens=450, query=Query(i)).status for i in Intent
+        }
+        assert status.pop(Intent.CAUSAL) is Status.NO_GROUNDED_PATH
+        assert set(status.values()) == {Status.GROUNDED}
 
 
-def test_policy_ownership_and_lookup_ignore_time():
-    graph = Subgraph(
-        [
-            Node("inc", ("Incident",), {"occurred_at": "2026-11-01"}),
-            Node("svc", ("Service",)),
-            Node("late", ("PR",), {"merged_at": "2026-11-02"}),
-        ],
-        [Edge("inc", "AFFECTED", "svc"), Edge("late", "MODIFIED", "svc")],
-    )
-    status = {
-        i: pack(graph, ["inc", "late"], max_tokens=450, query=Query(i)).status for i in Intent
-    }
-    assert status.pop(Intent.CAUSAL) is Status.NO_GROUNDED_PATH
-    assert set(status.values()) == {Status.GROUNDED}
-
-
-@pytest.mark.parametrize("form", Form)
-def test_same_input_gives_the_same_prompt(form):
-    rng = random.Random(2)
-    for nodes, edges, anchors, query in cases(100, seed=2):
-        first = pack(Subgraph(nodes, edges), anchors, max_tokens=450, query=query, form=form)
-        again = pack(Subgraph(nodes, edges), anchors, max_tokens=450, query=query, form=form)
-        rng.shuffle(nodes)
-        rng.shuffle(edges)
-        shuffled = Subgraph(nodes, edges + edges[:3])
-        other = pack(shuffled, anchors[::-1], max_tokens=450, query=query, form=form)
-        assert first == again == other
-        assert first.text == other.text
+SAME_INPUT_GIVES_THE_SAME_PROMPT = Form
 
 
 def prompts():
@@ -186,62 +173,77 @@ def prompts():
     ]
 
 
-def test_prompt_does_not_depend_on_the_hash_seed():
-    code = "import test_packer; print(*test_packer.prompts())"
-    outputs = []
-    for seed in ("1", "2"):
-        env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": str(Path(__file__).parent)}
-        run = subprocess.run(
-            [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
-        )
-        outputs.append(run.stdout.split())
-    assert outputs == [prompts()] * 2
+def test_determinism_and_no_clock(subtests):
+    for form in SAME_INPUT_GIVES_THE_SAME_PROMPT:
+        with subtests.test("same input gives same prompt", form=form):
+            rng = random.Random(2)
+            for nodes, edges, anchors, query in cases(100, seed=2):
+                first = pack(
+                    Subgraph(nodes, edges), anchors, max_tokens=450, query=query, form=form
+                )
+                again = pack(
+                    Subgraph(nodes, edges), anchors, max_tokens=450, query=query, form=form
+                )
+                rng.shuffle(nodes)
+                rng.shuffle(edges)
+                shuffled = Subgraph(nodes, edges + edges[:3])
+                other = pack(shuffled, anchors[::-1], max_tokens=450, query=query, form=form)
+                assert first == again == other
+                assert first.text == other.text
+
+    with subtests.test("independent of PYTHONHASHSEED"):
+        code = "import test_packer; print(*test_packer.prompts())"
+        outputs = []
+        for seed in ("1", "2"):
+            env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": str(Path(__file__).parent)}
+            run = subprocess.run(
+                [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True
+            )
+            outputs.append(run.stdout.split())
+        assert outputs == [prompts()] * 2
+
+    with subtests.test("relative time shift changes nothing"):
+        for seed in range(60):
+            packs = []
+            for days in (0, -3650):
+                rng = random.Random(seed)
+                nodes, edges = random_vault(rng, days)
+                anchor = rng.choice(nodes).id
+                query = Query(list(Intent)[seed % 5], TARGETS[seed % 7])
+                result = pack(Subgraph(nodes, edges), [anchor], max_tokens=5000, query=query)
+                packs.append(
+                    (result.status, [e.key for e in result.proof_edges + result.fill_edges])
+                )
+            assert packs[0] == packs[1]
+
+    with subtests.test("package never reads clock"):
+        clocks = {"now", "utcnow", "today", "time_ns", "localtime", "gmtime"}
+        for name in ("graph", "intent", "packer", "render", "time_order", "tokens"):
+            source = (Path(relatepack.__file__).parent / f"{name}.py").read_text(encoding="utf-8")
+            for node in ast.walk(ast.parse(source)):
+                assert not (isinstance(node, ast.Attribute) and node.attr in clocks), name
+                assert not (isinstance(node, ast.Import) and "time" in {a.name for a in node.names})
 
 
-def test_moving_every_time_by_the_same_amount_changes_nothing():
-    # Recency is measured from the graph, so a ten-year-old graph packs like a new one.
-    # The budget fits everything: near a limit, the dates and the hash in the text can differ by a
-    # token, which is not about recency.
-    for seed in range(60):
-        packs = []
-        for days in (0, -3650):
-            rng = random.Random(seed)
-            nodes, edges = random_vault(rng, days)
-            anchor = rng.choice(nodes).id
-            query = Query(list(Intent)[seed % 5], TARGETS[seed % 7])
-            result = pack(Subgraph(nodes, edges), [anchor], max_tokens=5000, query=query)
-            packs.append((result.status, [e.key for e in result.proof_edges + result.fill_edges]))
-        assert packs[0] == packs[1]
+def test_budget_invariants(subtests):
+    with subtests.test("budget floor keeps whole proof"):
+        floors = 0
+        for nodes, edges, anchors, query in cases(100, seed=4):
+            graph = Subgraph(nodes, edges)
+            full = pack(graph, anchors, max_tokens=5000, query=query)
+            tiny = pack(graph, anchors, max_tokens=30, query=query)
+            assert tiny.status is full.status
+            assert tiny.proof_edges == full.proof_edges
+            assert tiny.used > 30
+            assert tiny.warnings
+            assert tiny.fill_edges == ()
+            floors += bool(tiny.proof_edges)
+        assert floors > 20
 
-
-def test_the_package_never_reads_the_clock():
-    clocks = {"now", "utcnow", "today", "time_ns", "localtime", "gmtime"}
-    for name in ("graph", "intent", "packer", "render", "time_order", "tokens"):
-        source = (Path(relatepack.__file__).parent / f"{name}.py").read_text(encoding="utf-8")
-        for node in ast.walk(ast.parse(source)):
-            assert not (isinstance(node, ast.Attribute) and node.attr in clocks), name
-            assert not (isinstance(node, ast.Import) and "time" in {a.name for a in node.names})
-
-
-def test_budget_floor_keeps_the_whole_proof():
-    floors = 0
-    for nodes, edges, anchors, query in cases(100, seed=4):
-        graph = Subgraph(nodes, edges)
-        full = pack(graph, anchors, max_tokens=5000, query=query)
-        tiny = pack(graph, anchors, max_tokens=30, query=query)
-        assert tiny.status is full.status
-        assert tiny.proof_edges == full.proof_edges
-        assert tiny.used > 30
-        assert tiny.warnings
-        assert tiny.fill_edges == ()
-        floors += bool(tiny.proof_edges)
-    assert floors > 20
-
-
-def test_a_larger_budget_never_exceeds_itself_and_keeps_the_proof():
-    for nodes, edges, anchors, query in cases(40, seed=5):
-        graph = Subgraph(nodes, edges)
-        packs = [pack(graph, anchors, max_tokens=b, query=query) for b in (150, 300, 600, 1200)]
-        assert len({p.proof_edges for p in packs}) == 1
-        for result in packs:
-            assert result.used <= result.budget or result.warnings
+    with subtests.test("larger budget never exceeds itself"):
+        for nodes, edges, anchors, query in cases(40, seed=5):
+            graph = Subgraph(nodes, edges)
+            packs = [pack(graph, anchors, max_tokens=b, query=query) for b in (150, 300, 600, 1200)]
+            assert len({p.proof_edges for p in packs}) == 1
+            for result in packs:
+                assert result.used <= result.budget or result.warnings

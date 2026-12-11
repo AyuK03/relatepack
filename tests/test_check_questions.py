@@ -17,52 +17,52 @@ D2_STORE = ROOT / "data" / "d2_docs.rl"
 D2_QUESTIONS = ROOT / "eval" / "questions" / "d2.jsonl"
 
 
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("Which application flags?", ["which", "app", "flags"]),
-        ("The application's flags", ["the", "applications", "flags"]),
-        ("Don't stop", ["dont", "stop"]),
-    ],
-)
-def test_words(text, expected):
-    assert checker.words(text) == expected
+WORDS = [
+    ("Which application flags?", ["which", "app", "flags"]),
+    ("The application's flags", ["the", "applications", "flags"]),
+    ("Don't stop", ["dont", "stop"]),
+]
 
 
-def test_rules_catch_echo_and_answers():
-    nodes = {
-        "t": {"id": "t", "labels": ["Entity", "Term"], "term": "live read-only", "title": None},
-        "p": {
-            "id": "p",
-            "labels": ["Entity", "Page"],
-            "title": "Search by vector similarity",
-            "description": "Find the nodes nearest to a query vector with an index",
-        },
-    }
-    for node in nodes.values():
-        for field in {*checker.OWN_TEXT_FIELDS, *checker.DERIVED_FROM, "command", "name"}:
-            node.setdefault(field, None)
+def test_question_lint_and_counts(subtests):
+    for text, expected in WORDS:
+        with subtests.test("words", text=text):
+            assert checker.words(text) == expected
 
-    def ask(question, gold):
-        return checker.check({"id": "q", "question": question, "gold_node_ids": [gold]}, nodes)
+    with subtests.test("rules catch echo and answers"):
+        nodes = {
+            "t": {"id": "t", "labels": ["Entity", "Term"], "term": "live read-only", "title": None},
+            "p": {
+                "id": "p",
+                "labels": ["Entity", "Page"],
+                "title": "Search by vector similarity",
+                "description": "Find the nodes nearest to a query vector with an index",
+            },
+        }
+        for node in nodes.values():
+            for field in {*checker.OWN_TEXT_FIELDS, *checker.DERIVED_FROM, "command", "name"}:
+                node.setdefault(field, None)
 
-    assert ask("Searching by vector similarity?", "t").echo == 3  # "searching" stems to "search"
-    assert not ask("Searching by vector similarity?", "t").ok
-    assert ask("Which page finds nodes near a query vector?", "p").ok
-    assert not ask("Where do I find the nodes nearest to a query vector?", "p").ok  # 6 words
-    assert ask("What is opening a store read-only called?", "t").term_words == ("only", "read")
+        def ask(question, gold):
+            return checker.check({"id": "q", "question": question, "gold_node_ids": [gold]}, nodes)
 
+        assert ask("Searching by vector similarity?", "t").echo == 3
+        assert not ask("Searching by vector similarity?", "t").ok
+        assert ask("Which page finds nodes near a query vector?", "p").ok
+        assert not ask("Where do I find the nodes nearest to a query vector?", "p").ok
+        assert ask("What is opening a store read-only called?", "t").term_words == ("only", "read")
 
-def test_counts_tables_are_generated_and_current():
-    """The counts tables need no store, so they are checked even where no store is built."""
-    readme = checker.README.read_text("utf-8")
-    for path in sorted(D2_QUESTIONS.parent.glob("d*.jsonl")):
-        questions = checker.load_questions(path)
-        dataset = questions[0]["dataset"]
-        table = checker.counts(questions, dataset)
-        assert checker.with_table(readme, f"{checker.COUNTS}-{dataset.lower()}", table) == readme
-        assert table.splitlines()[0].split(" | ")[1:3] == ["Questions", "One-hop"]
-        assert f"| {dataset} | {len(questions)} |" in table
+    with subtests.test("counts tables are generated and current"):
+        readme = checker.README.read_text("utf-8")
+        for path in sorted(D2_QUESTIONS.parent.glob("d*.jsonl")):
+            questions = checker.load_questions(path)
+            dataset = questions[0]["dataset"]
+            table = checker.counts(questions, dataset)
+            assert (
+                checker.with_table(readme, f"{checker.COUNTS}-{dataset.lower()}", table) == readme
+            )
+            assert table.splitlines()[0].split(" | ")[1:3] == ["Questions", "One-hop"]
+            assert f"| {dataset} | {len(questions)} |" in table
 
 
 @pytest.mark.skipif(

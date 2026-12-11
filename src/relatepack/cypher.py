@@ -11,7 +11,7 @@ import relate
 
 from relatepack.graph import Edge, Node, Subgraph
 
-FIXTURE = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "seed.cypher"
+FIXTURE = Path(__file__).with_name("seed.cypher")  # inside the package, so an installed copy has it
 ALIAS = "relatepack_alias"  # property that holds a node's citation alias in a verifier store
 
 

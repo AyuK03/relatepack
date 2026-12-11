@@ -119,27 +119,27 @@ def seed():
     db.close()
 
 
-def test_correct_gold_ids_pass(seed):
-    assert gold_problems([question()], seed) == []
+TYPOS_ARE_FOUND = [
+    ({"gold_node_ids": ["pr-421"]}, "gold_node_ids has unknown id 'pr-421'"),
+    ({"gold_chain": ["pr-412", "jwt_ttl"]}, "gold_chain has unknown id 'jwt_ttl'"),
+    (
+        {"gold_chain": ["pr-412", "svc-cache"]},
+        "no relationship between 'pr-412' and 'svc-cache'",
+    ),
+    ({"gold_rule": "ADR-9"}, "gold_rule has unknown id 'ADR-9'"),
+    ({"gold_prevention": [["cfg-jwt-ttl", "MODIFIED", "pr-412"]]}, "is not in the store"),
+    ({"gold_prevention": [["pr-412", "READS", "cfg-jwt-ttl"]]}, "is not in the store"),
+]
 
 
-@pytest.mark.parametrize(
-    ("change", "problem"),
-    [
-        ({"gold_node_ids": ["pr-421"]}, "gold_node_ids has unknown id 'pr-421'"),
-        ({"gold_chain": ["pr-412", "jwt_ttl"]}, "gold_chain has unknown id 'jwt_ttl'"),
-        (
-            {"gold_chain": ["pr-412", "svc-cache"]},
-            "no relationship between 'pr-412' and 'svc-cache'",
-        ),
-        ({"gold_rule": "ADR-9"}, "gold_rule has unknown id 'ADR-9'"),
-        ({"gold_prevention": [["cfg-jwt-ttl", "MODIFIED", "pr-412"]]}, "is not in the store"),
-        ({"gold_prevention": [["pr-412", "READS", "cfg-jwt-ttl"]]}, "is not in the store"),
-    ],
-)
-def test_typos_are_found(seed, change, problem):
-    (found,) = gold_problems([question(**change)], seed)
-    assert problem in found
+def test_gold_id_checks(seed, subtests):
+    with subtests.test("correct gold ids pass"):
+        assert gold_problems([question()], seed) == []
+
+    for change, problem in TYPOS_ARE_FOUND:
+        with subtests.test("typo found", change=change):
+            (found,) = gold_problems([question(**change)], seed)
+            assert problem in found
 
 
 @pytest.fixture(scope="module")
