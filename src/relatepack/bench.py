@@ -31,13 +31,14 @@ from relatepack.answer import (
     graph_draft,
     prompt_for,
 )
+from relatepack.ask import LABELS, answer_compilation
 from relatepack.baselines import arms as baseline
 from relatepack.baselines.embed import EMBED_MODEL
 from relatepack.compiler import compile_question
 from relatepack.datasets import FROZEN, ROOT, Dataset
 from relatepack.scoring import score_reply
 from relatepack.search import HybridSearch
-from relatepack.verifier import verify
+from relatepack.verifier import ABSTENTION, FAILING, Verdict, verify
 
 BUDGET = 450  # RelatePack's token budget; arm C is cut to the same
 ARMS = {
@@ -50,6 +51,8 @@ ARMS = {
     "H": "RelatePack with verifier gate",
     "I": "Graph draft, no model",
     "J": "RelatePack without constrained output",
+    "K": "RelatePack app (ask)",
+    "L": "RelatePack app with one retry",
 }
 Generator = Callable[..., Generation]  # (prompt, schema=None) -> Generation
 
@@ -180,6 +183,80 @@ def run_arms(
             for arm in arms:
                 count += 1
                 if (q["id"], run) in done[arm]:
+                    continue
+                if arm in ("K", "L"):
+                    if "G_strict" not in compiled:
+                        compiled["G_strict"] = (
+                            compiled["G"]
+                            if "G" in compiled and constrained
+                            else prepare("G", q["question"], sources, budget, True)
+                        )
+                    prepared = compiled["G_strict"]
+
+                    def app_answerer(comp: Mapping[str, Any], prompt_text: str) -> Generation:
+                        gen = generator(prompt_text, schema=answer_schema(comp))
+                        if pause:
+                            time.sleep(pause)
+                        return gen
+
+                    ask_res = answer_compilation(
+                        prepared.compilation,
+                        app_answerer,
+                        retry=1 if arm == "L" else 0,
+                        names_db=sources.store,
+                    )
+                    details = ask_res.details
+                    status_code = ask_res.status["code"]
+                    if status_code in ("not_enough_information", "needs_clarification"):
+                        reply = f"{ABSTENTION}."
+                    else:
+                        kept = [
+                            f["sentence"]
+                            for f in details["findings"]
+                            if f["verdict"] not in FAILING
+                        ]
+                        reply = "\n".join(kept or [f"{ABSTENTION}."]) + "\n"
+                    findings = details["findings"]
+                    verdicts = {
+                        str(v): sum(f["verdict"] == str(v) for f in findings) for v in Verdict
+                    }
+                    grounding = (
+                        sum(f["verdict"] == str(Verdict.SUPPORTED) for f in findings)
+                        / len(findings)
+                        if findings
+                        else (1.0 if status_code == "not_enough_information" else 0.0)
+                    )
+                    prompt_tokens = details.get("prompt_tokens", 0)
+                    output_tokens = details.get("output_tokens", 0)
+                    record: dict[str, Any] = {
+                        "id": q["id"],
+                        "run": run,
+                        "arm": arm,
+                        "reply": reply,
+                        "grounding_score": grounding,
+                        "verdicts": verdicts,
+                        "status": prepared.compilation["status"],
+                        "status_code": status_code,
+                        "answer_source": details.get("answer_source", "graph"),
+                        "removed": len(details["removed"]),
+                        "retries": details["retries"],
+                        "compile_sha256": prepared.compilation["sha256"],
+                        "score": str(score_reply(reply, q, aliases)),
+                        "prompt_sha256": sha256_text(prepared.prompt),
+                        "prompt_tokens": prompt_tokens,
+                        "output_tokens": output_tokens,
+                        "ttft_ms": details.get("ttft_ms", 0.0),
+                        "load_ms": details.get("load_ms", 0.0),
+                        "total_ms": details.get("total_ms", 0.0),
+                        "prepare_ms": round(prepared.prepare_ms, 2),
+                        "context_nodes": list(prepared.node_ids),
+                        "truncated": prompt_tokens >= NUM_CTX,
+                    }
+                    with paths[arm].open("a", encoding="utf-8") as f:
+                        if f.tell() and not paths[arm].read_bytes().endswith(b"\n"):
+                            f.write("\n")
+                        f.write(json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n")
+                    progress(f"[{count}/{total}] run {run} {q['id']} {arm}: {record['score']}")
                     continue
                 base = "G" if arm in ("H", "I") else arm
                 if arm == "I":  # P12.5: the graph's own answer, no model call
@@ -322,6 +399,14 @@ def summarise(rows: Iterable[Mapping[str, Any]], questions: Sequence[Mapping[str
     if grounded:
         summary["grounding_score_mean"] = round(statistics.mean(grounded), 4)
         summary["no_grounded_path"] = sum(r.get("status") != "GROUNDED" for r in first_run)
+    if any("status_code" in r for r in first_run):
+        summary["status_counts"] = {
+            code: {
+                "count": len(group := [r for r in first_run if r.get("status_code") == code]),
+                "correct": sum(correct(r) for r in group),
+            }
+            for code in LABELS
+        }
     return summary
 
 

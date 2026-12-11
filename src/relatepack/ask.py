@@ -188,6 +188,310 @@ class Names:
         return found
 
 
+def _like(
+    unknown: str, db: relate.Connection | None, nodes: Sequence[Mapping[str, Any]]
+) -> list[str]:
+    if db is not None:
+        rows = db.execute(
+            "MATCH (n:Entity) RETURN n.id AS id, n.name AS name, n.key AS key ORDER BY id"
+        ).fetchall()
+        records = [(r["id"], r["name"], r["key"]) for r in rows]
+    else:
+        records = [
+            (n["id"], n.get("props", {}).get("name"), n.get("props", {}).get("key"))
+            for n in sorted(nodes, key=lambda item: item["id"])
+        ]
+    found = []
+    for node_id, name, key in records:
+        for value in (node_id, name, key):
+            v = str(value or "").lower()
+            if len(v) >= 3 and v != unknown and (unknown.startswith(v) or v.startswith(unknown)):
+                found.append(node_id)
+                break
+    return found
+
+
+def _choices(compilation: Mapping[str, Any], db: relate.Connection | None = None) -> list[str]:
+    """Names a person may have meant: an ambiguous match, or a name not in the store that
+    starts like one that is ("session-cache-v2" and session-cache). Never guessed."""
+    ids: list[str] = []
+    for warning in compilation["warnings"]:
+        if m := _AMBIGUOUS.match(warning):
+            ids += [i.strip() for i in m["ids"].split(",")]
+        elif warning.startswith(_NOT_FOUND) and not compilation["anchors"]:
+            for unknown in warning[len(_NOT_FOUND) :].split(", "):
+                ids += _like(unknown.strip().lower(), db, compilation["nodes"])
+    return list(dict.fromkeys(ids))
+
+
+def _answer_once(
+    compilation: Mapping[str, Any],
+    prompt: str,
+    answerer: Answerer | None,
+    *,
+    model: str | None = None,
+) -> tuple[str, dict[str, Any]]:
+    """One model call (or graph draft if no model answers)."""
+    if answerer is not None:
+        try:
+            reply = answerer(compilation, prompt)
+        except AnswererUnavailable as error:
+            return graph_draft(compilation), {"answer_source": "graph", "model_error": str(error)}
+        if isinstance(reply, Generation):
+            return _sentences(reply.text, compilation), {
+                "answer_source": "model",
+                "model": reply.model,
+                "prompt_tokens": reply.prompt_tokens,
+                "output_tokens": reply.output_tokens,
+                "_ttft_ms": reply.ttft_ms,
+                "_load_ms": reply.load_ms,
+                "_total_ms": reply.total_ms,
+                "_has_gen": True,
+            }
+        return _sentences(str(reply), compilation), {"answer_source": "model", "model": model}
+    return graph_draft(compilation), {"answer_source": "graph"}
+
+
+def _best_path(c: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    if c["candidates"]:
+        return [tuple(e) for e in c["candidates"][0]["path"]]
+    return [(e["src"], e["rel"], e["dst"]) for e in c["edges"] if e["part"] == "proof"]
+
+
+def _explanation(c: Mapping[str, Any], names: Names) -> tuple[list[str], set[tuple]]:
+    path = _best_path(c)
+    return [names.say(*e) for e in path], set(path)
+
+
+def _related(c: Mapping[str, Any], names: Names, used: set[tuple]) -> list[str]:
+    facts = [(e["src"], e["rel"], e["dst"]) for e in c["edges"]]
+    return [names.say(*e) for e in facts if e not in used][:RELATED]
+
+
+def _missing(c: Mapping[str, Any], names: Names) -> list[str]:
+    found = []
+    for warning in c["warnings"]:
+        if warning.startswith(_NOT_FOUND):
+            found.append(f"Nothing named {warning[len(_NOT_FOUND) :]} is recorded.")
+        elif warning.startswith("no entity in the question was found"):
+            found.append("The question names nothing the records know; name a record by its name.")
+    for gap in c["gaps"]:
+        a = names.name(gap["start"])
+        if gap["end"] is None:
+            found.append(f"No {gap.get('target') or 'record'} is linked to {a}.")
+            continue
+        b = names.name(gap["end"])
+        found.append(
+            {
+                "time_order": f"{a} and {b} are linked only in an order of events that rules it out.",
+                "too_far": f"{a} and {b} are connected only through a long chain of records.",
+                "edge_types": f"{a} and {b} are connected only through links that show no cause or fix.",
+            }.get(gap["reason"], f"No record links {a} to {b}.")
+        )
+    return found
+
+
+def _extras(c: Mapping[str, Any], names: Names) -> dict[str, list[str]]:
+    prevention = c.get("prevention")
+    if not prevention or prevention.get("links") is None:
+        return {}
+    links = prevention["links"]
+    if not links:
+        return {"prevention": ["Another route remains, so no single link would have prevented it."]}
+    return {
+        "prevention": [
+            "The chain depends on each of these links; stopping any one would have prevented it:",
+            *(names.say(*link) for link in links),
+        ]
+    }
+
+
+def _source_ids(c: Mapping[str, Any], used: set[tuple]) -> list[str]:
+    ids = list(c["anchors"])
+    for src, _rel, dst in sorted(used):
+        ids += [src, dst]
+    return [i for i in dict.fromkeys(ids)]
+
+
+def _direct(c: Mapping[str, Any], profile: Profile | None, generic: bool) -> bool | None:
+    """For an intent with a time rule: does the answer rest on a link that states the claim
+    itself (a cause, a fix)? None when the intent states no such claim."""
+    active = profile or default_profile()
+    try:
+        rule = TimeRule.NONE if generic else active.intents[Intent(c["intent"])].time_rule
+    except (KeyError, ValueError):
+        return None
+    claim = CLAIM.get(rule)
+    if claim is None:
+        return None
+    return any(rel == claim for _s, rel, _d in _best_path(c))
+
+
+def answer_compilation(
+    compilation: Mapping[str, Any],
+    answerer: Answerer | None,
+    *,
+    retry: int = 0,
+    names_db: relate.Connection | None = None,
+    profile: Profile | None = None,
+    generic: bool = False,
+    question: str | None = None,
+    model: str | None = None,
+) -> AskResult:
+    """Turn a compiled prompt into a checked, human-worded AskResult (W1 to W3)."""
+    c = compilation
+    asked_question = question if question is not None else c["question"]
+    names = Names(c)
+    if names_db is not None:
+        gap_ends = [i for g in c["gaps"] for i in (g["start"], g["end"]) if i]
+        names.add(names_db, [*c["anchors"], *gap_ends])
+    details: dict[str, Any] = {
+        "format": RESULT_FORMAT,
+        "intent": c["intent"],
+        "anchors": c["anchors"],
+        "compile_status": c["status"],
+        "budget": c["budget"],
+        "used": c["used"],
+        "sha256": c["sha256"],
+        "edges": [[e["src"], e["rel"], e["dst"], e["part"]] for e in c["edges"]],
+        "aliases": c["aliases"],
+        "warnings": c["warnings"],
+        "prevention": c["prevention"],
+        "findings": [],
+        "removed": [],
+        "retries": 0,
+    }
+
+    def done(code: str, answer: str, **parts: Any) -> AskResult:
+        return AskResult(
+            question=asked_question,
+            answer=answer,
+            status={"code": code, "label": LABELS[code]},
+            details=details,
+            **parts,
+        )
+
+    choices = _choices(c, names_db)
+    if choices:
+        if names_db is not None:
+            names.add(names_db, choices)
+        asked = [w[len(_NOT_FOUND) :] for w in c["warnings"] if w.startswith(_NOT_FOUND)]
+        lead = f"I couldn't find {asked[0]}." if asked else "That name fits more than one record."
+        return done(
+            "needs_clarification",
+            f"{lead} Did you mean one of these?",
+            choices=[names.choice(i) for i in choices],
+        )
+
+    missing = _missing(c, names)
+    if c["status"] == Status.NO_GROUNDED_PATH:
+        return done(
+            "not_enough_information",
+            "I couldn't establish an answer from the available records.",
+            missing=missing,
+            related=_related(c, names, set()),
+        )
+
+    # Arm G with constrained output, as D1 runs use (D-063): plain cited sentences, or abstain.
+    prompt = prompt_for(f"{CITATIONS}\n\n{c['ir']}\n\n{STRUCTURE}", c["question"])
+    totals = {
+        "prompt_tokens": 0,
+        "output_tokens": 0,
+        "ttft_ms": 0.0,
+        "load_ms": 0.0,
+        "total_ms": 0.0,
+    }
+    has_gen = False
+
+    def record_call(how_call: dict[str, Any]) -> None:
+        nonlocal has_gen
+        if how_call.pop("_has_gen", False):
+            has_gen = True
+            totals["prompt_tokens"] += how_call.pop("prompt_tokens", 0)
+            totals["output_tokens"] += how_call.pop("output_tokens", 0)
+            totals["ttft_ms"] += how_call.pop("_ttft_ms", 0.0)
+            totals["load_ms"] += how_call.pop("_load_ms", 0.0)
+            totals["total_ms"] += how_call.pop("_total_ms", 0.0)
+
+    text, how = _answer_once(c, prompt, answerer, model=model)
+    record_call(how)
+    details.update(how)
+    report = verify(text, c)
+    for _ in range(retry if how["answer_source"] == "model" else 0):
+        failed = [f for f in report.findings if f.verdict in FAILING]
+        if not failed:
+            break
+        notes = "\n".join(f"- {f.sentence} ({f.reason})" for f in failed)
+        again = (
+            f"{prompt}\n\nYour previous answer had sentences the facts do not support:\n"
+            f"{notes}\nAnswer again."
+        )
+        text2, how2 = _answer_once(c, again, answerer, model=model)
+        record_call(how2)
+        details["retries"] += 1
+        if _score(report2 := verify(text2, c)) > _score(report):
+            text, report = text2, report2
+
+    if has_gen:
+        details.update(totals)
+
+    abstained = text.strip().startswith(ABSTENTION) and not any(
+        f.verdict in FAILING for f in report.findings
+    )
+    if how["answer_source"] == "model" and not _kept(report) and not abstained:
+        details["model_answer"] = text  # kept so the fallback can be explained
+        text = graph_draft(c)  # nothing the model said held up: the graph answers instead
+        report = verify(text, c)
+        details["answer_source"] = "graph"
+
+    details["raw_answer"] = text
+    details["findings"] = [
+        {"sentence": f.sentence, "verdict": str(f.verdict), "reason": f.reason}
+        for f in report.findings
+    ]
+    details["removed"] = [
+        {"sentence": f.sentence, "verdict": str(f.verdict), "reason": f.reason}
+        for f in report.findings
+        if f.verdict in FAILING
+    ]
+    kept = _kept(report)
+    explanation, used = _explanation(c, names)
+    parts = {
+        "explanation": explanation,
+        "related": _related(c, names, used),
+        "extras": _extras(c, names),
+        "sources": [names.source(i) for i in _source_ids(c, used)],
+    }
+    if not kept:
+        return done(
+            "not_enough_information",
+            "I couldn't establish an answer from the available records.",
+            missing=missing,
+            **{k: v for k, v in parts.items() if k == "related"},
+        )
+    answer = " ".join(names.plain(f.sentence) for f in kept)
+    direct = _direct(c, profile, generic)
+    if direct is False:
+        missing.insert(
+            0,
+            "No record states the cause directly; the answer is the most strongly linked change.",
+        )
+    guessed = any(m["by"] == "hybrid" for m in c.get("anchor_matches", ()))
+    if guessed:  # D-050: search chose the records, so they may not be the ones meant
+        missing.insert(
+            0,
+            "The records were found by searching, not by name; check they are the ones you meant.",
+        )
+    grounded = (
+        c["status"] == Status.GROUNDED
+        and not guessed
+        and not details["removed"]
+        and all(f.verdict is Verdict.SUPPORTED for f in kept)
+        and direct is not False
+    )
+    return done("grounded" if grounded else "partly_grounded", answer, missing=missing, **parts)
+
+
 class Asker:
     """Keeps one store open and answers questions against it (for `serve` and MCP)."""
 
@@ -245,57 +549,11 @@ class Asker:
         matches, _ = match_anchors(self.db, text, self.profile)
         return [m.id for m in matches]
 
-    def _choices(self, compilation: Mapping[str, Any]) -> list[str]:
-        """Names a person may have meant: an ambiguous match, or a name not in the store that
-        starts like one that is ("session-cache-v2" and session-cache). Never guessed."""
-        ids: list[str] = []
-        for warning in compilation["warnings"]:
-            if m := _AMBIGUOUS.match(warning):
-                ids += [i.strip() for i in m["ids"].split(",")]
-            elif warning.startswith(_NOT_FOUND) and not compilation["anchors"]:
-                for unknown in warning[len(_NOT_FOUND) :].split(", "):
-                    ids += self._like(unknown.strip().lower())
-        return list(dict.fromkeys(ids))
+    def _missing(self, c: Mapping[str, Any], names: Names) -> list[str]:
+        return _missing(c, names)
 
-    def _like(self, unknown: str) -> list[str]:
-        rows = self.db.execute(
-            "MATCH (n:Entity) RETURN n.id AS id, n.name AS name, n.key AS key ORDER BY id"
-        ).fetchall()
-        found = []
-        for row in rows:
-            for value in (row["id"], row["name"], row["key"]):
-                v = str(value or "").lower()
-                if (
-                    len(v) >= 3
-                    and v != unknown
-                    and (unknown.startswith(v) or v.startswith(unknown))
-                ):
-                    found.append(row["id"])
-                    break
-        return found
-
-    def _answer(self, compilation: Mapping[str, Any], prompt: str) -> tuple[str, dict[str, Any]]:
-        """The model's reply and how it was made; the graph's own draft when no model answers."""
-        if self.answerer is not None:
-            try:
-                reply = self.answerer(compilation, prompt)
-            except AnswererUnavailable as error:
-                return graph_draft(compilation), {
-                    "answer_source": "graph",
-                    "model_error": str(error),
-                }
-            if isinstance(reply, Generation):
-                return _sentences(reply.text, compilation), {
-                    "answer_source": "model",
-                    "model": reply.model,
-                    "prompt_tokens": reply.prompt_tokens,
-                    "output_tokens": reply.output_tokens,
-                }
-            return _sentences(str(reply), compilation), {
-                "answer_source": "model",
-                "model": self.model,
-            }
-        return graph_draft(compilation), {"answer_source": "graph"}
+    def _extras(self, c: Mapping[str, Any], names: Names) -> dict[str, list[str]]:
+        return _extras(c, names)
 
     # -- the call -----------------------------------------------------------------------------
 
@@ -311,206 +569,16 @@ class Asker:
                 compilation["warnings"].append(
                     f"names carried from the previous question: {carried}"
                 )
-        return self._result(question, compilation)
-
-    def _result(self, question: str, c: dict[str, Any]) -> AskResult:
-        names = Names(c)
-        gap_ends = [i for g in c["gaps"] for i in (g["start"], g["end"]) if i]
-        names.add(self.db, [*c["anchors"], *gap_ends])
-        details: dict[str, Any] = {
-            "format": RESULT_FORMAT,
-            "intent": c["intent"],
-            "anchors": c["anchors"],
-            "compile_status": c["status"],
-            "budget": c["budget"],
-            "used": c["used"],
-            "sha256": c["sha256"],
-            "edges": [[e["src"], e["rel"], e["dst"], e["part"]] for e in c["edges"]],
-            "aliases": c["aliases"],
-            "warnings": c["warnings"],
-            "prevention": c["prevention"],
-            "findings": [],
-            "removed": [],
-            "retries": 0,
-        }
-
-        def done(code: str, answer: str, **parts: Any) -> AskResult:
-            return AskResult(
-                question=question,
-                answer=answer,
-                status={"code": code, "label": LABELS[code]},
-                details=details,
-                **parts,
-            )
-
-        choices = self._choices(c)
-        names.add(self.db, choices)
-        if choices:
-            asked = [w[len(_NOT_FOUND) :] for w in c["warnings"] if w.startswith(_NOT_FOUND)]
-            lead = (
-                f"I couldn't find {asked[0]}." if asked else "That name fits more than one record."
-            )
-            return done(
-                "needs_clarification",
-                f"{lead} Did you mean one of these?",
-                choices=[names.choice(i) for i in choices],
-            )
-
-        missing = self._missing(c, names)
-        if c["status"] == Status.NO_GROUNDED_PATH:
-            return done(
-                "not_enough_information",
-                "I couldn't establish an answer from the available records.",
-                missing=missing,
-                related=self._related(c, names, set()),
-            )
-
-        # Arm G with constrained output, as D1 runs use (D-063): plain cited sentences, or abstain.
-        prompt = prompt_for(f"{CITATIONS}\n\n{c['ir']}\n\n{STRUCTURE}", c["question"])
-        text, how = self._answer(c, prompt)
-        details.update(how)
-        report = verify(text, c)
-        for _ in range(self.retry if how["answer_source"] == "model" else 0):
-            failed = [f for f in report.findings if f.verdict in FAILING]
-            if not failed:
-                break
-            notes = "\n".join(f"- {f.sentence} ({f.reason})" for f in failed)
-            again = f"{prompt}\n\nYour previous answer had sentences the facts do not support:\n{notes}\nAnswer again."
-            text2, _how2 = self._answer(c, again)
-            report2 = verify(text2, c)
-            details["retries"] += 1
-            if _score(report2) > _score(report):
-                text, report = text2, report2
-
-        if how["answer_source"] == "model" and not _kept(report):
-            details["model_answer"] = text  # kept so the fallback can be explained
-            text = graph_draft(c)  # nothing the model said held up: the graph answers instead
-            report = verify(text, c)
-            details["answer_source"] = "graph"
-
-        details["raw_answer"] = text
-        details["findings"] = [
-            {"sentence": f.sentence, "verdict": str(f.verdict), "reason": f.reason}
-            for f in report.findings
-        ]
-        details["removed"] = [
-            {"sentence": f.sentence, "verdict": str(f.verdict), "reason": f.reason}
-            for f in report.findings
-            if f.verdict in FAILING
-        ]
-        kept = _kept(report)
-        explanation, used = self._explanation(c, names)
-        parts = {
-            "explanation": explanation,
-            "related": self._related(c, names, used),
-            "extras": self._extras(c, names),
-            "sources": [names.source(i) for i in self._source_ids(c, used)],
-        }
-        if not kept:
-            return done(
-                "not_enough_information",
-                "I couldn't establish an answer from the available records.",
-                missing=missing,
-                **{k: v for k, v in parts.items() if k == "related"},
-            )
-        answer = " ".join(names.plain(f.sentence) for f in kept)
-        direct = self._direct(c)
-        if direct is False:
-            missing.insert(
-                0,
-                "No record states the cause directly; the answer is the most strongly linked change.",
-            )
-        guessed = any(m["by"] == "hybrid" for m in c.get("anchor_matches", ()))
-        if guessed:  # D-050: search chose the records, so they may not be the ones meant
-            missing.insert(
-                0,
-                "The records were found by searching, not by name; check they are the ones you meant.",
-            )
-        grounded = (
-            c["status"] == Status.GROUNDED
-            and not guessed
-            and not details["removed"]
-            and all(f.verdict is Verdict.SUPPORTED for f in kept)
-            and direct is not False
+        return answer_compilation(
+            compilation,
+            self.answerer,
+            retry=self.retry,
+            names_db=self.db,
+            profile=self.profile,
+            generic=self.generic,
+            question=question,
+            model=self.model,
         )
-        return done("grounded" if grounded else "partly_grounded", answer, missing=missing, **parts)
-
-    # -- the general sections -----------------------------------------------------------------
-
-    def _best_path(self, c: Mapping[str, Any]) -> list[tuple[str, str, str]]:
-        if c["candidates"]:
-            return [tuple(e) for e in c["candidates"][0]["path"]]
-        return [(e["src"], e["rel"], e["dst"]) for e in c["edges"] if e["part"] == "proof"]
-
-    def _explanation(self, c: Mapping[str, Any], names: Names) -> tuple[list[str], set[tuple]]:
-        path = self._best_path(c)
-        return [names.say(*e) for e in path], set(path)
-
-    def _related(self, c: Mapping[str, Any], names: Names, used: set[tuple]) -> list[str]:
-        facts = [(e["src"], e["rel"], e["dst"]) for e in c["edges"]]
-        return [names.say(*e) for e in facts if e not in used][:RELATED]
-
-    def _missing(self, c: Mapping[str, Any], names: Names) -> list[str]:
-        found = []
-        for warning in c["warnings"]:
-            if warning.startswith(_NOT_FOUND):
-                found.append(f"Nothing named {warning[len(_NOT_FOUND) :]} is recorded.")
-            elif warning.startswith("no entity in the question was found"):
-                found.append(
-                    "The question names nothing the records know; name a record by its name."
-                )
-        for gap in c["gaps"]:
-            a = names.name(gap["start"])
-            if gap["end"] is None:
-                found.append(f"No {gap.get('target') or 'record'} is linked to {a}.")
-                continue
-            b = names.name(gap["end"])
-            found.append(
-                {
-                    "time_order": f"{a} and {b} are linked only in an order of events that rules it out.",
-                    "too_far": f"{a} and {b} are connected only through a long chain of records.",
-                    "edge_types": f"{a} and {b} are connected only through links that show no cause or fix.",
-                }.get(gap["reason"], f"No record links {a} to {b}.")
-            )
-        return found
-
-    def _extras(self, c: Mapping[str, Any], names: Names) -> dict[str, list[str]]:
-        prevention = c.get("prevention")
-        if not prevention or prevention.get("links") is None:
-            return {}
-        links = prevention["links"]
-        if not links:
-            return {
-                "prevention": ["Another route remains, so no single link would have prevented it."]
-            }
-        return {
-            "prevention": [
-                "The chain depends on each of these links; stopping any one would have prevented it:",
-                *(names.say(*link) for link in links),
-            ]
-        }
-
-    def _source_ids(self, c: Mapping[str, Any], used: set[tuple]) -> list[str]:
-        ids = list(c["anchors"])
-        for src, _rel, dst in sorted(used):
-            ids += [src, dst]
-        return [i for i in dict.fromkeys(ids)]
-
-    def _direct(self, c: Mapping[str, Any]) -> bool | None:
-        """For an intent with a time rule: does the answer rest on a link that states the claim
-        itself (a cause, a fix)? None when the intent states no such claim."""
-        try:
-            rule = (
-                TimeRule.NONE
-                if self.generic
-                else self.profile.intents[Intent(c["intent"])].time_rule
-            )
-        except (KeyError, ValueError):
-            return None
-        claim = CLAIM.get(rule)
-        if claim is None:
-            return None
-        return any(rel == claim for _s, rel, _d in self._best_path(c))
 
 
 class AskWorker:

@@ -49,6 +49,12 @@ def _ms(value: Any) -> str:
 
 
 KIND = {"D1": "engineering incident questions", "D2": "documentation questions"}
+STATUS_LABELS = (
+    ("grounded", "Confirmed"),
+    ("partly_grounded", "Likely"),
+    ("not_enough_information", "Couldn't establish"),
+    ("needs_clarification", "Which one did you mean?"),
+)
 FRACTIONS = (
     (0.1, "a tenth"),
     (0.2, "a fifth"),
@@ -73,10 +79,10 @@ def verdict(dataset: str, rows: list[Mapping[str, Any]]) -> str:
     if ours not in by_arm or len(by_arm) < 2:
         return ""
     g = by_arm[ours]
-    best_arm, best = max(
-        ((a, s) for a, s in by_arm.items() if a not in ("G", "H", "I", "J")),
-        key=lambda x: (x[1]["accuracy"]["run1"]["k"], x[0]),
-    )
+    candidates = [(a, s) for a, s in by_arm.items() if a not in ("G", "H", "I", "J", "K", "L")]
+    if not candidates:
+        return ""
+    best_arm, best = max(candidates, key=lambda x: (x[1]["accuracy"]["run1"]["k"], x[0]))
     gk, bk, n = g["accuracy"]["run1"]["k"], best["accuracy"]["run1"]["k"], g["questions"]
     size = _share(g["prompt_tokens"]["median"] / best["prompt_tokens"]["median"])
     name = next(r["arm_name"] for r in rows if r["arm"] == best_arm)
@@ -90,6 +96,29 @@ def verdict(dataset: str, rows: list[Mapping[str, Any]]) -> str:
         f"On {kind}, RelatePack answers {gk} of {n} against {bk} for {name} ({best_arm}), "
         f"with prompts {size} of the size."
     )
+
+
+def status_table(rows: Iterable[Mapping[str, Any]]) -> str:
+    """Status counts and correct answers for arms K and L (first run)."""
+    app_rows = [
+        r
+        for r in sorted(rows, key=lambda r: r["arm"])
+        if r["arm"] in ("K", "L") and r["summary"].get("status_counts")
+    ]
+    if not app_rows:
+        return ""
+    lines = [
+        "| Arm | " + " | ".join(label for _, label in STATUS_LABELS) + " |",
+        "| --- | " + " | ".join("---" for _ in STATUS_LABELS) + " |",
+    ]
+    for r in app_rows:
+        counts = r["summary"]["status_counts"]
+        cells = [
+            f"{counts[code]['count']} ({counts[code]['correct']} correct)"
+            for code, _ in STATUS_LABELS
+        ]
+        lines.append(f"| {r['arm']}: {r['arm_name']} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
 
 
 def table(results: Iterable[Mapping[str, Any]]) -> str:
@@ -144,6 +173,8 @@ def table(results: Iterable[Mapping[str, Any]]) -> str:
             )
         if split == "test" and (line := verdict(dataset, rows)):
             parts.append(f"\n{line}")
+        if statuses := status_table(rows):
+            parts.extend(["", statuses])
         parts.append("")
     return "\n".join(parts).rstrip()
 

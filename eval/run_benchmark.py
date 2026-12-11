@@ -92,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
 
     store = open_store(dataset.store)
     chunks = None
-    if set(arms) & {"A", "B", "C", "D", "E", "G", "H"}:
+    if set(arms) & {"A", "B", "C", "D", "E", "G", "H", "I", "J", "K", "L"}:
         chunks = relate.connect(str(dataset.chunk_store), read_only=True, preview="hybrid-search")
         env["index"] = check_index(dataset, chunks)
     questions = bench.load_questions(dataset, args.split)

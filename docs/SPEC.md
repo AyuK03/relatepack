@@ -550,6 +550,8 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 | H | RelatePack plus verifier gate | P0 |
 | I | Graph draft with no model, to separate the graph's accuracy from the model's | P0 |
 | J | RelatePack without constrained output | P0 |
+| K | RelatePack app (`ask`): constrained G, verify, drop failing sentences, graph-draft fallback, status | P0 |
+| L | RelatePack app with one retry (`K` with `retry=1`; tokens and time summed across calls) | P0 |
 
 How the arms are built (D-048): one chunk per node with the node's own properties; embeddings from `nomic-embed-text`, held with the chunks in a separate Relate store per dataset with vector and full-text indexes. A and D use Relate's vector index; B uses Relate's own hybrid search (`COMBINE` of vector and full-text, `WRRF`); C uses RelatePack's anchors and is cut at RelatePack's budget; D adds up to 20 links per retrieved node; H applies the verifier gate to G's reply. Every arm gets the same instruction, model options and window (`num_ctx` 16384); time to first token comes from each question's first run, with the model unloaded before a run (D-047). The test split runs only after the method is finished, once per dataset and model (D-049).
 
@@ -594,6 +596,7 @@ Decided before any arm runs on any dataset (D-039, closes Q-012).
 - **Fixed before the first run.** The denial list and the alias files are committed before any arm runs. If either changes afterwards, a new DECISIONS entry is written, every arm is rescored, and both sets of numbers are reported.
 - **Raw replies** for every question are committed to `eval/results/`. Every percentage is shown with its count.
 - **Model-free abstention.** If an arm can abstain without calling the model, the headline token metric covers answerable questions only, and those abstentions are counted separately.
+- **App arms (K and L, D-067).** Arms K and L score the gated raw sentences (kept sentences with `[Nxx]` ids), or the `ABSTENTION` marker when the status is `not_enough_information` or `needs_clarification`. For K and L, `eval/make_report.py` also generates a status table showing how many answers landed in each status (`Confirmed`, `Likely`, `Couldn't establish`, `Which one did you mean?`) and how many were correct.
 
 ### Reporting the needs_chain subset
 

@@ -411,3 +411,109 @@ def test_constrained_runs_compare_through_arm_j():
         "On engineering incident questions, B (B) answers more (6 of 10 against 5)"
     )
     assert "Arm J, the same prompt as free text, is the fair comparison" in report.table(rows)
+
+
+def test_arms_k_and_l_and_status_table(bench_dataset, bench_sources, tmp_path):
+    """D-067: K drops failing sentences and scores kept/abstain; L retries once and sums cost."""
+    import importlib.util
+    import json as _json
+
+    ds = bench_dataset[0]
+    aliases = {"pr-412": ["pr-412"], "team-payments": ["team-payments"]}
+    calls = {"K": [], "L": []}
+
+    def cite_for(prompt, nid):
+        for line in prompt.splitlines():
+            if f":{nid}" in line and "[N" in line:
+                return line.split("[", 1)[1].split("]", 1)[0]
+        raise AssertionError(nid)
+
+    def make_gen(arm):
+        def generator(prompt, schema=None):
+            calls[arm].append(prompt)
+            question = prompt.rsplit("Question: ", 1)[1]
+            if "GraphQL" in question:
+                body = {"abstain": True, "sentences": []}
+            elif "caused INC-88" in question:
+                n_inc, n_pr, n_cfg = (
+                    cite_for(prompt, "INC-88"),
+                    cite_for(prompt, "pr-412"),
+                    cite_for(prompt, "cfg-jwt-ttl"),
+                )
+                bad = {"text": "Incident INC-88 caused PR pr-412.", "cites": [n_inc, n_pr]}
+                good = {"text": "PR pr-412 modified Config cfg-jwt-ttl.", "cites": [n_pr, n_cfg]}
+                first = "Your previous answer had sentences" not in prompt
+                sents = [bad, good] if (arm == "K" or first) else [good]
+                body = {"abstain": False, "sentences": sents}
+            else:
+                n_team, n_svc = cite_for(prompt, "team-payments"), cite_for(prompt, "svc-checkout")
+                body = {
+                    "abstain": False,
+                    "sentences": [
+                        {
+                            "text": "Team team-payments owns Service svc-checkout.",
+                            "cites": [n_team, n_svc],
+                        }
+                    ],
+                }
+            return Generation(_json.dumps(body), "stub", 40, 8, 5.0, 12.0, 2.0)
+
+        return generator
+
+    paths_k = bench.run_arms(
+        ds,
+        "dev",
+        ["K"],
+        model="stub:1",
+        runs=1,
+        sources=bench_sources,
+        aliases=aliases,
+        generator=make_gen("K"),
+        out=tmp_path,
+        progress=lambda _: None,
+    )
+    paths_l = bench.run_arms(
+        ds,
+        "dev",
+        ["L"],
+        model="stub:1",
+        runs=1,
+        sources=bench_sources,
+        aliases=aliases,
+        generator=make_gen("L"),
+        out=tmp_path,
+        progress=lambda _: None,
+    )
+    k_rows, l_rows = bench.read_raw(paths_k["K"]), bench.read_raw(paths_l["L"])
+    assert (k_rows[0]["score"], k_rows[0]["removed"], k_rows[0]["retries"]) == ("CORRECT", 1, 0)
+    assert k_rows[0]["status_code"] == "partly_grounded" and k_rows[0]["answer_source"] == "model"
+    assert (k_rows[2]["status_code"], k_rows[2]["score"]) == ("not_enough_information", "ABSTAIN")
+    assert (l_rows[0]["retries"], l_rows[0]["removed"], l_rows[0]["status_code"]) == (
+        1,
+        0,
+        "partly_grounded",
+    )
+    assert (l_rows[0]["prompt_tokens"], l_rows[0]["output_tokens"], l_rows[0]["total_ms"]) == (
+        80,
+        16,
+        24.0,
+    )
+
+    questions = bench.load_questions(ds, "dev")
+    env = {"dataset": "T", "model": "stub:1", "machine": {"chip": "M", "memory_gb": "16"}}
+    bench.write_summaries({**paths_k, **paths_l}, questions, env, "dev", tmp_path)
+    spec = importlib.util.spec_from_file_location(
+        "make_report", bench.ROOT / "eval" / "make_report.py"
+    )
+    report = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(report)
+    rendered = report.table(report.load(tmp_path))
+    assert "| Arm | Confirmed | Likely | Couldn't establish | Which one did you mean? |" in rendered
+    assert (
+        "| K: RelatePack app (ask) | 1 (1 correct) | 1 (1 correct) | 1 (1 correct) | 0 (0 correct) |"
+        in rendered
+    )
+    assert (
+        "| L: RelatePack app with one retry | 1 (1 correct) | 1 (1 correct) | 1 (1 correct) | 0 (0 correct) |"
+        in rendered
+    )
