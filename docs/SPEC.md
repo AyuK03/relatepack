@@ -20,7 +20,7 @@ Version 1.2, revised 9 Dec 2026.
 | Reasoning | Shortest valid paths, walked in either direction | Directed causal paths, time-valid facts, prevention points, a graph-drafted answer and constrained output | D-026 to D-028 |
 | Ranking | Fixed weights | The same, plus spreading activation and pattern memory if dev results improve | D-029 |
 
-The reasoning features are specified in [Reasoning features](#reasoning-features): causal direction, time-valid facts, prevention points, graph-drafted answers and constrained output are built; spreading activation and pattern memory are experimental.
+The new reasoning is specified in [Reasoning features](#reasoning-features-planned) and is not built yet.
 
 ## What changed from v1.0
 
@@ -147,11 +147,11 @@ flowchart TD
 | Stage | Module | What it does |
 | --- | --- | --- |
 | 1. Load | `src/relatepack/adapters/` | Opens a `.rl` store, a Relate markdown-vault store or a generic Obsidian vault |
-| 2. Resolve anchors | `src/relatepack/compiler.py` | Exact ID or name match first; Relate full-text search as fallback, with no embeddings; 1 to 3 anchors, sorted |
+| 2. Resolve anchors | `src/relatepack/compiler.py` | Exact ID or name match first; Relate full-text search as fallback (planned), with no embeddings; 1 to 3 anchors, sorted |
 | 3. Find bridges and expand | `src/relatepack/compiler.py` | Parameterised Cypher: the shortest valid bridge between every anchor pair, a bounded neighbourhood of every anchor and the edges among those nodes, always sorted |
 | 4. Pack | `src/relatepack/intent.py`, `src/relatepack/packer.py` | Classifies the question; takes the bridges between anchors, or finds the best candidates for a single anchor; then proof core and connected budget fill; emits the prompt IR and its hash |
 | 5. Check gaps | `src/relatepack/packer.py` | Returns `NO_GROUNDED_PATH` and a context-gaps report when anchors do not connect, or no node with the target label has a valid path |
-| 6. Answer and verify | `src/relatepack/answer.py`, `src/relatepack/verifier.py` | The model, or a stub without one, answers from the IR; the typed verifier checks every sentence with no LLM. When retry is enabled (`ask` / arm L), the same model gets at most one retry |
+| 6. Answer and verify | `src/relatepack/answer.py`, `src/relatepack/verifier.py` | The model, or a stub without one, answers from the IR; the typed verifier checks every sentence with no LLM. If the answer fails, the same model gets at most one retry (planned) |
 
 ### Packing algorithm
 
@@ -342,7 +342,7 @@ The phrases are in `src/relatepack/profiles/verbs.yaml`:
 
 **Measured.** `eval/verifier_eval.py` checks the correct and wrong answers in `eval/verifier_cases.yaml` on the seed graph. It writes detection and false-rejection rates per check to `eval/results/verifier_seed.json`, and the README table from them.
 
-### Reasoning features
+### Reasoning features (planned)
 
 Causal direction (P12.1, D-058), time-valid facts (P12.3, D-061) the graph-drafted answer (P12.5, D-062) constrained output (P12.6, D-063) and prevention points (P12.4, D-064) are built; spreading activation and pattern memory (P12.7, P12.8) are not. The steps are in Phase 12 of [PLAN.md](PLAN.md).
 
@@ -416,7 +416,7 @@ Relationships:
 - `(ADR)-[:SUPERSEDES]->(ADR)` (new: lets the verifier catch stale policy)
 - `(Team)-[:OWNS]->(Service)`
 
-Schema additions in D1 (P4.1):
+Planned for the reasoning features (P4.1):
 
 - `valid_from` and `valid_to` on `MODIFIED`, `READS`, `DEPENDS_ON`, `GOVERNS` and `OWNS`, as UTC times in one format, and the value that each `MODIFIED` edge set.
 - Resolved past incidents with `CAUSED_BY` and `RESOLVED_BY`, covering several kinds of chain.
@@ -446,7 +446,7 @@ D1 is written as a Relate markdown-vault store: one folder per label, one note p
 
 ## Feature modules
 
-P0 modules form the core submission; P1 modules follow by dependency and priority; P2 modules are deferred.
+The P0 modules make up the hackathon submission; P1 goes in if time allows; P2 comes after the deadline.
 
 | # | Module | Priority | Summary |
 | --- | --- | --- | --- |
@@ -550,7 +550,7 @@ The benchmark is designed so a sceptical judge can trust it: real datasets, stro
 | H | RelatePack plus verifier gate | P0 |
 | I | Graph draft with no model, to separate the graph's accuracy from the model's | P0 |
 | J | RelatePack without constrained output | P0 |
-| K | RelatePack app (`ask`): constrained G, verify, drop failing sentences, graph-draft fallback, status | P0 |
+| K | RelatePack app (`ask`): constrained G, verify, keep only supported sentences (D-068), graph-draft fallback, status | P0 |
 | L | RelatePack app with one retry (`K` with `retry=1`; tokens and time summed across calls) | P0 |
 
 How the arms are built (D-048): one chunk per node with the node's own properties; embeddings from `nomic-embed-text`, held with the chunks in a separate Relate store per dataset with vector and full-text indexes. A and D use Relate's vector index; B uses Relate's own hybrid search (`COMBINE` of vector and full-text, `WRRF`); C uses RelatePack's anchors and is cut at RelatePack's budget; D adds up to 20 links per retrieved node; H applies the verifier gate to G's reply. Every arm gets the same instruction, model options and window (`num_ctx` 16384); time to first token comes from each question's first run, with the model unloaded before a run (D-047). The test split runs only after the method is finished, once per dataset and model (D-049).
@@ -683,7 +683,7 @@ git clone <repo-url> && cd relatepack
 uv sync
 uv run relatepack compile "Why did checkout-api return 504s after PR 412?" --store fixture --max-tokens 450 --answer answer.txt
 uv run relatepack verify --answer answer.txt --compilation compilation.json
-uv run relatepack demo
+uv run relatepack demo   # planned
 ```
 
 To inspect the store directly in the Relate CLI:
@@ -776,7 +776,7 @@ The React and FastAPI inspector moves to P2. A static GitHub Pages explorer with
 | --- | --- |
 | 1 | Data, traps, external datasets and the benchmark runner |
 | 2 | Compiler, packer and verifier |
-| 3 | MCP server, static explorer, CI, and the extension (P1) |
+| 3 | MCP server, static explorer, CI, and the extension if time allows |
 | 4 | Questions (as the non-author), README, `JUDGES.md`, video, fresh-clone testing, and support for person 2 |
 
 Person 4 writes the questions because they did not build the data.
@@ -802,9 +802,9 @@ The first 15 seconds carry the whole claim: a small model on a laptop gives the 
 | 1:15–1:45 | The results table for every arm and the budget curve, generated from `eval/results/`. |
 | 1:45–2:00 | "Open the explorer link, or run three commands. No key needed." |
 
-## Roadmap beyond core (P1 and P2)
+## Full roadmap after the hackathon
 
-Beyond the P0 core, the P1 and P2 modules and the v1.0 expansion ideas continue on the same compiler and verifier, because both work only on labelled property graphs and edge scores.
+After the deadline, the P1 and P2 modules and the v1.0 expansion ideas continue on the same compiler and verifier, because both work only on labelled property graphs and edge scores.
 
 | Phase | Adds |
 | --- | --- |
@@ -826,7 +826,7 @@ The two highest risks are looking like existing entries and a benchmark that loo
 | Benchmark seen as rigged | High | High | Real Neo4j-published datasets, questions by a non-author frozen before tuning, a dev/test split, five to six baselines, misses reported |
 | Gap over the best baseline is small on real data | Medium | High | Report it honestly; fallback claim: equal accuracy at a fraction of the tokens and latency |
 | Judge has no Ollama | High | Medium | Precomputed answers; explorer, `verify` and `report` run with no model; 3B default for those who do |
-| Scope exceeds dependency budget | Medium | High | Cut order in PLAN.md; a working path from question to verdict before new features |
+| Scope slips past the deadline | Medium | High | Cut order in PLAN.md; a working path from question to verdict before new features |
 | The graph answers and the model adds little | Medium | High | Arm I reports the graph draft without a model |
 | Cypher dialect mismatch | Medium | High | Pin `relate-db` 1.5.0 on day 1; every template in `pytest` on every commit |
 | Packer misses the answer at small budgets | Medium | Medium | Proof core is always kept; the budget-floor warning makes it visible |
@@ -865,7 +865,7 @@ Tested against `relate-db` 1.5.0 and the Relate CLI v1.5.0 in `tests/test_relate
 
 ## Compliance and Devpost submission
 
-Everything here must be true before submission.
+Everything here must be true before the extended deadline (about two weeks after 11 Dec 2026; exact time to be confirmed on Devpost).
 
 ### Hackathon compliance checklist
 
@@ -878,7 +878,7 @@ Everything here must be true before submission.
 - [ ] Submission states the Relate capabilities, third-party tools, AI tools used, any reused code, that D1 is synthetic, and the licences of D2, D3 and D4.
 - [ ] "Independent project, not affiliated with Neo4j" in the README.
 - [ ] Before making the repo public: review docs/LESSONS.md and CONTRIBUTING.md for public readiness (edit, rename or trim entries; no secrets, personal details, trap contents or remarks about other entries).
-- [ ] Final submission checks complete.
+- [ ] Submitted before the deadline.
 
 ### Devpost "Additional info" answers
 

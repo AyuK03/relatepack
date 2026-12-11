@@ -191,6 +191,8 @@ The code is for programs; the label is what people see.
 | `grounded` | "Confirmed" | Every kept sentence is SUPPORTED, nothing was removed, and the path type matches the question. |
 
 The default gate is **drop**: removed sentences never reach `answer`; they are listed in `details`.
+From a model, only SUPPORTED sentences are kept: an uncited or uncheckable sentence (UNDETERMINED) is
+removed too, so a claim the model did not cite never reaches people (D-068).
 
 ## 9. Work items
 
@@ -386,6 +388,31 @@ upstream (chat, streaming, a title request passed through), and the MCP server u
   with the reason under Missing. With Ollama and the search index, hybrid search finds it. Whether
   D-034 should depend on the store is an engine question for the team.
 
+## Audit (11 Dec)
+
+An outside audit of the whole repository found these; each was checked against the code.
+
+- Fixed (D-068): an uncited wrong claim passed as "Likely". Only SUPPORTED model sentences are kept now.
+- Fixed: `serve` answered `{"messages": null}` with an error 500, and a negative `Content-Length` left the
+  request waiting forever. Both are now refused with 400; bodies over 1 MB are refused too.
+- Fixed: `ask` and `serve` embedded every question for hybrid search, even when the record was named
+  exactly. On a laptop that keeps one model loaded, that swapped the answer model out each time. The
+  question is now embedded only when search is used.
+- Fixed: two MCP questions arriving together could open the store twice. One lock guards it.
+- Fixed: a record name containing another record's id was rewritten a second time. Ids become names in
+  one pass now.
+- Engine, for the team (method changes, so not made here):
+  - Two links of the same type between the same records, one expired and one valid, are both blocked
+    in Relate's shortest-path query, so a valid path can be missed. D1 has no such pair, and D2's five
+    parallel links carry no dates, so no benchmark result is affected. Other stores could be.
+  - With three named records in a "why" question, prevention points take the cause as the first
+    record by id, which may not be the change. The fix needs a general rule, not "prefer a PR", so it
+    belongs with W8. It can affect D1 only, so settle it before the D1 method freeze.
+  - The verifier's check that a status code ("504s") is in the prompt looks at every record in the
+    prompt, not only the cited ones. It is lenient on purpose; tightening it changes verdicts.
+- Not changed: the benchmark writer reads its result file to check the last line on every row, and
+  the compiler rebuilds the reference list on every question. Both cost little at this size.
+
 ## 14. Open questions for the team
 
 1. Is the general result in section 7 the right shape, and are the four statuses enough?
@@ -395,3 +422,5 @@ upstream (chat, streaming, a title request passed through), and the MCP server u
 5. Which interface leads in the README and the demo: chat app, `ask` command or MCP?
 6. Where should the knowledge come from for real use: which importers (W10), and do
    model-proposed links have any place?
+
+7. The three engine findings from the audit: fix them, and when?
