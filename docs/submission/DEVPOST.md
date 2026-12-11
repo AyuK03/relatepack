@@ -77,8 +77,7 @@ the checked, cited, small prompt, and we report that trade-off as measured rathe
 
 ## What's next
 
-Results on the engineering vault (D1), where questions need chains of causes, fixes and policies;
-and a static explorer.
+Results on the engineering vault (D1), where questions need chains of causes, fixes and policies.
 
 ## Additional info answers
 

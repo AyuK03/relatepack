@@ -161,7 +161,7 @@ def table(results: Iterable[Mapping[str, Any]]) -> str:
         if any(r["arm"] == "D" and r.get("timing") != UNLOAD_EACH_CALL for r in rows):
             parts.append(
                 "\nArm D's time to first token here is too low: its prompt begins with arm A's "
-                "chunks, which the model server still had cached. Runs after D-056 unload the "
+                "chunks, which the model server still had cached. Later runs unload the "
                 "model after every call."
             )
         if any(r.get("constrained") for r in rows):
@@ -169,7 +169,7 @@ def table(results: Iterable[Mapping[str, Any]]) -> str:
                 "\nArm G answers in a JSON schema and can decline by setting a field, while the other "
                 "arms must write the exact phrase, which makes G's strict decline rate easier to reach. "
                 "Arm J, the same prompt as free text, is the fair comparison with the baselines; read "
-                "the strict and lenient columns side by side (D-066)."
+                "the strict and lenient columns side by side."
             )
         if split == "test" and (line := verdict(dataset, rows)):
             parts.append(f"\n{line}")

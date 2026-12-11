@@ -65,18 +65,22 @@ every sentence of that answer against the facts in the prompt. You should see:
 
 ```text
 SUPPORTED     PR pr-412 [N570] modified Config cfg-jwt-ttl [N950].
+              pr-412 - cfg-jwt-ttl
 SUPPORTED     Service svc-cache [N227] reads Config cfg-jwt-ttl [N950].
+              svc-cache - cfg-jwt-ttl
 SUPPORTED     Service svc-checkout [N851] depends on Service svc-cache [N227].
+              svc-checkout - svc-cache
 SUPPORTED     Incident INC-88 [N695] affected Service svc-checkout [N851].
+              INC-88 - svc-checkout
 
 Sentences: 4 SUPPORTED  (hash 94096ba396ae)
 Grounding score: 1.00
 ```
 
-The hash is the same on every machine: the same question on the same graph always gives the same
-prompt. Try editing `answer.txt` to say something the graph does not support, such as
-`PR pr-415 [N395] modified Config cfg-jwt-ttl [N950].`, and run the second command again: that
-sentence is no longer SUPPORTED.
+Everything in this step is deterministic: the same question on the same graph gives the same prompt,
+hash and output on every run and every machine. Try replacing `answer.txt` with something the graph
+does not support, such as `PR pr-415 [N395] modified Config cfg-jwt-ttl [N950].`, and run the second
+command again: it prints `CONTRADICTED`, because N395 is not in the prompt.
 
 ## 4. Try a real graph: Relate's own documentation (about 10 seconds)
 
@@ -100,18 +104,34 @@ uv run python -c "import relate; db = relate.connect('data/eng_vault.rl', read_o
 If you have the [Relate CLI](https://relatedb.ai), you can also run
 `relate query -d data/eng_vault.rl --read-only "MATCH (n) RETURN labels(n), count(*)"`.
 
-## 6. Optional: answers from a local model
+## 6. Use it from an AI assistant (MCP)
+
+RelatePack is also an MCP server, so an assistant such as Claude Code, Cursor or VS Code can call
+`ask` itself. Opening the cloned folder in one of them picks it up from `.mcp.json`,
+`.cursor/mcp.json` or `.vscode/mcp.json`; then ask in chat "Which PR caused INC-88?". To try the
+tools in a browser instead (needs Node.js):
+
+```bash
+npx @modelcontextprotocol/inspector uv run python -m relatepack.mcp_server
+```
+
+Without cloning, any MCP client can start it with
+`uvx --from git+https://github.com/AyuK03/relatepack.git relatepack-mcp`; it then answers from the
+small example graph that ships with the package.
+
+## 7. Optional: answers from a local model
 
 Install [Ollama](https://ollama.com), then:
 
 ```bash
 ollama pull qwen2.5:3b
-OLLAMA_HOST=http://localhost:11434 uv run relatepack compile "Which PR caused INC-88?" --store fixture --answer answer.txt --answerer ollama
-uv run relatepack verify --answer answer.txt --compilation compilation.json
+OLLAMA_HOST=http://localhost:11434 uv run relatepack ask "Which PR caused INC-88?"
 ```
 
-On a laptop, start Ollama with `OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve` to
-keep it cool. The benchmark itself is described in [eval/README.md](eval/README.md).
+The model writes the answer, and only the sentences the checks support are shown. RelatePack asks
+the model for temperature 0 and a fixed seed, so runs stay close, but the wording can differ between
+machines. On a laptop, start Ollama with `OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 ollama serve`
+to keep it cool. The benchmark itself is described in [eval/README.md](eval/README.md).
 
 ## If something goes wrong
 

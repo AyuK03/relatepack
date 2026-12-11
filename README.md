@@ -1,3 +1,5 @@
+![RelatePack — Deterministic Graph Compiler & Sentence Verifier](docs/diagrams/relatepack-banner.svg)
+
 # RelatePack
 
 **A small local model answers from a Relate graph, shows the path it used, and every sentence is checked.**
@@ -12,21 +14,9 @@ RelatePack is an independent project built on Relate by Neo4j; it is not affilia
 
 ## The idea in one picture
 
-```mermaid
-flowchart LR
-  Q["Question"] --> A
-  subgraph R["Runs on Relate (embedded)"]
-    A["Find anchors"] --> E["Find bridges<br/>and expand"]
-    V["Check claims<br/>in Cypher"]
-  end
-  E --> P["Proof core,<br/>budget fill"]
-  P --> I["Prompt IR<br/>with hash"]
-  I --> M["Local model"]
-  M --> V
-  V --> D["Verdict per sentence"]
-  classDef relate stroke-width:3px;
-  class A,E,V relate;
-```
+![RelatePack Architecture Pipeline](docs/diagrams/architecture-pipeline.png)
+
+*(Editable [Excalidraw source](docs/diagrams/architecture-pipeline.excalidraw) · [SVG](docs/diagrams/architecture-pipeline.svg))*
 
 1. **Find** the entities the question names, then the shortest graph paths that connect them, under the rules of the question: a cause must not be later than its effect, and a fix must not be earlier than the incident.
 2. **Pack** those paths first, then the best nearby facts, into a prompt with a token budget. The same question on the same graph always gives the same prompt, and its hash proves it.
@@ -52,7 +42,7 @@ Engineering incidents are the demo domain; the compiler and verifier work on any
 | 15–40 s | Run the three commands in [Quick start](#quick-start) | A compiled prompt with its hash, a cited answer and a verdict per sentence, offline |
 | 40–60 s | Read [Verifier results](#verifier-results) | Which kinds of wrong claim the verifier catches, from a generated table |
 
-Measured D2 benchmark tables are in [Results](#results); a static explorer is planned.
+Measured benchmark tables are in [Results](#results).
 
 ## Quick start
 
@@ -68,7 +58,7 @@ uv run --frozen relatepack ask "Which PR caused INC-88?"
 ```
 
 ```text
-PR #412 caused Incident INC-88. PR #412 modified jwt_ttl. session-cache reads jwt_ttl. checkout-api depends on session-cache. Incident INC-88 affected checkout-api.
+PR #412 caused INC-88. PR #412 modified jwt_ttl. session-cache reads jwt_ttl. checkout-api depends on session-cache. INC-88 affected checkout-api.
 
 [Likely]
 
@@ -77,16 +67,15 @@ Why:
   - checkout-api depends on session-cache.
   - session-cache reads jwt_ttl.
   - PR #412 modified jwt_ttl.
-
+...
 Missing:
   - No record states the cause directly; the answer is the most strongly linked change.
-
-Sources:
-  - PR #412 (PR): Reduce auth token TTL
-  ...
+...
 ```
 
-`ask` compiles the prompt, gets an answer (from a local model if one is set, otherwise from the graph itself), checks every sentence, drops any that fail, and says how far the answer is established: Confirmed, Likely, Couldn't establish, or Which one did you mean?. `--json` prints the whole result ([docs/schema/ask-result.json](docs/schema/ask-result.json)); `--store` takes any Relate store or vault.
+`ask` compiles the prompt, gets an answer (from a local model if one is set, otherwise from the graph itself), keeps only the sentences the checks support, and says how far the answer is established: Confirmed, Likely, Couldn't establish, or Which one did you mean?. `--json` prints the whole result ([docs/schema/ask-result.json](docs/schema/ask-result.json)); `--store` takes any Relate store or vault.
+
+Without a model, the output is the same on every run and every machine. With a local model, RelatePack asks for temperature 0 and a fixed seed, so runs stay close, but the model's wording can differ between machines; what is shown is still only what the checks support.
 
 Or launch the built-in schema-driven web inspector (serves `GET /`, `GET /schema`, `POST /ask`, and `GET /openapi.json` offline):
 
@@ -95,7 +84,7 @@ uv run --frozen relatepack serve --store data/eng_vault.rl
 # Open http://127.0.0.1:8000
 ```
 
-Or test the MCP tools directly in the MCP Inspector (`RELATEPACK_STORE` defaults to `data/eng_vault.rl`):
+Or test the MCP tools directly in the MCP Inspector:
 
 ```bash
 npx @modelcontextprotocol/inspector uv run --frozen python -m relatepack.mcp_server
@@ -119,11 +108,11 @@ code --add-mcp '{"name":"relatepack","type":"stdio","command":"uv","args":["run"
 uvx --from git+https://github.com/AyuK03/relatepack relatepack-mcp
 ```
 
-Set `RELATEPACK_STORE` to any `.rl` store (for example `data/d2_docs.rl`) or Markdown vault folder; unset, it defaults to `data/eng_vault.rl`.
+Set `RELATEPACK_STORE` to any `.rl` store (for example `data/d2_docs.rl`) or Markdown vault folder. Unset, it uses `data/eng_vault.rl` when run inside the repository, and otherwise (for example through `uvx`) the small example graph that ships with the package.
 
 ### Option C — Optional full local chat stack (Ollama + Open WebUI)
 
-To pair a local Ollama model with RelatePack as an OpenAPI tool server (`GET /openapi.json`), install [Ollama](https://ollama.com) (`ollama pull qwen2.5:3b`) and run `relatepack serve --store data/eng_vault.rl --host 0.0.0.0 --port 8000`. Then optionally start [compose.open-webui.yaml](compose.open-webui.yaml) (`docker compose -f compose.open-webui.yaml up -d`) and add `http://host.docker.internal:8000` under **Admin Settings -> External Tools (OpenAPI)**. From Python: `from relatepack.ask import ask`. [docs/INTEGRATION_PLAN.md](docs/INTEGRATION_PLAN.md) has the design.
+To pair a local Ollama model with RelatePack as an OpenAPI tool server (`GET /openapi.json`), install [Ollama](https://ollama.com) (`ollama pull qwen2.5:3b`) and run `relatepack serve --store data/eng_vault.rl --host 0.0.0.0 --port 8000`. Then optionally start [compose.open-webui.yaml](compose.open-webui.yaml) (`docker compose -f compose.open-webui.yaml up -d`) and add `http://host.docker.internal:8000` under **Admin Settings -> External Tools (OpenAPI)**. From Python: `from relatepack.ask import ask`.
 
 To see what happens inside, in one command (compile, answer, check):
 
@@ -181,23 +170,11 @@ RelatePack uses Relate as an embedded library, in three storage modes, each for 
 
 ### What is in the graph
 
-Every node also has the label `:Entity` and a unique `id`.
+Every node also has the label `:Entity` and a unique `id`. Below is the causal incident chain example (`INC-88` ← `checkout-api` ← `session-cache` ← `jwt_ttl` ← `PR #412`, with post-incident fix `PR #415`):
 
-```mermaid
-flowchart LR
-  TEAM["Team"] -->|"OWNS"| SVC["Service"]
-  INC["Incident"] -->|"AFFECTED"| SVC
-  INC -->|"CAUSED_BY"| PR["PR"]
-  INC -->|"CAUSED_BY"| CFG["Config"]
-  INC -->|"RESOLVED_BY"| PR
-  PR -->|"MODIFIED"| SVC
-  PR -->|"MODIFIED"| CFG
-  SVC -->|"DEPENDS_ON"| SVC
-  SVC -->|"READS"| CFG
-  ADR["ADR"] -->|"GOVERNS"| SVC
-  ADR -->|"GOVERNS"| CFG
-  ADR -->|"SUPERSEDES"| ADR
-```
+![INC-88 Causal Chain Example](docs/diagrams/causal-chain-example.png)
+
+*(Editable [Excalidraw source](docs/diagrams/causal-chain-example.excalidraw) · [SVG](docs/diagrams/causal-chain-example.svg))*
 
 ### Relate in every stage
 
@@ -205,7 +182,7 @@ flowchart LR
 | --- | --- | --- |
 | Load | Embedded library: `relate.connect(path, read_only=True)`, or `:memory:` for the seed graph | No server, and a compile cannot change the store |
 | Classify | `CALL db.labels()`, `CALL db.relationshipTypes()` | A question can only target labels, and follow types, that the store has |
-| Resolve anchors | Unique constraint on `:Entity(id)`, then Relate's hybrid search (`SEARCH ... COMBINE` of a vector and a full-text index, fused with `WRRF`) | Exact lookups across all labels; an entity the question describes instead of naming is still found (D-050) |
+| Resolve anchors | Unique constraint on `:Entity(id)`, then Relate's hybrid search (`SEARCH ... COMBINE` of a vector and a full-text index, fused with `WRRF`) | Exact lookups across all labels; an entity the question describes instead of naming is still found |
 | Find bridges | `ALL SHORTEST` over a quantified path pattern with inline predicates, inside the nodes near both ends | Relate searches around changes that came too late, so it finds the longer valid path, and stays fast around hubs |
 | Expand | One hop at a time from the nodes found so far, sorted before `LIMIT` | The candidate graph is the same on every run, in milliseconds even on a 4,000-node store |
 | Verify | A separate `:memory:` database per compilation, and a quantified pattern with a direction for each type | Each claim is checked against exactly the facts the model saw |
@@ -249,7 +226,7 @@ uv run python eval/make_report.py
 | Path | What it is |
 | --- | --- |
 | `src/relatepack/seed.cypher` | A small synthetic graph with the D1 schema, used by the quick start and the tests |
-| `data/vault/` and `data/eng_vault.rl` | D1, the synthetic engineering vault and its committed single-file store (in progress) |
+| `data/vault/` and `data/eng_vault.rl` | D1, the synthetic engineering vault and its committed single-file store |
 | `data/external/d2/graph.cypher` | D2, the Relate documentation graph, published by the Relate project under Apache-2.0 ([details](data/external/d2/README.md)); built into `data/d2_docs.rl` |
 | `eval/questions/` | Benchmark questions, frozen before any tuning ([format](eval/questions/README.md)) |
 | `eval/results/` | Measured results; every table in this README is generated from them |
@@ -277,7 +254,7 @@ Relationships, values and dates are checked; other words in a SUPPORTED sentence
 
 ### Verifier results
 
-Correct and wrong one-sentence answers, checked on the seed graph. They were written for this verifier, so they show which kinds of error it catches, not how it performs on a model's own answers; that is measured separately once the benchmark runs. Generated by `uv run python eval/verifier_eval.py` from [eval/verifier_cases.yaml](eval/verifier_cases.yaml).
+Correct and wrong one-sentence answers, checked on the seed graph. They were written for this verifier, so they show which kinds of error it catches, not how it performs on a model's own answers; the benchmark below measures that. Generated by `uv run python eval/verifier_eval.py` from [eval/verifier_cases.yaml](eval/verifier_cases.yaml).
 
 <!-- verifier-results:start -->
 | Check | Wrong answers detected | Correct answers rejected | Correct answers left undetermined |
@@ -294,7 +271,7 @@ Correct and wrong one-sentence answers, checked on the seed graph. They were wri
 
 ## Results
 
-The benchmark compares the same small model given each kind of context below, on frozen questions, scored by gold entity ids with no model as judge. Its tables will appear here, generated from `eval/results/`; no number in this README is typed by hand.
+The benchmark compares the same small model given each kind of context below, on frozen questions, scored by gold entity ids with no model as judge. The tables are generated from `eval/results/`; no number in this README is typed by hand.
 
 | Arm | Context given to the model |
 | --- | --- |
@@ -303,7 +280,6 @@ The benchmark compares the same small model given each kind of context below, on
 | C | Naive two-hop neighbourhood, cut to the same budget as RelatePack |
 | D | Vector top-8 plus one-hop graph expansion |
 | E | Every note (synthetic dataset only) |
-| F | Text-to-Cypher with the same model (stretch goal) |
 | G | RelatePack |
 | H | RelatePack plus the verifier gate |
 | I | The graph's own draft answer, without a model |
@@ -325,7 +301,7 @@ Test-split results, generated by `uv run python eval/make_report.py`:
 | G: RelatePack | 8 of 32 (25%) | 25% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 613.0 | 487 ms |
 | H: RelatePack with verifier gate | 8 of 32 (25%) | 25% | 0 of 7 (0%) | 5 of 5 (100%) | 5 of 5 (100%) | 613.0 | 487 ms |
 
-Arm D's time to first token here is too low: its prompt begins with arm A's chunks, which the model server still had cached. Runs after D-056 unload the model after every call.
+Arm D's time to first token here is too low: its prompt begins with arm A's chunks, which the model server still had cached. Later runs unload the model after every call.
 
 On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 32 against 8), while RelatePack's prompts are about a quarter of the size.
 
@@ -348,34 +324,26 @@ On documentation questions, Relate hybrid search top-8 (B) answers more (20 of 3
 | Area | Status |
 | --- | --- |
 | Compiler: anchors (exact names, then Relate hybrid search), bridge search in Relate, expansion, packing, prompt hash | Working on the seed graph, D1 and D2; every D2 benchmark question compiles in under 2 seconds |
+| Causal rules: a cause must come before its effect and reach it the way an effect spreads; a causal question sees only facts valid when the incident happened | Working, shared by the compiler and the verifier |
 | Verifier: all seven checks, grounding score, gate | Working; measured on the seed graph |
+| `ask`: checked answer with a status, the path, what is missing, prevention points and sources | Working, with or without a local model; without one, the graph writes the answer |
 | CLI: `ask`, `serve`, `compile`, `verify`, `d2`, `demo`, `doctor`, `graph` | Working; `compile` and `verify` run in CI on every push |
-| MCP server: `ask`, `compile_context`, `verify_citations`, schema and node resources | Working, auto-configured in `.mcp.json`, `.cursor/mcp.json`, `.vscode/mcp.json` |
-| Benchmark: runner, baselines A to E inside Relate, arms K and L, aliases, generated report | Working; D2 dev and test runs complete (tables above); D1 pending freeze |
-| D2, Relate documentation graph; 46 questions frozen | Committed and loading on `relate-db` 1.5.0 |
-| D1, synthetic engineering vault (100 notes) | Committed; 42 Stage 1 questions written, awaiting freeze |
-| Causal direction: a cause must reach the effect the way an effect spreads | Working (D-058), shared by the packer and the verifier |
-| Time-valid facts: a causal question sees only what was true when the incident happened | Working (D-061) |
-| Graph-drafted answer: the graph's own checked answer, with no model (arm I) | Working (D-062) |
-| Constrained output: the model may cite only the prompt's own facts (arm G on D1; arm J without it) | Built (D-063), checked on a real model after the D2 runs |
-| Prevention points: the links whose removal would cut every valid route from cause to incident | Working (D-064) in the compilation file and `compile` output; not yet benchmarked |
-| Static explorer | Planned |
-
-[docs/PLAN.md](docs/PLAN.md) has every module, step, owner and status.
+| MCP server: `ask`, `compile_context`, `verify_citations`, schema and node resources | Working from a clone or installed with `uvx`; configured for Claude Code, Cursor and VS Code |
+| Benchmark: runner, baselines inside Relate, generated report | D2 test split run on 3B and 7B models (tables above); D1 questions written, not yet run |
+| D2, Relate documentation graph (about 4,300 nodes, 46 questions) | Committed; builds in about 2 seconds |
+| D1, synthetic engineering vault (100 notes) | Committed |
 
 ## Documentation
 
 | Document | What it covers |
 | --- | --- |
+| [JUDGES.md](JUDGES.md) | A five-minute walk-through with the output to expect |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Detailed diagrams and how correctness is checked |
 | [docs/SPEC.md](docs/SPEC.md) | The full technical specification |
-| [docs/PLAN.md](docs/PLAN.md) | Build plan, owners and status |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Decisions and open questions, with reasons |
+| [docs/schema/ask-result.json](docs/schema/ask-result.json) | The JSON format `ask`, `serve` and MCP return |
 | [docs/DATA_GUIDE.md](docs/DATA_GUIDE.md) | How the D1 vault is written and built |
-| [docs/INTEGRATION_PLAN.md](docs/INTEGRATION_PLAN.md) | One call from question to checked answer: `ask`, `serve`, MCP and the result format |
 | [docs/relate-dialect-findings.md](docs/relate-dialect-findings.md) | Cypher and CLI forms tested against the pinned Relate version |
-| [docs/LESSONS.md](docs/LESSONS.md) | What went wrong, why, and what now prevents it |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How the team works: rules, branches and checks |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to run the checks and contribute |
 
 ## License
 

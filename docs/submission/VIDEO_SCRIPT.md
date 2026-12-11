@@ -20,6 +20,6 @@ Notes for recording:
 
 - Shot 5 is the honest core of the story. Do not cut it, and do not show the accuracy number without
   the prompt size next to it.
-- The 7B numbers in shot 5 come from the README's 7B table (method commit `913b9a8`, D-065).
+- The 7B numbers in shot 5 come from the README's 7B table (method commit `913b9a8`).
 - Do not claim results for prevention points: they are built (shown by `compile`) but not yet benchmarked.
 - Keep the independence line in shot 6.
