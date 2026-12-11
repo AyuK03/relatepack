@@ -1,6 +1,7 @@
 """The benchmark, offline: baseline arms, alias scoring, raw replies, resuming and the summary."""
 
 import json
+import re
 from dataclasses import replace
 
 import pytest
@@ -422,11 +423,8 @@ def test_arms_k_and_l_and_status_table(bench_dataset, bench_sources, tmp_path):
     aliases = {"pr-412": ["pr-412"], "team-payments": ["team-payments"]}
     calls = {"K": [], "L": []}
 
-    def cite_for(prompt, nid):
-        for line in prompt.splitlines():
-            if f":{nid}" in line and "[N" in line:
-                return line.split("[", 1)[1].split("]", 1)[0]
-        raise AssertionError(nid)
+    def cite_for(prompt, nid):  # the reference written just before the record's id
+        return re.search(rf"\[(N\w+)\]\s+[A-Z]\w*:{re.escape(nid)}(?![\w-])", prompt)[1]
 
     def make_gen(arm):
         def generator(prompt, schema=None):
@@ -442,8 +440,10 @@ def test_arms_k_and_l_and_status_table(bench_dataset, bench_sources, tmp_path):
                 )
                 bad = {"text": "Incident INC-88 caused PR pr-412.", "cites": [n_inc, n_pr]}
                 good = {"text": "PR pr-412 modified Config cfg-jwt-ttl.", "cites": [n_pr, n_cfg]}
+                # Uncited and wrong (PR 415 fixed it): not checkable, so never kept.
+                uncited = {"text": "PR pr-415 caused Incident INC-88.", "cites": []}
                 first = "Your previous answer had sentences" not in prompt
-                sents = [bad, good] if (arm == "K" or first) else [good]
+                sents = [bad, uncited, good] if (arm == "K" or first) else [good]
                 body = {"abstain": False, "sentences": sents}
             else:
                 n_team, n_svc = cite_for(prompt, "team-payments"), cite_for(prompt, "svc-checkout")
@@ -485,7 +485,8 @@ def test_arms_k_and_l_and_status_table(bench_dataset, bench_sources, tmp_path):
         progress=lambda _: None,
     )
     k_rows, l_rows = bench.read_raw(paths_k["K"]), bench.read_raw(paths_l["L"])
-    assert (k_rows[0]["score"], k_rows[0]["removed"], k_rows[0]["retries"]) == ("CORRECT", 1, 0)
+    assert (k_rows[0]["score"], k_rows[0]["removed"], k_rows[0]["retries"]) == ("CORRECT", 2, 0)
+    assert "pr-415" not in k_rows[0]["reply"]
     assert k_rows[0]["status_code"] == "partly_grounded" and k_rows[0]["answer_source"] == "model"
     assert (k_rows[2]["status_code"], k_rows[2]["score"]) == ("not_enough_information", "ABSTAIN")
     assert (l_rows[0]["retries"], l_rows[0]["removed"], l_rows[0]["status_code"]) == (

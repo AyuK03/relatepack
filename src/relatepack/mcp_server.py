@@ -12,6 +12,7 @@ alone if neither is set; the other tools call no model.
 
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -54,14 +55,16 @@ server = MCPServer(
 
 
 _askers: dict[str, AskWorker] = {}
+_askers_lock = threading.Lock()  # two first questions at once must not open the store twice
 
 
 def _asker() -> AskWorker:
     """One Asker per store, opened at the first question and kept open on its own thread."""
     path = store_path()
-    if path not in _askers:
-        _askers[path] = AskWorker(lambda: Asker(path))
-    return _askers[path]
+    with _askers_lock:
+        if path not in _askers:
+            _askers[path] = AskWorker(lambda: Asker(path))
+        return _askers[path]
 
 
 @server.tool(

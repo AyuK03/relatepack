@@ -74,6 +74,12 @@ def _part(group: str) -> str:
 _FACT_LINE = re.compile(
     _part("src") + r"\s+--(?P<rel>[A-Z][A-Z_]*)(?:\s+\([^)]*\))?-->\s+" + _part("dst")
 )
+_CITED_FACT = re.compile(  # a fact line as the prompt writes it, with its references
+    r"\[(?P<a1>N\w+)\]\s+"
+    + _part("src")
+    + r"\s+--(?P<rel>[A-Z][A-Z_]*)(?:\s+\([^)]*\))?-->\s+\[(?P<a2>N\w+)\]\s+"
+    + _part("dst")
+)
 _LABELLED = re.compile(r"\b[A-Z][\w]*:(?=[\w-])")  # "Team:team-payments" -> "team-payments"
 _ARROW = re.compile(r"\s*--(?P<rel>[A-Z][A-Z_]*)(?:\s+\([^)]*\))?-->\s*")  # any arrow left
 # Properties that tell a person where a record lives, in order of preference.
@@ -145,28 +151,34 @@ class Names:
         return str(props.get("name") or props.get("key") or node_id)
 
     def say(self, src: str, rel: str, dst: str) -> str:
-        verb = SAYS.get(rel, rel.lower().replace("_", " "))
-        return f"{self.name(src)} {verb} {self.name(dst)}."
+        return f"{self.name(src)} {_verb(rel)} {self.name(dst)}."
 
     def plain(self, text: str) -> str:
         """Remove [N...] references and put names in place of ids."""
         text = _ALIASES.sub("", text)
-        text = _FACT_LINE.sub(lambda m: self.say(m["src"], m["rel"], m["dst"]).rstrip("."), text)
+        # Fact lines and arrows become "id verb id" first; ids become names last, in one pass, so a
+        # name just put in is never searched again (a name may contain another record's id).
+        text = _FACT_LINE.sub(lambda m: f"{m['src']} {_verb(m['rel'])} {m['dst']}", text)
         text = _LABELLED.sub("", text)
-        text = _ARROW.sub(
-            lambda m: " " + SAYS.get(m["rel"], m["rel"].lower().replace("_", " ")) + " ", text
+        text = _ARROW.sub(lambda m: f" {_verb(m['rel'])} ", text)
+        ids = sorted((i for i in self.nodes if self.name(i) != i), key=len, reverse=True)
+        if not ids:
+            return text.strip()
+        pattern = re.compile(
+            r"(?<![\w-])(?:(?P<word>[A-Za-z]\w*)\s+)?(?P<id>"
+            + "|".join(map(re.escape, ids))
+            + r")(?![\w-])"
         )
-        for node_id in sorted(self.nodes, key=len, reverse=True):
-            name = self.name(node_id)
-            if name == node_id:
-                continue
-            kind = self.kind(node_id)
-            text = re.sub(
-                rf"(?<![\w-])(?:{re.escape(kind)}\s+)?{re.escape(node_id)}(?![\w-])",
-                name.replace("\\", "\\\\"),
-                text,
-            )
-        return text.strip()
+
+        def named(m: re.Match[str]) -> str:
+            word = m["word"]
+            if word is None or word == self.kind(
+                m["id"]
+            ):  # "PR pr-412" -> "PR #412", not "PR PR #412"
+                return self.name(m["id"])
+            return f"{self.name(word) if word in self.nodes else word} {self.name(m['id'])}"
+
+        return pattern.sub(named, text).strip()
 
     def choice(self, node_id: str) -> str:
         """A name to pick from, with what it is, since two records may share a name."""
@@ -418,7 +430,7 @@ def answer_compilation(
     details.update(how)
     report = verify(text, c)
     for _ in range(retry if how["answer_source"] == "model" else 0):
-        failed = [f for f in report.findings if f.verdict in FAILING]
+        failed = _dropped(report)
         if not failed:
             break
         notes = "\n".join(f"- {f.sentence} ({f.reason})" for f in failed)
@@ -451,10 +463,10 @@ def answer_compilation(
     ]
     details["removed"] = [
         {"sentence": f.sentence, "verdict": str(f.verdict), "reason": f.reason}
-        for f in report.findings
-        if f.verdict in FAILING
+        for f in _dropped(report, strict=details["answer_source"] == "model")
     ]
-    kept = _kept(report)
+    kept = _kept(report, strict=details["answer_source"] == "model")
+    details["kept"] = [f.sentence for f in kept]  # with references: what the benchmark scores
     explanation, used = _explanation(c, names)
     parts = {
         "explanation": explanation,
@@ -624,28 +636,46 @@ class AskWorker:
 
 
 def _sentences(text: str, compilation: Mapping[str, Any]) -> str:
-    """A constrained reply as cited sentences (P12.6); any other reply as it came."""
+    """A constrained reply as cited sentences (P12.6); any other reply as it came. A fact line
+    copied from the prompt becomes a plain cited sentence first, so the checks can read it."""
     if text.lstrip().startswith("{"):
         try:
             json.loads(text)
         except ValueError:
-            return text
-        return from_structured(text, compilation)
-    return text
+            pass
+        else:
+            text = from_structured(text, compilation)
+    return _CITED_FACT.sub(
+        lambda m: f"{m['src']} [{m['a1']}] {_verb(m['rel'])} {m['dst']} [{m['a2']}].", text
+    )
 
 
-def _kept(report: Any) -> list[Any]:
-    return [
-        f
-        for f in report.findings
-        if f.verdict not in FAILING and not f.sentence.strip().startswith(ABSTENTION)
-    ]
+def _verb(rel: str) -> str:
+    return SAYS.get(rel, rel.lower().replace("_", " "))
+
+
+def _kept(report: Any, *, strict: bool = True) -> list[Any]:
+    """The sentences people may see. From a model, only those the checks support: an uncited or
+    uncheckable sentence (UNDETERMINED) is not kept, so a claim the model did not cite never gets
+    through. The graph's own draft only has failing sentences removed, since it states no claim
+    the graph does not hold."""
+    return [f for f in report.findings if not _abstains(f) and _holds(f, strict)]
+
+
+def _dropped(report: Any, *, strict: bool = True) -> list[Any]:
+    return [f for f in report.findings if not _abstains(f) and not _holds(f, strict)]
+
+
+def _holds(finding: Any, strict: bool) -> bool:
+    return finding.verdict is Verdict.SUPPORTED if strict else finding.verdict not in FAILING
+
+
+def _abstains(finding: Any) -> bool:
+    return finding.sentence.strip().startswith(ABSTENTION)
 
 
 def _score(report: Any) -> tuple[int, int]:
-    supported = sum(f.verdict is Verdict.SUPPORTED for f in report.findings)
-    failing = sum(f.verdict in FAILING for f in report.findings)
-    return supported, -failing
+    return len(_kept(report)), -len(_dropped(report))
 
 
 def ask(

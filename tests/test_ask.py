@@ -1,6 +1,7 @@
 """One question to one checked answer: ask, its command, the model client and the server
 (docs/INTEGRATION_PLAN.md, W1 to W7)."""
 
+import http.client
 import json
 import re
 import threading
@@ -181,6 +182,22 @@ def test_model_answers_are_checked():
         assert r.details["answer_source"] == "model" and r.answer.startswith(text), q
         assert not GRAPH_WORDS.search(r.answer), q
 
+    # An uncited claim cannot be checked, so it is never shown: free text or JSON with no
+    # citations, it is removed, it triggers the retry, and the graph answers if nothing is left.
+    uncited = "PR pr-415 caused Incident INC-88.\n"  # wrong: PR 415 fixed INC-88
+    empty_cites = json.dumps({"abstain": False, "sentences": [{"text": uncited, "cites": []}]})
+    for reply in (uncited, empty_cites):
+        answerer, calls = model_says(reply, right)
+        with Asker("fixture", answerer=answerer, retry=1) as a:
+            r = a.ask(question)
+        assert (
+            "#415" not in r.answer and len(calls) == 2 and r.answer == "PR #412 modified jwt_ttl."
+        )
+        with Asker("fixture", answerer=model_says(reply)[0]) as a:
+            r = a.ask(question)
+        assert r.details["answer_source"] == "graph" and "#415" not in r.answer
+        assert r.details["model_answer"].startswith("PR pr-415")
+
     # Nothing held up: the graph answers, and the model's own answer is kept to explain why.
     with Asker("fixture", answerer=model_says(wrong)[0]) as a:
         assert a.ask(question).details["model_answer"].startswith("Incident INC-88")
@@ -340,6 +357,8 @@ def test_serve_errors_are_answered():
             ("POST", f"{base}/nope", {}, 404, "no such path"),
             ("GET", f"{base}/nope", None, 404, "no such path"),
             ("POST", chat, {"messages": []}, 400, "no user message"),
+            ("POST", chat, {"messages": None}, 400, "no user message"),
+            ("POST", chat, {"messages": [123, "x"]}, 400, "no user message"),
             ("POST", chat, side, 502, "no upstream"),
             # An error while answering reaches the caller, and the worker keeps going.
             ("POST", f"{base}/ask", {"question": "Which PR caused INC-91?"}, 500, "model broke"),
@@ -348,6 +367,13 @@ def test_serve_errors_are_answered():
         for method, url, data, code, message in cases:
             got = status_of(method, url, data)
             assert got[0] == code and message in got[1], (url, data)
+        # A negative length would make the server wait forever for the body.
+        conn = http.client.HTTPConnection(base.split("//")[1], timeout=10)
+        conn.putrequest("POST", "/ask")
+        conn.putheader("Content-Length", "-1")
+        conn.endheaders()
+        assert conn.getresponse().status == 400
+        conn.close()
         server.upstream = DOWN
         got = status_of("POST", chat, side)
         assert got[0] == 502 and "did not answer" in got[1]
@@ -403,6 +429,21 @@ def test_less_common_answers(tmp_path, asker, monkeypatch):
     for reason, end, text in gaps:
         gap = {"start": "INC-88", "end": end, "target": "PR", "reason": reason}
         assert text in asker._missing({**c, "gaps": [gap]}, names)[0], reason
+
+    # A name may contain another record's id; ids become names in one pass, never twice.
+    twins = Names(
+        {
+            "nodes": [
+                {
+                    "id": "svc-a",
+                    "labels": ["Entity", "Service"],
+                    "props": {"name": "proxy for cfg-b"},
+                },
+                {"id": "cfg-b", "labels": ["Entity", "Config"], "props": {"key": "timeout"}},
+            ]
+        }
+    )
+    assert twins.plain("Service svc-a reads Config cfg-b.") == "proxy for cfg-b reads timeout."
 
     # Prevention: no section when not computed; a plain sentence when another route remains.
     assert asker._extras({"prevention": None}, names) == {}

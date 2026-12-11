@@ -30,6 +30,8 @@ _SIDE = re.compile(
     re.IGNORECASE,
 )
 
+MAX_BODY = 1_000_000  # bytes; a chat request is far smaller
+
 
 def _text(content: Any) -> str:
     """A message's text: a string, or the text parts of a list of parts."""
@@ -40,8 +42,14 @@ def _text(content: Any) -> str:
     return ""
 
 
+def _messages(body: dict[str, Any]) -> list[dict[str, Any]]:
+    """The request's messages that are objects; anything else in the list is ignored."""
+    messages = body.get("messages")
+    return [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else []
+
+
 def is_side_request(body: dict[str, Any]) -> bool:
-    users = [m for m in body.get("messages", []) if m.get("role") == "user"]
+    users = [m for m in _messages(body) if m.get("role") == "user"]
     return bool(users) and bool(_SIDE.match(_text(users[-1].get("content"))))
 
 
@@ -81,6 +89,14 @@ class Handler(BaseHTTPRequestHandler):
     def _body(self) -> dict[str, Any] | None:
         try:
             length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            length = -1
+        if not 0 <= length <= MAX_BODY:  # a negative length would wait forever for the end
+            self._error(
+                400, f"the request body must be 0 to {MAX_BODY} bytes, with its length given"
+            )
+            return None
+        try:
             data = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
             self._error(400, "the request body is not JSON")
@@ -138,9 +154,7 @@ class Handler(BaseHTTPRequestHandler):
             )
             self._reply(text, stream, extra=None)
             return
-        users = [
-            _text(m.get("content")) for m in body.get("messages", []) if m.get("role") == "user"
-        ]
+        users = [_text(m.get("content")) for m in _messages(body) if m.get("role") == "user"]
         if not users or not users[-1].strip():
             self._error(400, "the request has no user message")
             return

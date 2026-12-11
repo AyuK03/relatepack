@@ -38,7 +38,7 @@ from relatepack.compiler import compile_question
 from relatepack.datasets import FROZEN, ROOT, Dataset
 from relatepack.scoring import score_reply
 from relatepack.search import HybridSearch
-from relatepack.verifier import ABSTENTION, FAILING, Verdict, verify
+from relatepack.verifier import ABSTENTION, Verdict, verify
 
 BUDGET = 450  # RelatePack's token budget; arm C is cut to the same
 ARMS = {
@@ -210,12 +210,7 @@ def run_arms(
                     if status_code in ("not_enough_information", "needs_clarification"):
                         reply = f"{ABSTENTION}."
                     else:
-                        kept = [
-                            f["sentence"]
-                            for f in details["findings"]
-                            if f["verdict"] not in FAILING
-                        ]
-                        reply = "\n".join(kept or [f"{ABSTENTION}."]) + "\n"
+                        reply = "\n".join(details["kept"] or [f"{ABSTENTION}."]) + "\n"
                     findings = details["findings"]
                     verdicts = {
                         str(v): sum(f["verdict"] == str(v) for f in findings) for v in Verdict
