@@ -1,0 +1,49 @@
+# One-command demo: spins up Ollama (llama3.2:3b) + RelatePack's graph-parsing chat UI on http://127.0.0.1:8000
+#
+#   docker compose -f compose.demo.yaml up --build
+#
+# Override model with: RELATEPACK_MODEL=llama3.2:1b docker compose -f compose.demo.yaml up --build
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-demo-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - RELATEPACK_MODEL=${RELATEPACK_MODEL:-llama3.2:3b}
+    entrypoint: ["/bin/sh", "-c", "ollama pull \"$RELATEPACK_MODEL\""]
+    restart: "no"
+
+  relatepack-chat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      ollama:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      - RELATEPACK_STORE=data/eng_vault.rl
+      - OLLAMA_HOST=http://ollama:11434
+      - RELATEPACK_MODEL=${RELATEPACK_MODEL:-llama3.2:3b}
+    command: ["relatepack", "serve", "--store", "data/eng_vault.rl", "--model", "llama3.2:3b", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+
+volumes:
+  ollama-demo-data:

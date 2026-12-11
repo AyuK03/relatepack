@@ -77,11 +77,15 @@ Missing:
 
 Without a model, the output is the same on every run and every machine. With a local model, RelatePack asks for temperature 0 and a fixed seed, so runs stay close, but the model's wording can differ between machines; what is shown is still only what the checks support.
 
-Or launch the built-in schema-driven web inspector (serves `GET /`, `GET /schema`, `POST /ask`, and `GET /openapi.json` offline):
+Or launch the graph-parsing chat UI in one command (serves `GET /`, `GET /schema`, `POST /ask`, and `GET /openapi.json`):
 
 ```bash
-uv run --frozen relatepack serve --store data/eng_vault.rl
-# Open http://127.0.0.1:8000
+# Local (auto-detects Ollama llama3.2:3b if running, otherwise offline graph mode)
+./demo.sh            # Linux / macOS / WSL
+.\demo.ps1           # Windows PowerShell
+
+# Docker (spins up Ollama + llama3.2:3b + RelatePack Chat UI on http://127.0.0.1:8000)
+docker compose -f compose.demo.yaml up --build
 ```
 
 Or test the MCP tools directly in the MCP Inspector:
